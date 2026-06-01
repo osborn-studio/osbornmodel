@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { listModels } from "@/lib/engine/registry";
+import LogoutButton from "@/components/LogoutButton";
+import { BrandMark, Arrow } from "@/components/icons";
+
+export const dynamic = "force-dynamic";
+
+type Highlight = {
+  pills: string[];
+  metrics: { label: string; value: string; pos?: boolean }[];
+  dark?: boolean;
+  span?: boolean;
+};
+
+const HL: Record<string, Highlight> = {
+  msm: {
+    span: true,
+    pills: ["月度引擎", "利润瀑布", "GST 开关", "38 项输入"],
+    metrics: [
+      { label: "杠杆 IRR", value: "60.4%", pos: true },
+      { label: "投资人 MOIC", value: "1.71×" },
+      { label: "总成本", value: "$27.08M" },
+      { label: "退出收入", value: "$43.02M" },
+    ],
+  },
+  "income-hold": {
+    pills: ["年度引擎", "两种退出"],
+    metrics: [
+      { label: "杠杆 IRR", value: "20.8%", pos: true },
+      { label: "股本倍数", value: "2.40×" },
+    ],
+  },
+  "logistics-dev-core": {
+    dark: true,
+    pills: ["两段式债务", "中国税制", "JV 80/20"],
+    metrics: [
+      { label: "项目 IRR", value: "19.0%", pos: true },
+      { label: "稳定 YoC", value: "7.0%" },
+      { label: "退出估值", value: "¥1.67B" },
+    ],
+  },
+};
+
+export default function PortalHome() {
+  const models = listModels();
+  return (
+    <>
+      <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>
+        <div className="mx-auto flex items-center justify-between" style={{ maxWidth: 1180, padding: "14px 28px" }}>
+          <div className="flex items-center gap-3 font-semibold tracking-tight"><BrandMark /> RE-Fund-AI</div>
+          <div className="flex items-center gap-3.5" style={{ color: "var(--muted)", fontSize: 13 }}>
+            <span className="flex items-center gap-2 rounded-full bg-white" style={{ border: "1px solid var(--border)", padding: "5px 11px", fontSize: 12 }}>
+              <span className="inline-block rounded-full" style={{ width: 6, height: 6, background: "var(--positive)", boxShadow: "0 0 0 3px rgba(31,122,77,.16)" }} /> 黑匣子在线
+            </span>
+            <LogoutButton />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto" style={{ maxWidth: 1180, padding: "38px 28px 60px" }}>
+        <div style={{ fontSize: 12, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--blue)", fontWeight: 600 }}>承销测算门户</div>
+        <h1 className="font-semibold tracking-tight" style={{ fontSize: 30, margin: "10px 0 8px" }}>模型目录</h1>
+        <p style={{ color: "var(--muted)", maxWidth: "62ch", lineHeight: 1.7, fontSize: 15 }}>
+          登录保护 · 多模型黑匣子计算引擎。选择一个承销模型进入工作台，调整输入与假设，实时得到 IRR / MOIC / 现金流 / 敏感性 / 利润瀑布。
+        </p>
+
+        <div className="flex flex-wrap gap-8" style={{ margin: "26px 0", padding: "18px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}>
+          <Stat label="在册模型" value={String(models.length)} />
+          <Stat label="币种" value={[...new Set(models.map((m) => m.currency))].join(" · ")} />
+          <Stat label="计算位置" value="服务端" />
+          <Stat label="源公式下发" value="否" pos />
+        </div>
+
+        <div className="grid gap-[18px] mt-[30px]" style={{ gridTemplateColumns: "1.4fr 1fr" }}>
+          {models.map((m) => {
+            const hl = HL[m.id] ?? { pills: [], metrics: [] };
+            return <ModelCard key={m.id} id={m.id} name={m.name} currency={m.currency} description={m.description} hl={hl} />;
+          })}
+          <div className="rounded-[18px] p-6 flex flex-col justify-center" style={{ border: "1px dashed #cdd7e6", color: "var(--muted)" }}>
+            <div className="font-semibold mb-1.5" style={{ color: "#3a4860" }}>新增模型</div>
+            <span style={{ fontSize: 13, lineHeight: 1.6 }}>
+              新建 <code style={{ fontFamily: "var(--font-mono)", background: "#eef2f8", border: "1px solid #e2e8f1", borderRadius: 6, padding: "2px 6px", fontSize: 12 }}>lib/engine/models/&lt;id&gt;/</code> 并在 registry 注册即可，无需改动 API 与前端框架。
+            </span>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}
+
+function Stat({ label, value, pos }: { label: string; value: string; pos?: boolean }) {
+  return (
+    <div>
+      <small className="block mb-1.5" style={{ fontSize: 11, letterSpacing: ".07em", textTransform: "uppercase", color: "var(--muted)" }}>{label}</small>
+      <b className={pos ? "pos" : "num"} style={{ fontSize: 22, fontWeight: 600 }}>{value}</b>
+    </div>
+  );
+}
+
+function ModelCard({ id, name, currency, description, hl }: { id: string; name: string; currency: string; description: string; hl: Highlight }) {
+  const dark = hl.dark;
+  return (
+    <Link href={`/models/${id}`}
+      className="group relative block overflow-hidden rounded-[18px] p-6 transition hover:-translate-y-[3px]"
+      style={{
+        gridColumn: hl.span ? "1 / -1" : undefined,
+        background: dark ? "linear-gradient(135deg,#16294a,#0f1d36)" : "var(--surface)",
+        border: `1px solid ${dark ? "#16294a" : "var(--border)"}`,
+        boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)",
+        color: dark ? "#dfe9f8" : "inherit",
+      }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="font-semibold tracking-tight" style={{ fontSize: 17, lineHeight: 1.25 }}>{name}</div>
+        <span className="num" style={{ fontSize: 11, color: dark ? "#cfe0f6" : "var(--navy)", background: dark ? "rgba(255,255,255,.08)" : "#eaf1fb", border: `1px solid ${dark ? "rgba(255,255,255,.14)" : "#d8e6f7"}`, borderRadius: 999, padding: "3px 9px" }}>{currency}</span>
+      </div>
+      <p style={{ color: dark ? "#a7b6cf" : "var(--muted)", fontSize: 13.5, lineHeight: 1.65, margin: "12px 0 18px", maxWidth: "48ch" }}>{description}</p>
+      <div className="flex flex-wrap gap-[7px] mb-[18px]">
+        {hl.pills.map((p) => (
+          <span key={p} style={{ fontSize: 11.5, color: dark ? "#bccce4" : "#3a4860", background: dark ? "rgba(255,255,255,.06)" : "#f1f4fa", border: `1px solid ${dark ? "rgba(255,255,255,.1)" : "#e6ecf5"}`, borderRadius: 7, padding: "4px 9px" }}>{p}</span>
+        ))}
+      </div>
+      <div className="flex gap-7 pt-4" style={{ borderTop: `1px solid ${dark ? "rgba(255,255,255,.12)" : "var(--border)"}` }}>
+        {hl.metrics.map((mt) => (
+          <div key={mt.label}>
+            <small className="block mb-1" style={{ fontSize: 10.5, letterSpacing: ".06em", textTransform: "uppercase", color: dark ? "#9fb2cd" : "var(--muted)" }}>{mt.label}</small>
+            <b className={mt.pos ? "pos" : "num"} style={{ fontSize: 18, fontWeight: 600, color: mt.pos ? "var(--positive)" : dark ? "#eaf2fd" : undefined }}>{mt.value}</b>
+          </div>
+        ))}
+      </div>
+      <span className="absolute flex items-center gap-1.5 font-semibold" style={{ right: 22, bottom: 22, fontSize: 13, color: dark ? "#bcd3f2" : "var(--navy)" }}>
+        打开 <Arrow />
+      </span>
+    </Link>
+  );
+}

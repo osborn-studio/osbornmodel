@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RE-Fund-AI · 模型门户</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#f4f6fb; --surface:#ffffff; --ink:#0f1b30; --navy:#1f3864; --navy2:#2e5a9e;
+    --blue:#2e75b6; --line:#e4e9f1; --muted:#5f6c82; --pos:#1f7a4d; --neg:#b23a48; --gold:#9a7117;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:"IBM Plex Sans","PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  .num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  /* top bar */
+  .top{position:sticky;top:0;z-index:20;background:rgba(244,246,251,.82);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .top .in{max-width:1180px;margin:0 auto;padding:14px 28px;display:flex;align-items:center;justify-content:space-between}
+  .wm{display:flex;align-items:center;gap:11px;font-weight:600;letter-spacing:-.01em}
+  .logo{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--navy),var(--navy2));box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  .top .r{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:13px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted);display:flex;gap:7px;align-items:center}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--pos);box-shadow:0 0 0 3px rgba(31,122,77,.16)}
+  .ghost{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 12px;font-size:12.5px;color:var(--muted);cursor:pointer}
+  /* head */
+  .wrap{max-width:1180px;margin:0 auto;padding:38px 28px 60px}
+  .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--blue);font-weight:600}
+  h1{font-size:30px;letter-spacing:-.025em;margin:10px 0 8px;font-weight:600}
+  .lead{color:var(--muted);max-width:62ch;line-height:1.7;font-size:15px}
+  .stat-row{display:flex;gap:30px;margin-top:26px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .stat small{display:block;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+  .stat b{font-size:22px;font-weight:600}
+  /* grid */
+  .grid{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;margin-top:30px}
+  .grid .span2{grid-column:1 / -1}
+  .mcard{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:24px;
+    box-shadow:0 18px 36px -26px rgba(15,27,48,.18);transition:transform .18s cubic-bezier(.16,1,.3,1),box-shadow .25s,border-color .2s;overflow:hidden}
+  .mcard:hover{transform:translateY(-3px);box-shadow:0 26px 46px -24px rgba(15,27,48,.28);border-color:#d3dcec}
+  .mcard .spark{position:absolute;right:-10px;top:-10px;width:160px;height:160px;border-radius:50%;
+    background:radial-gradient(circle,rgba(46,117,182,.10),transparent 65%);pointer-events:none}
+  .mhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .mtitle{font-size:17px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+  .ccy{font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--navy);background:#eaf1fb;border:1px solid #d8e6f7;border-radius:999px;padding:3px 9px}
+  .mdesc{color:var(--muted);font-size:13.5px;line-height:1.65;margin:12px 0 18px;max-width:48ch}
+  .pills{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}
+  .pill{font-size:11.5px;color:#3a4860;background:#f1f4fa;border:1px solid #e6ecf5;border-radius:7px;padding:4px 9px}
+  .mmetrics{display:flex;gap:26px;padding-top:16px;border-top:1px solid var(--line)}
+  .mmetrics .m small{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .mmetrics .m b{font-size:18px;font-weight:600}
+  .open{position:absolute;right:22px;bottom:22px;display:flex;align-items:center;gap:6px;color:var(--navy);font-weight:600;font-size:13px}
+  .open svg{transition:transform .2s}
+  .mcard:hover .open svg{transform:translatex(3px)}
+  .pos{color:var(--pos)} .gold{color:var(--gold)}
+  .new{background:linear-gradient(135deg,#16294a,#0f1d36);color:#dfe9f8;border-color:#16294a}
+  .new .mdesc{color:#a7b6cf}.new .pill{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);color:#bcccE4}
+  .new .mmetrics{border-top-color:rgba(255,255,255,.12)}.new .ccy{background:rgba(255,255,255,.08);color:#cfe0f6;border-color:rgba(255,255,255,.14)}
+  .new .open{color:#bcd3f2}
+  .add{border:1px dashed #cdd7e6;background:transparent;border-radius:18px;padding:24px;display:flex;flex-direction:column;justify-content:center;color:var(--muted)}
+  .add code{font-family:"IBM Plex Mono",monospace;background:#eef2f8;border:1px solid #e2e8f1;border-radius:6px;padding:2px 6px;font-size:12px;color:#3a4860}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}.stat-row{flex-wrap:wrap;gap:18px}}
+</style>
+</head>
+<body>
+  <header class="top"><div class="in">
+    <div class="wm"><span class="logo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 19V7l8-4 8 4v12" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 19v-6h6v6" stroke="#bcd3f2" stroke-width="1.7" stroke-linejoin="round"/></svg></span> RE-Fund-AI</div>
+    <div class="r"><span class="chip"><span class="dot"></span> 黑匣子在线</span><button class="ghost">退出登录</button></div>
+  </div></header>
+
+  <main class="wrap">
+    <div class="eyebrow">承销测算门户</div>
+    <h1>模型目录</h1>
+    <p class="lead">登录保护 · 多模型黑匣子计算引擎。选择一个承销模型进入工作台，调整输入与假设，实时得到 IRR / MOIC / 现金流 / 敏感性 / 利润瀑布。</p>
+
+    <div class="stat-row">
+      <div class="stat"><small>在册模型</small><b class="num">3</b></div>
+      <div class="stat"><small>币种</small><b class="num">AUD · CNY</b></div>
+      <div class="stat"><small>计算位置</small><b>服务端</b></div>
+      <div class="stat"><small>源公式下发</small><b class="pos">否</b></div>
+    </div>
+
+    <div class="grid">
+      <!-- MSM -->
+      <a class="mcard span2" href="03-workbench.html" style="display:block;text-decoration:none;color:inherit">
+        <span class="spark"></span>
+        <div class="mhead"><div class="mtitle">MSM 开发销售型项目<br/><span style="font-weight:500;color:var(--muted);font-size:13px">UW Model · 公寓 + 零售</span></div><span class="ccy">AUD</span></div>
+        <p class="mdesc">成本 → 月度现金流 → XIRR → 五级欧式利润瀑布。输出无杠杆 / 杠杆 / 投资人三口径回报与两张敏感性热力图。</p>
+        <div class="pills"><span class="pill">月度引擎</span><span class="pill">利润瀑布</span><span class="pill">GST 开关</span><span class="pill">38 项输入</span></div>
+        <div class="mmetrics">
+          <div class="m"><small>杠杆 IRR</small><b class="num pos">60.4%</b></div>
+          <div class="m"><small>投资人 MOIC</small><b class="num">1.71×</b></div>
+          <div class="m"><small>总成本</small><b class="num">$27.08M</b></div>
+          <div class="m"><small>退出收入</small><b class="num">$43.02M</b></div>
+        </div>
+        <span class="open">打开工作台 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+
+      <!-- income-hold -->
+      <a class="mcard" href="#" style="display:block;text-decoration:none;color:inherit">
+        <div class="mhead"><div class="mtitle">收购持有型<br/><span style="font-weight:500;color:var(--muted);font-size:13px">Income &amp; Hold</span></div><span class="ccy">CNY</span></div>
+        <p class="mdesc">买入 + 持有出租 + 退出。年度口径，cap rate / 固定价两种退出。</p>
+        <div class="pills"><span class="pill">年度引擎</span><span class="pill">两种退出</span></div>
+        <div class="mmetrics">
+          <div class="m"><small>杠杆 IRR</small><b class="num pos">20.8%</b></div>
+          <div class="m"><small>股本倍数</small><b class="num">2.40×</b></div>
+        </div>
+        <span class="open">打开 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+
+      <!-- logistics -->
+      <a class="mcard new" href="#" style="display:block;text-decoration:none;color:inherit">
+        <span class="spark" style="background:radial-gradient(circle,rgba(120,170,230,.18),transparent 65%)"></span>
+        <div class="mhead"><div class="mtitle">物流开发持有退出型<br/><span style="font-weight:500;color:#9fb2cd;font-size:13px">Logistics Develop-to-Core</span></div><span class="ccy">CNY</span></div>
+        <p class="mdesc">机构级中国物流仓储：建设 → 招租稳定 → 按 cap rate 退出。两段式债务、中国税制、五级 JV promote。</p>
+        <div class="pills"><span class="pill">两段式债务</span><span class="pill">中国税制</span><span class="pill">JV 80/20</span></div>
+        <div class="mmetrics">
+          <div class="m"><small>项目 IRR</small><b class="num pos">19.0%</b></div>
+          <div class="m"><small>稳定 YoC</small><b class="num">7.0%</b></div>
+          <div class="m"><small>退出估值</small><b class="num">¥1.67B</b></div>
+        </div>
+        <span class="open">打开 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </a>
+
+      <div class="add">
+        <div style="font-weight:600;color:#3a4860;margin-bottom:6px">新增模型</div>
+        新建 <code>lib/engine/models/&lt;id&gt;/</code> 并在 <code>registry</code> 注册即可，无需改动 API 与前端框架。
+      </div>
+    </div>
+  </main>
+</body>
+</html>

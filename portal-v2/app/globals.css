@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4f6fb;
+  --surface: #ffffff;
+  --ink: #0f1b30;
+  --foreground: #0f1b30;
+  --background: #f4f6fb;
+  --navy: #1f3864;
+  --navy2: #2e5a9e;
+  --primary: #1f3864;
+  --blue: #2e75b6;
+  --border: #e4e9f1;
+  --border-soft: #eef2f8;
+  --muted: #5f6c82;
+  --soft: #8a97ab;
+  --positive: #1f7a4d;
+  --negative: #b23a48;
+  --gold: #9a7117;
+}
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-primary: var(--navy);
+  --color-border: var(--border);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans), "PingFang SC", "Hiragino Sans GB", system-ui,
+    -apple-system, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* 所有数字用等宽，表格对齐 */
+.num,
+.tabular {
+  font-family: var(--font-mono), "SFMono-Regular", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos {
+  color: var(--positive);
+}
+.neg {
+  color: var(--negative);
+}
+
+/* 折叠面板箭头 */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .cv {
+  transform: rotate(90deg);
+}
+
+/* 细滚动条 */
+.thin-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: #d6deea;
+  border-radius: 8px;
+}

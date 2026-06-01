@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RE-Fund-AI · 登录</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#0f1b30; --ink:#0f1b30; --navy:#1f3864; --navy2:#2e5a9e; --blue:#2e75b6;
+    --line:rgba(255,255,255,.10); --muted:#9fb0c9; --card:rgba(255,255,255,.04);
+    --pos:#3fae7a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:"IBM Plex Sans","PingFang SC",system-ui,sans-serif;
+    color:#eaf0fa; background:#0b1424;
+    display:grid; grid-template-columns:1.1fr .9fr; min-height:100dvh;
+  }
+  .num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  /* left brand panel */
+  .brand{
+    position:relative; padding:56px 64px; overflow:hidden;
+    background:
+      radial-gradient(120% 90% at 80% -10%, rgba(46,117,182,.35), transparent 60%),
+      linear-gradient(135deg,#16294a 0%, #0e1d36 55%, #0b1424 100%);
+    border-right:1px solid var(--line);
+    display:flex; flex-direction:column; justify-content:space-between;
+  }
+  .brand::after{ /* fine grid */
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);
+    background-size:38px 38px; mask-image:radial-gradient(120% 80% at 70% 20%,#000,transparent 75%);
+  }
+  .wordmark{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:-.01em;font-size:18px}
+  .logo{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
+    background:linear-gradient(135deg,var(--navy),var(--navy2));box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+  .hero{position:relative;z-index:1;max-width:30ch}
+  .hero h1{font-size:42px;line-height:1.04;letter-spacing:-.03em;margin:.2em 0 .35em;font-weight:600}
+  .hero p{color:var(--muted);line-height:1.7;font-size:15px}
+  .kpis{position:relative;z-index:1;display:flex;gap:34px;border-top:1px solid var(--line);padding-top:22px}
+  .kpis .k small{display:block;color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+  .kpis .k b{font-size:24px;font-weight:600}
+  .pos{color:var(--pos)}
+  /* right form */
+  .auth{display:grid;place-items:center;padding:40px;background:#0b1424}
+  .card{
+    width:100%;max-width:380px;
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
+    border:1px solid var(--line);border-radius:18px;padding:30px;
+    box-shadow:0 30px 60px -30px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .card h2{margin:0 0 4px;font-size:20px;font-weight:600;letter-spacing:-.01em}
+  .card .sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+  label{display:block;font-size:12.5px;color:#c7d3e6;margin:0 0 8px;font-weight:500}
+  .field{position:relative;margin-bottom:18px}
+  input{
+    width:100%;background:#0a1322;border:1px solid rgba(255,255,255,.12);color:#eef3fb;
+    padding:13px 14px 13px 42px;border-radius:11px;font-size:14px;outline:none;
+    transition:border-color .2s, box-shadow .2s;font-family:inherit;
+  }
+  input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,117,182,.22)}
+  .field .ic{position:absolute;left:13px;top:37px;color:#6b80a3}
+  .btn{
+    width:100%;border:0;cursor:pointer;color:#fff;font-weight:600;font-size:14px;
+    padding:13px;border-radius:11px;font-family:inherit;
+    background:linear-gradient(135deg,var(--navy),var(--navy2));
+    box-shadow:0 8px 20px -8px rgba(46,90,158,.8), inset 0 1px 0 rgba(255,255,255,.2);
+    transition:transform .12s ease, box-shadow .2s;
+  }
+  .btn:hover{box-shadow:0 12px 26px -8px rgba(46,90,158,.9), inset 0 1px 0 rgba(255,255,255,.25)}
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .foot{margin-top:18px;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;justify-content:center}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--pos);box-shadow:0 0 0 3px rgba(63,174,122,.18)}
+  @media(max-width:880px){body{grid-template-columns:1fr}.brand{display:none}}
+</style>
+</head>
+<body>
+  <section class="brand">
+    <div class="wordmark">
+      <span class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M4 19V7l8-4 8 4v12" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 19v-6h6v6" stroke="#bcd3f2" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </span>
+      RE-Fund-AI
+    </div>
+    <div class="hero">
+      <h1>房地产承销，<br/>在网页上跑通。</h1>
+      <p>登录保护的多模型测算门户。输入与假设发往服务端"黑匣子"，公式逻辑永不下发——IRR、MOIC、现金流、敏感性与利润瀑布，一处算清。</p>
+    </div>
+    <div class="kpis">
+      <div class="k"><small>杠杆 IRR</small><b class="num pos">60.4%</b></div>
+      <div class="k"><small>投资人 MOIC</small><b class="num">1.71×</b></div>
+      <div class="k"><small>在册模型</small><b class="num">3</b></div>
+    </div>
+  </section>
+
+  <section class="auth">
+    <form class="card" onsubmit="return false">
+      <h2>访问门户</h2>
+      <div class="sub">受口令保护 · 计算仅在服务端执行</div>
+      <div class="field">
+        <label for="pw">访问口令</label>
+        <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="10" rx="2" stroke="#6b80a3" stroke-width="1.6"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="#6b80a3" stroke-width="1.6"/></svg></span>
+        <input id="pw" type="password" placeholder="请输入口令" value="••••••••" />
+      </div>
+      <button class="btn">登录</button>
+      <div class="foot"><span class="dot"></span> 黑匣子在线 · v2</div>
+    </form>
+  </section>
+</body>
+</html>

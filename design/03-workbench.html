@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>RE-Fund-AI · MSM 工作台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#f4f6fb; --surface:#ffffff; --ink:#0f1b30; --navy:#1f3864; --navy2:#2e5a9e;
+    --blue:#2e75b6; --line:#e4e9f1; --line2:#eef2f8; --muted:#5f6c82; --soft:#8a97ab;
+    --pos:#1f7a4d; --neg:#b23a48; --gold:#9a7117;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:"IBM Plex Sans","PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  .num{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
+  .pos{color:var(--pos)}.neg{color:var(--neg)}.gold{color:var(--gold)}
+  a{color:inherit;text-decoration:none}
+  /* top bar */
+  .top{position:sticky;top:0;z-index:30;background:rgba(244,246,251,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+  .top .in{max-width:1320px;margin:0 auto;padding:11px 24px;display:flex;align-items:center;gap:16px}
+  .wm{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
+  .logo{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:linear-gradient(135deg,var(--navy),var(--navy2));box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  .crumb{color:var(--soft);font-size:13px;display:flex;gap:8px;align-items:center}
+  .switch{margin-left:6px;display:flex;align-items:center;gap:9px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer}
+  .switch .ccy{font-family:"IBM Plex Mono",monospace;font-size:10.5px;color:var(--navy);background:#eaf1fb;border:1px solid #d8e6f7;border-radius:6px;padding:1px 6px}
+  .spacer{flex:1}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;color:var(--muted);display:flex;gap:7px;align-items:center}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--pos);box-shadow:0 0 0 3px rgba(31,122,77,.16)}
+  .btn{border:0;cursor:pointer;color:#fff;font-weight:600;font-size:13px;padding:9px 16px;border-radius:10px;
+    background:linear-gradient(135deg,var(--navy),var(--navy2));box-shadow:0 8px 18px -9px rgba(46,90,158,.8),inset 0 1px 0 rgba(255,255,255,.2);
+    display:flex;align-items:center;gap:8px;transition:transform .12s,box-shadow .2s}
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .ghost{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 11px;font-size:12.5px;color:var(--muted);cursor:pointer}
+  /* layout */
+  .shell{max-width:1320px;margin:0 auto;padding:20px 24px 56px;display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+  /* input panel */
+  .panel{position:sticky;top:70px;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .panel .ph{display:flex;align-items:center;justify-content:space-between;padding:15px 16px;border-bottom:1px solid var(--line)}
+  .panel .ph b{font-size:14px}
+  .grp{border-bottom:1px solid var(--line2)}
+  .grp summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-weight:600;color:var(--navy);font-size:12.5px}
+  .grp summary::-webkit-details-marker{display:none}
+  .grp summary .cv{color:var(--soft);transition:transform .2s}
+  .grp[open] summary .cv{transform:rotate(90deg)}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:4px 16px 16px}
+  .f{display:flex;flex-direction:column;gap:5px}
+  .f label{font-size:11px;color:var(--muted)}
+  .f .inp{display:flex;align-items:center;background:#f7f9fc;border:1px solid var(--line);border-radius:8px;padding:7px 9px;gap:6px}
+  .f .inp:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px rgba(46,117,182,.14);background:#fff}
+  .f .inp input{border:0;background:transparent;width:100%;outline:none;font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--ink)}
+  .f .inp .u{font-size:10.5px;color:var(--soft);white-space:nowrap}
+  .toggle{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:#f7f9fc;border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+  .toggle .t{font-size:12px;color:#3a4860}
+  .sw{width:38px;height:22px;border-radius:999px;background:#cdd7e6;position:relative;transition:background .2s}
+  .sw.on{background:var(--navy)}
+  .sw i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s}
+  .sw.on i{transform:translateX(16px)}
+  /* results */
+  .results{display:flex;flex-direction:column;gap:18px}
+  .warn{display:flex;gap:10px;align-items:flex-start;background:#fff8e9;border:1px solid #f0e3bd;color:#6f560f;border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.55}
+  .warn svg{flex-shrink:0;margin-top:1px}
+  /* KPI hero */
+  .kpis{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:14px}
+  .hero{position:relative;overflow:hidden;border-radius:16px;padding:20px 22px;color:#eaf2fd;
+    background:radial-gradient(120% 120% at 90% -20%,rgba(70,130,200,.4),transparent 60%),linear-gradient(135deg,#1f3864,#2e5a9e);
+    box-shadow:0 20px 40px -22px rgba(31,56,100,.6)}
+  .hero::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:30px 30px;mask-image:radial-gradient(100% 80% at 80% 10%,#000,transparent 75%)}
+  .hero small{position:relative;z-index:1;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#bcd3f2}
+  .hero .v{position:relative;z-index:1;font-size:44px;font-weight:600;letter-spacing:-.02em;margin-top:4px}
+  .hero .sub{position:relative;z-index:1;color:#a9c2e6;font-size:12px;margin-top:6px;display:flex;gap:6px;align-items:center}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 18px;display:flex;flex-direction:column;justify-content:center}
+  .kpi small{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .kpi .v{font-size:28px;font-weight:600;letter-spacing:-.01em;margin-top:6px}
+  .kpi .d{font-size:11.5px;color:var(--soft);margin-top:4px}
+  /* secondary metric strip */
+  .strip{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .strip .s{padding:13px 16px;border-right:1px solid var(--line2)}
+  .strip .s:last-child{border-right:0}
+  .strip .s small{display:block;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+  .strip .s b{font-size:16px;font-weight:600}
+  /* card */
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 18px 16px}
+  .card .ch{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .card .ch b{font-size:14px}
+  .card .ch .seg{display:flex;gap:2px;background:#eef2f8;border-radius:8px;padding:2px}
+  .seg button{border:0;background:transparent;font:inherit;font-size:11.5px;color:var(--muted);padding:5px 10px;border-radius:6px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--navy);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+  /* two-col */
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  /* heatmap */
+  table.heat{border-collapse:separate;border-spacing:3px;width:100%;font-size:11.5px}
+  table.heat th{font-weight:500;color:var(--soft);font-size:10.5px;padding:3px}
+  table.heat td.rl{color:#3a4860;font-weight:500;text-align:right;padding-right:6px;font-family:"IBM Plex Mono",monospace}
+  table.heat td.h{ text-align:center;border-radius:6px;padding:7px 4px;font-family:"IBM Plex Mono",monospace;font-weight:500}
+  .legend{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--soft);margin-top:8px}
+  .legend .bar{height:7px;width:120px;border-radius:4px;background:linear-gradient(90deg,#fbe0da,#dcebf9,#9cc6ea,#2e75b6)}
+  /* waterfall */
+  .wf{display:flex;flex-direction:column;gap:11px}
+  .tier small{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-bottom:5px}
+  .tier .track{height:20px;border-radius:6px;background:#f0f3f8;overflow:hidden}
+  .tier .fill{height:100%;display:flex}
+  .tier .inv{background:linear-gradient(90deg,#2e5a9e,#2e75b6)}
+  .tier .dev{background:linear-gradient(90deg,#c79a3a,#b8860b)}
+  .wleg{display:flex;gap:16px;font-size:11px;color:var(--muted);margin-top:4px}
+  .wleg i{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+  /* cashflow table */
+  .cfwrap{max-height:210px;overflow:auto;margin-top:14px;border-top:1px solid var(--line2)}
+  table.cf{width:100%;border-collapse:collapse;font-size:11.5px}
+  table.cf th{position:sticky;top:0;background:#fff;text-align:right;color:var(--soft);font-weight:500;padding:8px 10px;border-bottom:1px solid var(--line)}
+  table.cf th:first-child{text-align:left}
+  table.cf td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--line2);font-family:"IBM Plex Mono",monospace}
+  table.cf td:first-child{text-align:left;font-family:"IBM Plex Sans",sans-serif;color:#3a4860}
+  @media(max-width:1080px){.shell{grid-template-columns:1fr}.panel{position:static}.kpis{grid-template-columns:1fr}.two{grid-template-columns:1fr}.strip{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+  <header class="top"><div class="in">
+    <a class="wm" href="02-portal.html"><span class="logo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 19V7l8-4 8 4v12" stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 19v-6h6v6" stroke="#bcd3f2" stroke-width="1.7" stroke-linejoin="round"/></svg></span></a>
+    <span class="crumb"><a href="02-portal.html">模型</a> ›</span>
+    <button class="switch">MSM 开发销售型项目 <span class="ccy">AUD</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#5f6c82" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <span class="spacer"></span>
+    <span class="chip"><span class="dot"></span> 服务端计算</span>
+    <button class="ghost">导出</button>
+    <button class="btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 12a8 8 0 1 1 2.34 5.66M4 12V7m0 5h5" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg> 重算</button>
+  </div></header>
+
+  <div class="shell">
+    <!-- INPUT PANEL -->
+    <aside class="panel">
+      <div class="ph"><b>输入与假设</b><span style="font-size:11px;color:var(--soft)">38 项</span></div>
+      <details class="grp" open><summary>General 产品/地块 <span class="cv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
+        <div class="fields">
+          <div class="f"><label>地块面积</label><div class="inp"><input value="488.5"/><span class="u">m²</span></div></div>
+          <div class="f"><label>GFA</label><div class="inp"><input value="1,914"/><span class="u">m²</span></div></div>
+          <div class="f"><label>可售公寓面积</label><div class="inp"><input value="960"/><span class="u">m²</span></div></div>
+          <div class="f"><label>零售面积</label><div class="inp"><input value="154"/><span class="u">m²</span></div></div>
+        </div>
+      </details>
+      <details class="grp" open><summary>Cost 成本 <span class="cv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
+        <div class="fields">
+          <div class="f"><label>土地价</label><div class="inp"><input value="15,596,330"/><span class="u">AUD</span></div></div>
+          <div class="f"><label>建安硬成本</label><div class="inp"><input value="7,800,000"/><span class="u">AUD</span></div></div>
+          <div class="f"><label>施工利润率</label><div class="inp"><input value="15"/><span class="u">%</span></div></div>
+          <div class="f"><label>开发管理费</label><div class="inp"><input value="5"/><span class="u">%</span></div></div>
+        </div>
+      </details>
+      <details class="grp"><summary>Sale &amp; Exit 销售/退出 <span class="cv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
+        <div class="fields">
+          <div class="f"><label>公寓单价</label><div class="inp"><input value="40,000"/><span class="u">/m²</span></div></div>
+          <div class="f"><label>每月去化</label><div class="inp"><input value="2"/><span class="u">套</span></div></div>
+          <div class="toggle"><span class="t">计提 GST（复刻原模型为关）</span><span class="sw"><i></i></span></div>
+        </div>
+      </details>
+      <details class="grp"><summary>Capital 资本结构 <span class="cv"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span></summary>
+        <div class="fields">
+          <div class="f"><label>贷款 LTC</label><div class="inp"><input value="60"/><span class="u">%</span></div></div>
+          <div class="f"><label>贷款利率</label><div class="inp"><input value="9.5"/><span class="u">%</span></div></div>
+        </div>
+      </details>
+    </aside>
+
+    <!-- RESULTS -->
+    <main class="results">
+      <div class="warn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.7 3.86a2 2 0 0 0-3.4 0Z" stroke="#b8860b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div><b>口径提示</b> · GST 未计提（复刻原模型，applyGST=关）。贷款 LTC 基数为「土地+建安」总成本，非仅建安。源 Excel 缺失，IRR/瀑布为文档化偏差（见规格 §11）。</div>
+      </div>
+
+      <div class="kpis">
+        <div class="hero">
+          <small>杠杆 IRR</small>
+          <div class="v num">60.4%</div>
+          <div class="sub"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M3 17l6-6 4 4 7-7M21 8v5h-5" stroke="#9fe3bf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> 杠杆放大 · MOIC 1.87×</div>
+        </div>
+        <div class="kpi"><small>无杠杆 IRR</small><div class="v num">33.7%</div><div class="d">MOIC 1.50×</div></div>
+        <div class="kpi"><small>投资人 IRR（后 promote）</small><div class="v num pos">50.6%</div><div class="d">MOIC 1.71×</div></div>
+      </div>
+
+      <div class="strip">
+        <div class="s"><small>总成本</small><b class="num">$27.08M</b></div>
+        <div class="s"><small>退出收入</small><b class="num">$43.02M</b></div>
+        <div class="s"><small>贷款额</small><b class="num">$16.25M</b></div>
+        <div class="s"><small>杠杆总股本</small><b class="num">$12.99M</b></div>
+        <div class="s"><small>财务费用</small><b class="num">$2.16M</b></div>
+      </div>
+
+      <!-- cashflow -->
+      <div class="card">
+        <div class="ch"><b>现金流</b>
+          <div class="seg"><button class="on">杠杆净额</button><button>无杠杆</button><button>累计</button></div>
+        </div>
+        <svg viewBox="0 0 820 230" width="100%" style="display:block">
+          <!-- zero line -->
+          <line x1="8" y1="150" x2="812" y2="150" stroke="#e4e9f1"/>
+          <!-- bars: outflows (neg, below) then inflows (pos, above) -->
+          <g>
+            <rect x="20" y="150" width="20" height="34" rx="2" fill="#cdd9e8"/>
+            <rect x="78" y="150" width="20" height="86" rx="2" fill="#b23a48" opacity=".85"/>
+            <rect x="136" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="194" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="252" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="310" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="368" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="426" y="150" width="20" height="20" rx="2" fill="#cdd9e8"/>
+            <rect x="484" y="92" width="20" height="58" rx="2" fill="#2e6cb0"/>
+            <rect x="542" y="64" width="20" height="86" rx="2" fill="#2e6cb0"/>
+            <rect x="600" y="78" width="20" height="72" rx="2" fill="#2e6cb0"/>
+            <rect x="716" y="120" width="20" height="30" rx="2" fill="#2e6cb0"/>
+          </g>
+          <!-- cumulative line -->
+          <polyline fill="none" stroke="#1f3864" stroke-width="2.2"
+            points="30,156 88,196 146,200 204,204 262,206 320,208 378,210 436,212 494,150 552,86 610,40 668,40 726,40 784,40"/>
+          <g fill="#1f3864">
+            <circle cx="494" cy="150" r="2.6"/><circle cx="552" cy="86" r="2.6"/><circle cx="610" cy="40" r="2.6"/><circle cx="726" cy="40" r="2.6"/>
+          </g>
+          <!-- axis labels -->
+          <g fill="#8a97ab" font-size="10" font-family="IBM Plex Mono">
+            <text x="20" y="222">2026-04</text><text x="250" y="222">2026-12</text><text x="470" y="222">2027-12</text><text x="700" y="222">2028-06</text>
+          </g>
+        </svg>
+        <div class="cfwrap">
+          <table class="cf">
+            <thead><tr><th>期间</th><th>土地</th><th>建安</th><th>净销售</th><th>债务</th><th>杠杆净额</th></tr></thead>
+            <tbody>
+              <tr><td>2026-04-15 · 定金</td><td>-1,559,633</td><td>0</td><td>0</td><td>+935,780</td><td class="neg">-623,853</td></tr>
+              <tr><td>2026-07-15 · 结算</td><td>-15,440,367</td><td>0</td><td>0</td><td>+8,939,220</td><td class="neg">-6,825,000</td></tr>
+              <tr><td>2026-09-15 · 开工</td><td>0</td><td>-560,000</td><td>0</td><td>+336,000</td><td class="neg">-224,000</td></tr>
+              <tr><td>2028-02-29 · 完工首售</td><td>0</td><td>0</td><td>+12,544,000</td><td>-12,544,000</td><td class="num">0</td></tr>
+              <tr><td>2028-04-29</td><td>0</td><td>0</td><td>+12,544,000</td><td>-3,908,420</td><td class="pos">+8,635,580</td></tr>
+              <tr><td>2028-06-28 · 退出</td><td>0</td><td>0</td><td>+4,527,600</td><td>0</td><td class="pos">+3,019,640</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- sensitivity + waterfall -->
+      <div class="two">
+        <div class="card">
+          <div class="ch"><b>敏感性 · 杠杆 IRR</b><span style="font-size:11px;color:var(--soft)">建安硬成本 × 公寓单价</span></div>
+          <table class="heat">
+            <thead><tr><th></th><th>36k</th><th>40k</th><th>44k</th><th>48k</th></tr></thead>
+            <tbody>
+              <tr><td class="rl">7.02M</td><td class="h" style="background:#fbd9d3">33.3%</td><td class="h" style="background:#cbe1f5;color:#0f2a44">52.8%</td><td class="h" style="background:#9cc6ea;color:#fff">68.4%</td><td class="h" style="background:#5fa0d8;color:#fff">81.0%</td></tr>
+              <tr><td class="rl">7.41M</td><td class="h" style="background:#fde7e3">37.7%</td><td class="h" style="background:#d6e7f8;color:#0f2a44">56.4%</td><td class="h" style="background:#a9cfee;color:#fff">71.0%</td><td class="h" style="background:#6fabdc;color:#fff">83.0%</td></tr>
+              <tr><td class="rl">7.80M</td><td class="h" style="background:#fdeae6">42.3%</td><td class="h" style="background:#bcd9f2;color:#0f2a44">60.4%</td><td class="h" style="background:#86bbe5;color:#fff">73.7%</td><td class="h" style="background:#5fa0d8;color:#fff">85.2%</td></tr>
+              <tr><td class="rl">8.19M</td><td class="h" style="background:#ffe1dc">39.1%</td><td class="h" style="background:#d1e4f6;color:#0f2a44">55.9%</td><td class="h" style="background:#a9cfee;color:#fff">70.5%</td><td class="h" style="background:#6fabdc;color:#fff">82.6%</td></tr>
+              <tr><td class="rl">8.58M</td><td class="h" style="background:#fbd2cb">35.6%</td><td class="h" style="background:#dcebf9;color:#0f2a44">51.3%</td><td class="h" style="background:#bcd9f2;color:#0f2a44">66.8%</td><td class="h" style="background:#86bbe5;color:#fff">79.5%</td></tr>
+            </tbody>
+          </table>
+          <div class="legend"><span>低</span><span class="bar"></span><span>高</span></div>
+        </div>
+
+        <div class="card">
+          <div class="ch"><b>利润瀑布 · 欧式五级</b><span style="font-size:11px;color:var(--soft)">投资人 vs 开发商</span></div>
+          <div class="wf">
+            <div class="tier"><small><span>Tier 1 · 门槛 10% · promote 0%</span><span class="num">$8.23M</span></small><div class="track"><div class="fill"><span class="inv" style="width:100%"></span></div></div></div>
+            <div class="tier"><small><span>Tier 2 · 门槛 20% · promote 15%</span><span class="num">$1.19M</span></small><div class="track"><div class="fill" style="width:14%"><span class="inv" style="width:85%"></span><span class="dev" style="width:15%"></span></div></div></div>
+            <div class="tier"><small><span>Tier 3 · 门槛 30% · promote 20%</span><span class="num">$1.36M</span></small><div class="track"><div class="fill" style="width:17%"><span class="inv" style="width:80%"></span><span class="dev" style="width:20%"></span></div></div></div>
+            <div class="tier"><small><span>Tier 4 · 门槛 50% · promote 25%</span><span class="num">$3.29M</span></small><div class="track"><div class="fill" style="width:40%"><span class="inv" style="width:75%"></span><span class="dev" style="width:25%"></span></div></div></div>
+            <div class="tier" style="opacity:.5"><small><span>Tier 5 · 门槛 100% · 未触发</span><span class="num">$0.00</span></small><div class="track"></div></div>
+          </div>
+          <div class="wleg"><span><i style="background:#2e6cb0"></i>投资人</span><span><i style="background:#b8860b"></i>开发商</span></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.querySelectorAll('.sw').forEach(s=>s.addEventListener('click',()=>s.classList.toggle('on')));
+    document.querySelectorAll('.seg').forEach(seg=>seg.addEventListener('click',e=>{
+      if(e.target.tagName!=='BUTTON')return;
+      seg.querySelectorAll('button').forEach(b=>b.classList.remove('on'));e.target.classList.add('on');
+    }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# 依赖与构建产物
+**/node_modules/
+**/.next/
+**/out/
+**/build/
+**/dist/
+*.tsbuildinfo
+**/next-env.d.ts
+
+# 环境与密钥（务必排除）
+**/.env
+**/.env.*
+!**/.env.example
+
+# 工具/系统
+.DS_Store
+**/.DS_Store
+.claude/
+**/*.log
