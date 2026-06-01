@@ -28,9 +28,15 @@
 - 源 Excel 真值未提供 → 确定性标量/无杠杆 MOIC/YoC 精确；IRR/瀑布为文档化偏差（遵循规格 §11）。
 - 多模型可配置：新增模型只需 `lib/engine/models/<id>/` + registry 注册。
 
-## 进度
+## 进度（全部完成）
 - [x] PM 搭建：OSStack daemon + 看板 + 计划文档
-- [ ] 设计：高保真 HTML（进行中）
-- [ ] 编码：portal-v2
-- [ ] 测试验证：codex + 测试/构建
-- [ ] 部署：GitHub
+- [x] 设计：高保真 HTML（`design/` 3 稿 + `DESIGN.md`，taste-skill 校正，浏览器预览通过）
+- [x] 编码：`portal-v2`（IBM Plex + 机构金融 UI，移植已验证引擎；build ✅）
+- [x] 测试验证：Codex CLI（gpt-5.5）只读审阅 → 修复 6+1 项；`npx vitest` 18/18 ✅；详见 `VERIFY.md`
+- [x] 部署：**https://github.com/gilosbornhello/re-fund-ai**（private，main；0 密钥泄露，96 文件）
+
+## 交付摘要
+- 仓库（private）：`gilosbornhello/re-fund-ai` · HEAD `c290e52`
+- 三屏高保真设计稿 + 设计先行重建的 v2 + v1 + 3 模型引擎 + 18 黄金回归
+- 黑匣子约束经 Codex 确认成立；源 xlsx 缺失导致的 IRR/瀑布偏差已文档化
+- 遗留（低）：`eslint.config.*` 受 config-protection 钩子保护未补，`npm run lint` 仍失败（不影响 build/部署）
