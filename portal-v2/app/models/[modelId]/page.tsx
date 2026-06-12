@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getModel } from "@/lib/engine/registry";
+import { isAuthenticated } from "@/lib/auth-server";
 import type { ModelMeta } from "@/lib/engine/types";
 import ModelWorkbench from "@/components/ModelWorkbench";
 import LogoutButton from "@/components/LogoutButton";
@@ -13,6 +14,8 @@ export default async function ModelPage({
 }: {
   params: Promise<{ modelId: string }>;
 }) {
+  // 页面级会话校验（运行时读 AUTH_SECRET，拒绝伪造会话）。
+  if (!(await isAuthenticated())) redirect("/login");
   const { modelId } = await params;
   const model = getModel(modelId);
   if (!model) notFound();

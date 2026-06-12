@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
+import { isAuthenticated } from "@/lib/auth-server";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 /**
@@ -13,6 +14,10 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ modelId: string }> },
 ) {
+  // 黑匣子防线：必须是有效登录会话才能调用计算（HMAC 校验，运行时读 AUTH_SECRET）。
+  if (!(await isAuthenticated())) {
+    return Response.json({ error: "未授权，请先登录" }, { status: 401 });
+  }
   const { modelId } = await params;
   const model = getModel(modelId);
   if (!model) return Response.json({ error: "模型不存在" }, { status: 404 });

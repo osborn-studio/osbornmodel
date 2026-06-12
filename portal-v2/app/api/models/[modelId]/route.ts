@@ -1,12 +1,16 @@
 import { getModel } from "@/lib/engine/registry";
+import { isAuthenticated } from "@/lib/auth-server";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ modelId: string }> },
 ) {
+  if (!(await isAuthenticated())) {
+    return Response.json({ error: "未授权，请先登录" }, { status: 401 });
+  }
   const { modelId } = await params;
   const model = getModel(modelId);
   if (!model) return Response.json({ error: "模型不存在" }, { status: 404 });
