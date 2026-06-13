@@ -29,3 +29,19 @@ describe("MockSearch", () => {
     expect(await s.search("任意")).toEqual([{ title: "t", url: "u", snippet: "s" }]);
   });
 });
+
+describe("MockLlm 阶段默认（router 纯默认 mock）", () => {
+  it("无规则且默认 fallback 时，各阶段返回契约合法默认", async () => {
+    const llm = new MockLlm();
+    const entity = await llm.generate({ prompt: "请确认公司主体「测试」" });
+    expect(JSON.parse(entity).canonicalName).toContain("Mock");
+    const draft = await llm.generate({ prompt: "请基于参考资料撰写本章节" });
+    expect(draft).toContain("##");
+    const verify = await llm.generate({ prompt: "请复核该章节关键事实" });
+    expect(JSON.parse(verify).status).toBe("verified");
+  });
+  it("一旦自定义 fallback，则不启用阶段默认（保留失败语义）", async () => {
+    const llm = new MockLlm([], "完全不是 JSON");
+    expect(await llm.generate({ prompt: "请确认公司主体「测试」" })).toBe("完全不是 JSON");
+  });
+});
