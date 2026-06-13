@@ -1,0 +1,50 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+export default function ReportViewer({ jobId }: { jobId: string }) {
+  const [status, setStatus] = useState<string>("loading");
+  const [html, setHtml] = useState("");
+  const [error, setError] = useState("");
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  useEffect(() => {
+    let stop = false;
+    async function tick() {
+      try {
+        const res = await fetch(`/api/diligence/jobs/${jobId}`);
+        if (!res.ok) { setError("任务不存在或后端不可达"); return; }
+        const job = await res.json();
+        if (stop) return;
+        setStatus(job.status);
+        if (job.status === "done") {
+          const r = await fetch(`/api/diligence/jobs/${jobId}/report`);
+          if (r.ok) setHtml(await r.text());
+          else setError("报告获取失败");
+        } else if (job.status === "failed") {
+          setError(job.error ?? "任务失败");
+        } else {
+          setTimeout(() => void tick(), 5000);
+        }
+      } catch {
+        if (!stop) setTimeout(() => void tick(), 5000);
+      }
+    }
+    void tick();
+    return () => { stop = true; };
+  }, [jobId]);
+
+  if (error) return <p style={{ color: "#a13030", marginTop: 24 }}>{error}</p>;
+  if (!html) return <p style={{ color: "var(--muted)", marginTop: 24 }}>报告生成中（{status}）… 本页会自动刷新。</p>;
+
+  return (
+    <div style={{ marginTop: 20 }}>
+      <button onClick={() => frame.current?.contentWindow?.print()} className="font-semibold"
+        style={{ padding: "9px 20px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", cursor: "pointer", marginBottom: 14 }}>
+        打印 / 另存 PDF
+      </button>
+      <iframe ref={frame} srcDoc={html} title="尽调报告"
+        style={{ width: "100%", height: "78vh", border: "1px solid var(--border)", borderRadius: 14, background: "#fff" }} />
+    </div>
+  );
+}

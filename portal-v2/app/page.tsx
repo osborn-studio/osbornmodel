@@ -80,6 +80,7 @@ export default async function PortalHome() {
             const hl = HL[m.id] ?? { pills: [], metrics: [] };
             return <ModelCard key={m.id} id={m.id} name={m.name} currency={m.currency} description={m.description} hl={hl} />;
           })}
+          <DiligenceCard />
           <div className="rounded-[18px] p-6 flex flex-col justify-center" style={{ border: "1px dashed #cdd7e6", color: "var(--muted)" }}>
             <div className="font-semibold mb-1.5" style={{ color: "#3a4860" }}>新增模型</div>
             <span style={{ fontSize: 13, lineHeight: 1.6 }}>
@@ -133,6 +134,35 @@ function ModelCard({ id, name, currency, description, hl }: { id: string; name: 
       </div>
       <span className="absolute flex items-center gap-1.5 font-semibold" style={{ right: 22, bottom: 22, fontSize: 13, color: dark ? "#bcd3f2" : "var(--navy)" }}>
         打开 <Arrow />
+      </span>
+    </Link>
+  );
+}
+
+function DiligenceCard() {
+  return (
+    <Link href="/diligence"
+      className="group relative block overflow-hidden rounded-[18px] p-6 transition hover:-translate-y-[3px]"
+      style={{
+        gridColumn: "1 / -1",
+        background: "linear-gradient(135deg,#f8f4ea,#fdfbf6)",
+        border: "1px solid #e8ddc4",
+        boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)",
+      }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="font-semibold tracking-tight" style={{ fontSize: 17, lineHeight: 1.25 }}>公司智能尽调 · 研究 Agent</div>
+        <span className="num" style={{ fontSize: 11, color: "#8a6a14", background: "#f6eed8", border: "1px solid #e8ddc4", borderRadius: 999, padding: "3px 9px" }}>NEW</span>
+      </div>
+      <p style={{ color: "var(--muted)", fontSize: 13.5, lineHeight: 1.65, margin: "12px 0 14px", maxWidth: "62ch" }}>
+        输入公司名，AI 联网检索并按 7 段模板（行业 / 竞争 / 业务 / 客户 / 伙伴 / 供应链 / 股东）起草尽调报告，第二模型交叉校验，输出 A4 可打印版本。
+      </p>
+      <div className="flex flex-wrap gap-[7px]">
+        {["联网检索", "7 段模板", "双模型交叉校验", "A4 报告"].map((p) => (
+          <span key={p} style={{ fontSize: 11.5, color: "#7a5a17", background: "#f9f3e3", border: "1px solid #eee3c8", borderRadius: 7, padding: "4px 9px" }}>{p}</span>
+        ))}
+      </div>
+      <span className="absolute flex items-center gap-1.5 font-semibold" style={{ right: 22, bottom: 22, fontSize: 13, color: "var(--navy)" }}>
+        进入 <Arrow />
       </span>
     </Link>
   );
