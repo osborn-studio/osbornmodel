@@ -41,7 +41,7 @@ export class MockSearch implements SearchProvider {
     private results: SearchResult[] = [{ title: "示例结果", url: "https://example.com/a", snippet: "示例摘要" }],
   ) {}
 
-  async search(): Promise<SearchResult[]> {
+  async search(_query?: string, _opts?: { maxResults?: number }): Promise<SearchResult[]> {
     return this.results;
   }
 }
