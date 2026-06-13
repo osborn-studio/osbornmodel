@@ -14,6 +14,19 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+/** 仅放行 http/https 链接为可点击锚点；其他 scheme（javascript:/data: 等）的不可信 URL
+ *  渲染为纯文本，杜绝来源 URL 触发的存储型 XSS（来源 URL 来自搜索/LLM，不可信）。 */
+function safeLink(url: string, text: string): string {
+  let ok = false;
+  try {
+    const proto = new URL(url).protocol;
+    ok = proto === "http:" || proto === "https:";
+  } catch {
+    ok = false;
+  }
+  return ok ? `<a href="${esc(url)}">${esc(text)}</a>` : `${esc(text)}（${esc(url)}）`;
+}
+
 /** 极简 Markdown 渲染：先整体转义，再处理 ##/###、**bold**、- 列表、引用与段落。 */
 export function mdToHtml(md: string): string {
   const lines = esc(md).split(/\r?\n/);
@@ -66,7 +79,7 @@ export function assembleReport(input: ReportInput): string {
 
   const citationHtml = citations.length
     ? `<section><h3>来源附录</h3><ol class="cites">${citations
-        .map((c) => `<li><a href="${esc(c.url)}">${esc(c.title)}</a></li>`)
+        .map((c) => `<li>${safeLink(c.url, c.title)}</li>`)
         .join("")}</ol></section>`
     : "";
 

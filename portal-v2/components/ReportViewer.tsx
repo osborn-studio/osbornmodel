@@ -43,7 +43,9 @@ export default function ReportViewer({ jobId }: { jobId: string }) {
         style={{ padding: "9px 20px", borderRadius: 10, border: "1px solid var(--border)", background: "var(--surface)", cursor: "pointer", marginBottom: 14 }}>
         打印 / 另存 PDF
       </button>
-      <iframe ref={frame} srcDoc={html} title="尽调报告"
+      {/* sandbox 禁用脚本（报告为纯静态 HTML，无需脚本），杜绝来源链接触发的 XSS；
+          保留 allow-same-origin 以便父页调用 contentWindow.print()，allow-modals 供打印对话框。 */}
+      <iframe ref={frame} srcDoc={html} title="尽调报告" sandbox="allow-same-origin allow-modals"
         style={{ width: "100%", height: "78vh", border: "1px solid var(--border)", borderRadius: 14, background: "#fff" }} />
     </div>
   );

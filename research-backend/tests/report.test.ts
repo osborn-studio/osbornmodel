@@ -48,4 +48,23 @@ describe("assembleReport", () => {
     expect(html.match(/https:\/\/a/g)!.length).toBe(1);
     expect(html).toContain("https://b");
   });
+
+  it("不可信来源 URL（javascript:/data:）不渲染为可点击链接", () => {
+    const out = assembleReport({
+      entity, company: "X", notes: undefined, generatedAt: "2026-06-12",
+      sections: [{
+        idx: 1, title: "所在行业", draftMd: "正文", degraded: false,
+        verify: { status: "verified" as const, notes: "ok" },
+        citations: [
+          { title: "恶意来源", url: "javascript:alert(document.cookie)" },
+          { title: "正常来源", url: "https://good.example.com" },
+        ],
+      }],
+    });
+    // javascript: 不得出现在 href 中
+    expect(out).not.toContain('href="javascript:');
+    expect(out).not.toContain("href=\"javascript");
+    // 合法 https 仍可点击
+    expect(out).toContain('href="https://good.example.com"');
+  });
 });
