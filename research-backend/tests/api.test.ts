@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { Db } from "../src/db";
+import { createApp } from "../src/routes";
+
+function setup() {
+  const db = new Db(":memory:");
+  const enqueued: string[] = [];
+  const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret" });
+  const auth = { Authorization: "Bearer secret" };
+  return { db, enqueued, app, auth };
+}
+
+describe("API", () => {
+  it("无 bearer → 401", async () => {
+    const { app } = setup();
+    expect((await app.request("/jobs")).status).toBe(401);
+    expect((await app.request("/jobs", { method: "POST" })).status).toBe(401);
+  });
+  it("health 无需鉴权", async () => {
+    const { app } = setup();
+    expect((await app.request("/health")).status).toBe(200);
+  });
+  it("POST /jobs 创建并入队", async () => {
+    const { app, auth, db, enqueued } = setup();
+    const res = await app.request("/jobs", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "宁德时代", notes: "产能" }),
+    });
+    expect(res.status).toBe(201);
+    const { jobId } = await res.json();
+    expect(db.getJob(jobId)!.company).toBe("宁德时代");
+    expect(enqueued).toEqual([jobId]);
+  });
+  it("POST /jobs 非法 body → 400", async () => {
+    const { app, auth } = setup();
+    const bad = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ companyName: "  " }) });
+    expect(bad.status).toBe(400);
+  });
+  it("GET /jobs 列表 + GET /jobs/:id 详情", async () => {
+    const { app, auth, db } = setup();
+    const job = db.createJob("A");
+    const list = await (await app.request("/jobs", { headers: auth })).json();
+    expect(list.jobs[0].id).toBe(job.id);
+    const detail = await (await app.request(`/jobs/${job.id}`, { headers: auth })).json();
+    expect(detail.company).toBe("A");
+    expect((await app.request("/jobs/nope", { headers: auth })).status).toBe(404);
+  });
+  it("报告：未完成 409，完成后 200 text/html", async () => {
+    const { app, auth, db } = setup();
+    const job = db.createJob("A");
+    expect((await app.request(`/jobs/${job.id}/report`, { headers: auth })).status).toBe(409);
+    db.updateJob(job.id, { status: "done" });
+    db.saveReport(job.id, "<html>R</html>");
+    const res = await app.request(`/jobs/${job.id}/report`, { headers: auth });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/html");
+    expect(await res.text()).toBe("<html>R</html>");
+  });
+});
