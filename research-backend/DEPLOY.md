@@ -1,0 +1,41 @@
+# research-backend · 部署
+
+## 形态
+独立 Node 长任务服务。一期部署在可常驻的云主机（建议国内轻量服务器，2C2G 起）；
+二期可整体搬迁公司内网/本地（SQLite 单文件 + 无外部依赖，搬迁 = 拷目录 + 配 env）。
+
+## 环境变量
+见 `.env.example`。生产必填：
+- `BACKEND_API_KEY`：与 EdgeOne 侧一致的长随机串（`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`）
+- `PRIMARY_*` / `VERIFIER_*` / `SEARCH_*`：按实际持有的 key 配置（见 .env.example 注释）
+
+## Docker 方式（推荐）
+```bash
+docker build -t rf-research-backend .
+docker run -d --name rf-research \
+  --env-file .env \
+  -v $(pwd)/data:/app/data \
+  -p 127.0.0.1:8990:8990 \
+  --restart unless-stopped \
+  rf-research-backend
+```
+
+## 裸机 pm2 方式
+```bash
+npm ci --omit=dev
+pm2 start "npx tsx src/index.ts" --name rf-research
+pm2 save
+```
+
+## HTTPS 反代（Caddy，自动证书）
+```
+research.yourdomain.com {
+  reverse_proxy 127.0.0.1:8990
+}
+```
+
+## 上线自检
+1. `curl https://research.yourdomain.com/health` → `{"ok":true}`
+2. 无 Bearer 调 `/jobs` → 401
+3. 带 Bearer POST 一单 mock 不行（生产是真 provider）——用真实公司小冒烟：
+   POST /jobs {"companyName":"<真实公司>"} → 数分钟后 done → /report 输出 7 段 A4 HTML

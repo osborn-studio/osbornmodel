@@ -63,3 +63,14 @@ Vercel 原生支持 `runtime="nodejs"` 与 `middleware.ts` 且中间件能读 en
 - 用 `APP_PASSWORD` 登录 → 门户列出 3 模型 → 工作台实时测算。
 - **伪造 cookie**（`rf_session=garbage`）→ API 401、页面跳登录（密码学校验生效）。
 - 浏览器下发 JS 中**无** `compute` 公式源码（黑匣子成立）。
+
+## 6. Phase 1 · 公司智能尽调（2026-06）
+- 后端：`research-backend/` 独立部署（见 `research-backend/DEPLOY.md`），EdgeOne 不承载长任务。
+- portal 新增 env（与既有 APP_PASSWORD/AUTH_SECRET 并列，仅平台环境变量）：
+  ```bash
+  edgeone pages env set RESEARCH_BACKEND_URL https://<backend-host>
+  edgeone pages env set BACKEND_API_KEY <与后端一致的随机串>
+  edgeone pages deploy -n re-fund-ai -e production -a global
+  ```
+- 上线自检追加：登录 → 首页见「公司智能尽调」卡片 → 发起一单 → 进度推进 → A4 报告可打印；
+  未登录直接 GET /api/diligence/jobs → 401。
