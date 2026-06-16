@@ -1,10 +1,11 @@
 import type { Db } from "../db";
 import type { LlmProvider, SearchProvider } from "../providers/types";
-import { resolveEntity } from "./entity";
+import type { Entity } from "./entity";
 import { assembleReport } from "./report";
 import { draftSection, type SectionDraft } from "./research";
-import { buildPlan, type SectionPlan } from "./sections";
+import type { SectionPlan } from "./sections";
 import { verifySection, type VerifyResult } from "./verify";
+import { getTask } from "../tasks/registry";
 
 export interface PipelineDeps {
   db: Db;
@@ -29,11 +30,19 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
   if (!job) return;
 
   try {
-    db.updateJob(jobId, { status: "running", stage: "entity" });
-    const entity = await resolveEntity(job.company, job.notes ?? undefined, primary, search);
-
-    db.updateJob(jobId, { stage: "plan" });
-    const plans = buildPlan(entity.canonicalName, entity.isManufacturing);
+    db.updateJob(jobId, { status: "running", stage: "plan" });
+    const task = getTask(job.task_type);
+    if (!task) throw new Error(`未知研究任务类型：${job.task_type}`);
+    const input = job.input_json ? (JSON.parse(job.input_json) as Record<string, unknown>) : {};
+    const { units: plans, report } = await task.plan(input, { primary, verifier, search });
+    // draftSection/verifySection（不改）仍以 Entity 描述研究对象；用 report 元数据构造合成实体。
+    const entity: Entity = {
+      canonicalName: report.title,
+      listed: false,
+      summary: report.subtitle,
+      isManufacturing: false,
+      ambiguous: false,
+    };
 
     db.updateJob(jobId, { stage: "research" });
     const drafts: SectionDraft[] = [];
@@ -81,13 +90,12 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
     }
 
     db.updateJob(jobId, { stage: "report" });
-    const subtitleBits = [entity.summary, entity.ticker, entity.website].filter(Boolean) as string[];
-    const notices = entity.ambiguous && entity.note ? [`主体歧义：${entity.note}`] : [];
     const html = assembleReport({
-      title: entity.canonicalName,
-      subtitle: subtitleBits.join(" · "),
-      notices,
-      sections: verified, generatedAt: new Date(now()).toISOString().slice(0, 10),
+      title: report.title,
+      subtitle: report.subtitle,
+      notices: report.notices,
+      sections: verified,
+      generatedAt: new Date(now()).toISOString().slice(0, 10),
     });
     db.saveReport(jobId, html);
     db.updateJob(jobId, { status: "done", stage: "report", progress: plans.length });
