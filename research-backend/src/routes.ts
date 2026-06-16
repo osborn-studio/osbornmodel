@@ -1,9 +1,18 @@
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import type { Db, JobRow } from "./db";
+import { getTask } from "./tasks/registry";
 
 function summary(j: JobRow) {
-  return { id: j.id, company: j.company, status: j.status, stage: j.stage, progress: j.progress, createdAt: j.created_at };
+  return { id: j.id, company: j.company, taskType: j.task_type, status: j.status, stage: j.stage, progress: j.progress, createdAt: j.created_at };
+}
+
+function deriveTitle(taskType: string, input: Record<string, unknown>): string {
+  if (taskType === "diligence") return String(input.company);
+  if (taskType === "investor-tracking") return `投资人动向 · ${(input.names as string[]).length} 个对象`;
+  if (taskType === "ma-scan") return `并购追踪 · ${input.keyword}`;
+  if (taskType === "pe-portfolio") return `PE 组合 · ${input.fund}`;
+  return taskType;
 }
 
 export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiKey: string }): Hono {
@@ -16,16 +25,31 @@ export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiK
   app.use("/jobs/*", guard);
 
   app.post("/jobs", async (c) => {
-    const body = (await c.req.json().catch(() => null)) as { companyName?: unknown; notes?: unknown } | null;
-    const name = typeof body?.companyName === "string" ? body.companyName.trim() : "";
-    if (!name || name.length > 100) return c.json({ error: "companyName 必填且不超过 100 字" }, 400);
-    const notes = typeof body?.notes === "string" ? body.notes.slice(0, 2000) : undefined;
-    const job = opts.db.createJob(name, notes);
+    const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    // 兼容旧 {companyName, notes}
+    let taskType: string;
+    let rawInput: unknown;
+    if (body && typeof body.companyName === "string") {
+      taskType = "diligence";
+      rawInput = { company: body.companyName, notes: body.notes };
+    } else {
+      taskType = typeof body?.taskType === "string" ? body.taskType : "";
+      rawInput = body?.input;
+    }
+    const task = getTask(taskType);
+    if (!task) return c.json({ error: `未知任务类型：${taskType || "(空)"}` }, 400);
+    const v = task.validateInput(rawInput);
+    if (!v.ok) return c.json({ error: v.error }, 400);
+    const title = deriveTitle(taskType, v.value);
+    const job = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value));
     opts.enqueue(job.id);
     return c.json({ jobId: job.id }, 201);
   });
 
-  app.get("/jobs", (c) => c.json({ jobs: opts.db.listJobs().map(summary) }));
+  app.get("/jobs", (c) => {
+    const taskType = c.req.query("taskType");
+    return c.json({ jobs: opts.db.listJobs(taskType).map(summary) });
+  });
 
   app.get("/jobs/:id", (c) => {
     const job = opts.db.getJob(c.req.param("id"));

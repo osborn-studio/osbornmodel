@@ -57,4 +57,37 @@ describe("API", () => {
     expect(res.headers.get("Content-Type")).toContain("text/html");
     expect(await res.text()).toBe("<html>R</html>");
   });
+  it("POST /jobs 受理 {taskType,input}", async () => {
+    const { app, auth, db, enqueued } = setup();
+    const res = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ taskType: "ma-scan", input: { keyword: "锂电池" } }) });
+    expect(res.status).toBe(201);
+    const { jobId } = await res.json();
+    expect(db.getJob(jobId)!.task_type).toBe("ma-scan");
+    expect(enqueued).toContain(jobId);
+  });
+  it("POST /jobs 旧 {companyName} 兼容为 diligence", async () => {
+    const { app, auth, db } = setup();
+    const res = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ companyName: "宁德时代" }) });
+    const { jobId } = await res.json();
+    expect(db.getJob(jobId)!.task_type).toBe("diligence");
+  });
+  it("POST /jobs 未知 taskType → 400", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ taskType: "bogus", input: {} }) });
+    expect(res.status).toBe(400);
+  });
+  it("POST /jobs input 非法 → 400", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ taskType: "investor-tracking", input: { names: "" } }) });
+    expect(res.status).toBe(400);
+  });
+  it("GET /jobs?taskType= 过滤", async () => {
+    const { app, auth, db } = setup();
+    db.createJob("公司X");
+    db.createResearchJob("ma-scan", "并购 · 锂电", JSON.stringify({ keyword: "锂电" }));
+    const all = await (await app.request("/jobs", { headers: auth })).json();
+    const ma = await (await app.request("/jobs?taskType=ma-scan", { headers: auth })).json();
+    expect(all.jobs.length).toBe(2);
+    expect(ma.jobs.length).toBe(1);
+  });
 });
