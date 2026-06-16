@@ -9,6 +9,8 @@ export interface JobRow {
   id: string;
   company: string;
   notes: string | null;
+  task_type: string;
+  input_json: string | null;
   status: JobStatus;
   stage: string | null;
   progress: number;
@@ -39,6 +41,8 @@ export class Db {
         id TEXT PRIMARY KEY,
         company TEXT NOT NULL,
         notes TEXT,
+        task_type TEXT NOT NULL DEFAULT 'diligence',
+        input_json TEXT,
         status TEXT NOT NULL DEFAULT 'queued',
         stage TEXT,
         progress INTEGER NOT NULL DEFAULT 0,
@@ -62,27 +66,38 @@ export class Db {
         created_at TEXT NOT NULL
       );
     `);
+    for (const col of ["task_type TEXT NOT NULL DEFAULT 'diligence'", "input_json TEXT"]) {
+      try { this.d.exec(`ALTER TABLE jobs ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+    }
   }
 
-  createJob(company: string, notes?: string): JobRow {
+  createResearchJob(taskType: string, title: string, inputJson: string): JobRow {
     const now = new Date().toISOString();
     const row: JobRow = {
-      id: randomUUID(), company, notes: notes ?? null,
+      id: randomUUID(), company: title, notes: null,
+      task_type: taskType, input_json: inputJson,
       status: "queued", stage: null, progress: 0, error: null,
       created_at: now, updated_at: now,
     };
     this.d.prepare(
-      `INSERT INTO jobs (id, company, notes, status, stage, progress, error, created_at, updated_at)
-       VALUES (@id, @company, @notes, @status, @stage, @progress, @error, @created_at, @updated_at)`,
+      `INSERT INTO jobs (id, company, notes, task_type, input_json, status, stage, progress, error, created_at, updated_at)
+       VALUES (@id, @company, @notes, @task_type, @input_json, @status, @stage, @progress, @error, @created_at, @updated_at)`,
     ).run(row);
     return row;
+  }
+
+  createJob(company: string, notes?: string): JobRow {
+    return this.createResearchJob("diligence", company, JSON.stringify({ company, notes: notes ?? undefined }));
   }
 
   getJob(id: string): JobRow | undefined {
     return this.d.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
   }
 
-  listJobs(limit = 50): JobRow[] {
+  listJobs(taskType?: string, limit = 50): JobRow[] {
+    if (taskType) {
+      return this.d.prepare("SELECT * FROM jobs WHERE task_type = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(taskType, limit) as JobRow[];
+    }
     return this.d.prepare("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?").all(limit) as JobRow[];
   }
 

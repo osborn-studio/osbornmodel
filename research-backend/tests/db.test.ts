@@ -9,7 +9,7 @@ describe("Db", () => {
     expect(job.status).toBe("queued");
     const got = db.getJob(job.id)!;
     expect(got.company).toBe("宁德时代");
-    expect(got.notes).toBe("关注产能");
+    expect(JSON.parse(got.input_json!).notes).toBe("关注产能");
   });
   it("updateJob 更新状态/阶段/进度/错误", () => {
     const db = new Db(":memory:");
@@ -57,5 +57,28 @@ describe("Db", () => {
     expect(db.getJob(a.id)!.status).toBe("failed");
     expect(db.getJob(b.id)!.status).toBe("failed");
     expect(db.getJob(c.id)!.status).toBe("done");
+  });
+  it("createResearchJob 存 task_type/input_json", () => {
+    const db = new Db(":memory:");
+    const j = db.createResearchJob("investor-tracking", "投资人动向 · 3 对象", JSON.stringify({ names: ["A", "B", "C"] }));
+    const got = db.getJob(j.id)!;
+    expect(got.task_type).toBe("investor-tracking");
+    expect(got.company).toBe("投资人动向 · 3 对象");
+    expect(JSON.parse(got.input_json!).names).toHaveLength(3);
+  });
+  it("旧 createJob 仍为 diligence", () => {
+    const db = new Db(":memory:");
+    const j = db.createJob("宁德时代", "关注产能");
+    const got = db.getJob(j.id)!;
+    expect(got.task_type).toBe("diligence");
+    expect(JSON.parse(got.input_json!)).toEqual({ company: "宁德时代", notes: "关注产能" });
+  });
+  it("listJobs 可按 task_type 过滤", () => {
+    const db = new Db(":memory:");
+    db.createJob("公司X");
+    db.createResearchJob("ma-scan", "并购 · 锂电", JSON.stringify({ keyword: "锂电" }));
+    expect(db.listJobs()).toHaveLength(2);
+    expect(db.listJobs("ma-scan")).toHaveLength(1);
+    expect(db.listJobs("ma-scan")[0].company).toBe("并购 · 锂电");
   });
 });
