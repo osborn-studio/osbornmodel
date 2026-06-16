@@ -81,8 +81,12 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
     }
 
     db.updateJob(jobId, { stage: "report" });
+    const subtitleBits = [entity.summary, entity.ticker, entity.website].filter(Boolean) as string[];
+    const notices = entity.ambiguous && entity.note ? [`主体歧义：${entity.note}`] : [];
     const html = assembleReport({
-      entity, company: job.company, notes: job.notes ?? undefined,
+      title: entity.canonicalName,
+      subtitle: subtitleBits.join(" · "),
+      notices,
       sections: verified, generatedAt: new Date(now()).toISOString().slice(0, 10),
     });
     db.saveReport(jobId, html);

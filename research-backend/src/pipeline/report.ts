@@ -1,14 +1,37 @@
-import type { Entity } from "./entity";
 import type { SectionDraft } from "./research";
 import type { VerifyResult } from "./verify";
 
 export interface ReportInput {
-  entity: Entity;
-  company: string;
-  notes?: string;
+  title: string;
+  subtitle: string;
+  notices?: string[];
   sections: Array<SectionDraft & { verify: VerifyResult }>;
   generatedAt: string;
 }
+
+const REPORT_CSS = `
+  @page { size: A4; margin: 18mm 16mm; }
+  :root { --navy:#1f3864; --muted:#5a6678; --border:#dfe5ee; }
+  * { box-sizing: border-box; }
+  body { font-family: "Source Han Sans SC","Noto Sans CJK SC","PingFang SC",sans-serif;
+         color:#1c2533; max-width:210mm; margin:0 auto; padding:24px; line-height:1.75; font-size:13.5px; }
+  .cover { border-bottom:3px solid var(--navy); padding-bottom:18px; margin-bottom:26px; }
+  .cover .kicker { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--navy); font-weight:600; }
+  .cover h1 { font-size:24px; margin:8px 0 4px; }
+  .cover .meta { color:var(--muted); font-size:12.5px; }
+  .cover .summary-line { margin-top:10px; font-size:13px; }
+  .notice { background:#fdf3e3; border:1px solid #f3e2bd; border-radius:8px; padding:8px 12px; margin-top:10px; font-size:12.5px; color:#9a6a12; }
+  section { margin-bottom:24px; break-inside:avoid-page; }
+  h3 { font-size:16px; border-left:4px solid var(--navy); padding-left:10px; margin:0 0 8px; }
+  h4 { font-size:14px; margin:14px 0 6px; } h5 { font-size:13px; margin:12px 0 4px; }
+  .idx { display:inline-block; min-width:1.4em; color:var(--navy); }
+  .badge { font-size:11px; border-radius:999px; padding:2px 10px; margin-left:8px; vertical-align:2px; font-weight:500; }
+  .verify-note { color:var(--muted); font-size:12px; margin:0 0 6px; }
+  .body p { margin:6px 0; } .body ul { margin:6px 0; padding-left:20px; }
+  blockquote { border-left:3px solid #e3b15c; background:#fdf8ef; margin:8px 0; padding:6px 12px; color:#7a5a17; }
+  .cites { font-size:12px; color:var(--muted); padding-left:20px; } .cites a { color:#2e75b6; word-break:break-all; }
+  footer { border-top:1px solid var(--border); margin-top:28px; padding-top:10px; font-size:11.5px; color:var(--muted); }
+`;
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -58,7 +81,7 @@ const BADGE: Record<VerifyResult["status"], { label: string; bg: string; fg: str
 };
 
 export function assembleReport(input: ReportInput): string {
-  const { entity, sections } = input;
+  const { sections } = input;
   const verifiedCount = sections.filter((s) => s.verify.status === "verified").length;
   const allCitations = sections.flatMap((s) => s.citations);
   const seen = new Set<string>();
@@ -87,42 +110,18 @@ export function assembleReport(input: ReportInput): string {
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>尽调报告 · ${esc(entity.canonicalName)}</title>
+<title>研究报告 · ${esc(input.title)}</title>
 <style>
-  @page { size: A4; margin: 18mm 16mm; }
-  :root { --navy:#1f3864; --muted:#5a6678; --border:#dfe5ee; }
-  * { box-sizing: border-box; }
-  body { font-family: "Source Han Sans SC","Noto Sans CJK SC","PingFang SC",sans-serif;
-         color:#1c2533; max-width:210mm; margin:0 auto; padding:24px; line-height:1.75; font-size:13.5px; }
-  .cover { border-bottom:3px solid var(--navy); padding-bottom:18px; margin-bottom:26px; }
-  .cover .kicker { font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--navy); font-weight:600; }
-  .cover h1 { font-size:24px; margin:8px 0 4px; }
-  .cover .meta { color:var(--muted); font-size:12.5px; }
-  .cover .summary-line { margin-top:10px; font-size:13px; }
-  .notice { background:#fdf3e3; border:1px solid #f3e2bd; border-radius:8px; padding:8px 12px; margin-top:10px; font-size:12.5px; color:#9a6a12; }
-  section { margin-bottom:24px; break-inside:avoid-page; }
-  h3 { font-size:16px; border-left:4px solid var(--navy); padding-left:10px; margin:0 0 8px; }
-  h4 { font-size:14px; margin:14px 0 6px; } h5 { font-size:13px; margin:12px 0 4px; }
-  .idx { display:inline-block; min-width:1.4em; color:var(--navy); }
-  .badge { font-size:11px; border-radius:999px; padding:2px 10px; margin-left:8px; vertical-align:2px; font-weight:500; }
-  .verify-note { color:var(--muted); font-size:12px; margin:0 0 6px; }
-  .body p { margin:6px 0; } .body ul { margin:6px 0; padding-left:20px; }
-  blockquote { border-left:3px solid #e3b15c; background:#fdf8ef; margin:8px 0; padding:6px 12px; color:#7a5a17; }
-  .cites { font-size:12px; color:var(--muted); padding-left:20px; } .cites a { color:#2e75b6; word-break:break-all; }
-  footer { border-top:1px solid var(--border); margin-top:28px; padding-top:10px; font-size:11.5px; color:var(--muted); }
+${REPORT_CSS}
 </style>
 </head>
 <body>
   <div class="cover">
-    <div class="kicker">RE-Fund-AI · 公司智能尽调</div>
-    <h1>${esc(entity.canonicalName)}</h1>
-    <div class="meta">生成日期 ${esc(input.generatedAt)}
-      ${entity.ticker ? `· ${esc(entity.ticker)}` : ""}
-      ${entity.website ? `· ${esc(entity.website)}` : ""}
-      · 置信总评：${verifiedCount}/${sections.length} 段已校验</div>
-    <div class="summary-line">${esc(entity.summary)}</div>
-    ${input.notes ? `<div class="meta">研究侧重：${esc(input.notes)}</div>` : ""}
-    ${entity.ambiguous && entity.note ? `<div class="notice">⚠ 主体歧义：${esc(entity.note)}</div>` : ""}
+    <div class="kicker">RE-Fund-AI · 智能研究</div>
+    <h1>${esc(input.title)}</h1>
+    <div class="meta">生成日期 ${esc(input.generatedAt)} · 置信总评：${verifiedCount}/${sections.length} 段已校验</div>
+    ${input.subtitle ? `<div class="summary-line">${esc(input.subtitle)}</div>` : ""}
+    ${(input.notices ?? []).map((n) => `<div class="notice">⚠ ${esc(n)}</div>`).join("")}
   </div>
   ${sectionHtml}
   ${citationHtml}
