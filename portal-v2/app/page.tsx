@@ -81,6 +81,9 @@ export default async function PortalHome() {
             return <ModelCard key={m.id} id={m.id} name={m.name} currency={m.currency} description={m.description} hl={hl} />;
           })}
           <DiligenceCard />
+          <ResearchCard href="/research/investor-tracking" title="投资人 & LP 动向追踪" tag="#5" desc="录入投资人/LP 名录，定期联网追踪新增投资、市场拓展、撤资与投资成果，交叉校验输出动态汇报。" pills={["名录批量", "定期追踪", "双模型校验"]} />
+          <ResearchCard href="/research/ma-scan" title="投资并购事项追踪" tag="#6" desc="按行业/企业/产品关键词抓取已发生并购事项（买卖方/对价/估值/方案）与并购意向。" pills={["关键词抓取", "对价/估值", "并购意向"]} />
+          <ResearchCard href="/research/pe-portfolio" title="私募基金 Portfolio 统计" tag="#9" desc="梳理基金投资组合：被投/收购企业的时间、背景、价格、财务表现与近期动态。" pills={["组合梳理", "交易明细", "近期动态"]} />
           <div className="rounded-[18px] p-6 flex flex-col justify-center" style={{ border: "1px dashed #cdd7e6", color: "var(--muted)" }}>
             <div className="font-semibold mb-1.5" style={{ color: "#3a4860" }}>新增模型</div>
             <span style={{ fontSize: 13, lineHeight: 1.6 }}>
@@ -164,6 +167,23 @@ function DiligenceCard() {
       <span className="absolute flex items-center gap-1.5 font-semibold" style={{ right: 22, bottom: 22, fontSize: 13, color: "var(--navy)" }}>
         进入 <Arrow />
       </span>
+    </Link>
+  );
+}
+
+function ResearchCard({ href, title, tag, desc, pills }: { href: string; title: string; tag: string; desc: string; pills: string[] }) {
+  return (
+    <Link href={href} className="group relative block overflow-hidden rounded-[18px] p-6 transition hover:-translate-y-[3px]"
+      style={{ background: "var(--surface)", border: "1px solid var(--border)", boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)" }}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="font-semibold tracking-tight" style={{ fontSize: 16, lineHeight: 1.25 }}>{title}</div>
+        <span className="num" style={{ fontSize: 11, color: "var(--navy)", background: "#eaf1fb", border: "1px solid #d8e6f7", borderRadius: 999, padding: "3px 9px" }}>{tag}</span>
+      </div>
+      <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.6, margin: "10px 0 14px", maxWidth: "46ch" }}>{desc}</p>
+      <div className="flex flex-wrap gap-[7px]">
+        {pills.map((p) => (<span key={p} style={{ fontSize: 11.5, color: "#3a4860", background: "#f1f4fa", border: "1px solid #e6ecf5", borderRadius: 7, padding: "4px 9px" }}>{p}</span>))}
+      </div>
+      <span className="absolute flex items-center gap-1.5 font-semibold" style={{ right: 22, bottom: 22, fontSize: 13, color: "var(--navy)" }}>进入 <Arrow /></span>
     </Link>
   );
 }
