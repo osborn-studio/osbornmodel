@@ -41,6 +41,14 @@ const HL: Record<string, Highlight> = {
       { label: "退出估值", value: "¥1.67B" },
     ],
   },
+  "dc-idc": {
+    pills: ["年度引擎", "PUE 能耗", "上架率爬坡", "先息后本"],
+    metrics: [
+      { label: "杠杆 IRR", value: "25.5%", pos: true },
+      { label: "稳定 YoC", value: "19.8%" },
+      { label: "退出估值", value: "¥11.12亿" },
+    ],
+  },
 };
 
 export default async function PortalHome() {
