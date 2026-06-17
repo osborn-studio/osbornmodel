@@ -7,7 +7,10 @@ import type { TaskConfig } from "@/lib/research-tasks";
 interface JobSummary { id: string; company: string; status: "queued" | "running" | "done" | "failed"; stage: string | null; progress: number; createdAt: string; }
 const STATUS_LABEL: Record<JobSummary["status"], string> = { queued: "排队中", running: "研究中", done: "已完成", failed: "失败" };
 
-export default function ResearchPanel({ task }: { task: TaskConfig }) {
+// 仅接收可序列化字段（不含 buildInput 函数——服务端组件不能向客户端传函数）。
+export type ResearchTaskView = Omit<TaskConfig, "buildInput">;
+
+export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
   const [form, setForm] = useState<Record<string, string>>({});
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [busy, setBusy] = useState(false);
@@ -36,9 +39,16 @@ export default function ResearchPanel({ task }: { task: TaskConfig }) {
     if (!requiredOk) return;
     setError(""); setBusy(true);
     try {
+      // 仅提交非空字段（字段 name 即后端 validateInput 读取的 input 键）。
+      // 不能把 task.buildInput 函数从服务端组件传到客户端，故在此就地组装。
+      const input: Record<string, string> = {};
+      for (const f of task.fields) {
+        const v = (form[f.name] ?? "").trim();
+        if (v) input[f.name] = v;
+      }
       const res = await fetch("/api/research/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskType: task.id, input: task.buildInput(form) }),
+        body: JSON.stringify({ taskType: task.id, input }),
       });
       if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? "提交失败，请稍后重试"); return; }
       setForm({}); await refresh();
