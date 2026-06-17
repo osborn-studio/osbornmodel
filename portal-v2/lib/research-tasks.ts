@@ -27,6 +27,17 @@ export const RESEARCH_TASKS: Record<string, TaskConfig> = {
     ],
     buildInput: (f) => ({ industry: f.industry, regions: f.regions || undefined }),
   },
+  "ic-memo": {
+    id: "ic-memo",
+    title: "投资上会报告",
+    kicker: "上会报告",
+    intro: "输入公司/项目名（可附交易背景与条款），研究 Agent 按 8 段标准上会框架（项目概述/交易结构/行业/标的/财务估值/亮点协同/风险缓释/投资建议与退出）联网研究并交叉校验，输出投委会决策用上会材料初稿。",
+    fields: [
+      { name: "target", label: "公司/项目名 *", placeholder: "如：某数据中心项目", type: "text", required: true },
+      { name: "dealContext", label: "交易背景（选填）", placeholder: "对价/估值/股权比例/交易方式等", type: "textarea" },
+    ],
+    buildInput: (f) => ({ target: f.target, dealContext: f.dealContext || undefined }),
+  },
   "investor-tracking": {
     id: "investor-tracking",
     title: "投资人 & LP 动向追踪",

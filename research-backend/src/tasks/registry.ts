@@ -1,4 +1,5 @@
 import { diligenceTask } from "./diligence";
+import { icMemoTask } from "./ic-memo";
 import { industryChainTask } from "./industry-chain";
 import { investorTrackingTask } from "./investor-tracking";
 import { maScanTask } from "./ma-scan";
@@ -7,6 +8,7 @@ import type { ResearchTask } from "./types";
 
 const TASKS: Record<string, ResearchTask> = {
   [diligenceTask.id]: diligenceTask,
+  [icMemoTask.id]: icMemoTask,
   [industryChainTask.id]: industryChainTask,
   [investorTrackingTask.id]: investorTrackingTask,
   [maScanTask.id]: maScanTask,
