@@ -3,9 +3,9 @@ import { getTask, listTasks } from "../src/tasks/registry";
 import { MockLlm, MockSearch } from "../src/providers/mock";
 
 describe("registry", () => {
-  it("注册 4 个任务", () => {
+  it("注册 5 个任务", () => {
     const ids = listTasks().map((t) => t.id).sort();
-    expect(ids).toEqual(["diligence", "investor-tracking", "ma-scan", "pe-portfolio"]);
+    expect(ids).toEqual(["diligence", "industry-chain", "investor-tracking", "ma-scan", "pe-portfolio"]);
   });
   it("getTask 未知返回 undefined", () => {
     expect(getTask("nope")).toBeUndefined();
