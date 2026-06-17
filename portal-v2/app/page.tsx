@@ -95,6 +95,9 @@ export default async function PortalHome() {
           <ResearchCard href="/research/investor-tracking" title="投资人 & LP 动向追踪" tag="#5" desc="录入投资人/LP 名录，定期联网追踪新增投资、市场拓展、撤资与投资成果，交叉校验输出动态汇报。" pills={["名录批量", "定期追踪", "双模型校验"]} />
           <ResearchCard href="/research/ma-scan" title="投资并购事项追踪" tag="#6" desc="按行业/企业/产品关键词抓取已发生并购事项（买卖方/对价/估值/方案）与并购意向。" pills={["关键词抓取", "对价/估值", "并购意向"]} />
           <ResearchCard href="/research/pe-portfolio" title="私募基金 Portfolio 统计" tag="#9" desc="梳理基金投资组合：被投/收购企业的时间、背景、价格、财务表现与近期动态。" pills={["组合梳理", "交易明细", "近期动态"]} />
+          <ResearchCard href="/research/ic-memo" title="投资上会报告" tag="上会" desc="输入公司/项目名（可附交易背景条款）→按 8 段标准上会框架（交易结构/标的/财务估值/风险/退出）联网研究+交叉校验→投委会上会材料初稿。" pills={["8 段框架", "交易结构/估值", "回报/退出测算", "交叉校验"]} />
+          <ResearchCard href="/dashboard/market" title="市场追踪 Dashboard" tag="看板" desc="手填录入区域供需、竞争对手、租户需求、租金水平与走势、土地及成熟项目交易，实时生成指标卡与图表（本地存储，后续可接外部数据源）。" pills={["供需对比", "租金走势", "竞品份额", "本地存储"]} />
+          <ResearchCard href="/dashboard/operations" title="项目运营 Dashboard" tag="看板" desc="录入上架率爬坡、PUE 能耗、收入、出租率、运维成本与资管指标（IRR/YoC/估值/EBITDA），生成爬坡曲线与标准化资管报告。" pills={["爬坡曲线", "PUE 能耗", "资管报告", "IRR/YoC"]} />
           <div className="rounded-[18px] p-6 flex flex-col justify-center" style={{ border: "1px dashed #cdd7e6", color: "var(--muted)" }}>
             <div className="font-semibold mb-1.5" style={{ color: "#3a4860" }}>新增模型</div>
             <span style={{ fontSize: 13, lineHeight: 1.6 }}>
