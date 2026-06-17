@@ -81,6 +81,7 @@ export default async function PortalHome() {
             return <ModelCard key={m.id} id={m.id} name={m.name} currency={m.currency} description={m.description} hl={hl} />;
           })}
           <DiligenceCard />
+          <ResearchCard href="/research/industry-chain" title="产业链全景尽调" tag="#7" desc="输入行业→拆解上中下游细分领域→每个领域按 15 维标准框架联网研究+交叉校验→产业链全景报告。" pills={["上中下游拆解", "15 维框架", "多区域市场", "交叉校验"]} />
           <ResearchCard href="/research/investor-tracking" title="投资人 & LP 动向追踪" tag="#5" desc="录入投资人/LP 名录，定期联网追踪新增投资、市场拓展、撤资与投资成果，交叉校验输出动态汇报。" pills={["名录批量", "定期追踪", "双模型校验"]} />
           <ResearchCard href="/research/ma-scan" title="投资并购事项追踪" tag="#6" desc="按行业/企业/产品关键词抓取已发生并购事项（买卖方/对价/估值/方案）与并购意向。" pills={["关键词抓取", "对价/估值", "并购意向"]} />
           <ResearchCard href="/research/pe-portfolio" title="私募基金 Portfolio 统计" tag="#9" desc="梳理基金投资组合：被投/收购企业的时间、背景、价格、财务表现与近期动态。" pills={["组合梳理", "交易明细", "近期动态"]} />

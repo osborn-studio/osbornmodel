@@ -16,6 +16,17 @@ export interface TaskConfig {
 }
 
 export const RESEARCH_TASKS: Record<string, TaskConfig> = {
+  "industry-chain": {
+    id: "industry-chain",
+    title: "产业链全景尽调",
+    kicker: "产业链尽调",
+    intro: "输入行业（如数据中心），研究 Agent 拆解上中下游细分领域，对每个细分领域按 15 维标准框架（分区域市场规模/增速/政策/技术/壁垒/竞争/供需/机会/风险/跟踪指标）联网研究并交叉校验，输出产业链全景报告。注：细分领域多、单次约需数分钟。",
+    fields: [
+      { name: "industry", label: "行业名 *", placeholder: "数据中心", type: "text", required: true },
+      { name: "regions", label: "研究区域（选填，默认 7 区）", placeholder: "中国、北美、东南亚", type: "text" },
+    ],
+    buildInput: (f) => ({ industry: f.industry, regions: f.regions || undefined }),
+  },
   "investor-tracking": {
     id: "investor-tracking",
     title: "投资人 & LP 动向追踪",
