@@ -14,13 +14,14 @@ const primary = buildLlm(config.primary);
 const verifier = buildLlm(config.verifier);
 const search = buildSearch(config.search);
 
-const queue = new JobQueue((jobId) =>
-  runJob(jobId, { db, primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs }),
+const queue = new JobQueue(
+  (jobId) => runJob(jobId, { db, primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs }),
+  config.jobConcurrency,
 );
 
 const app = createApp({ db, enqueue: (id) => queue.enqueue(id), apiKey: config.backendApiKey });
 
 serve({ fetch: app.fetch, port: config.port });
 console.log(
-  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"}`,
+  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"} · concurrency=${config.jobConcurrency}`,
 );

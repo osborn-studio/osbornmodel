@@ -31,3 +31,28 @@ describe("JobQueue", () => {
     expect(done).toEqual(["ok"]);
   });
 });
+
+describe("JobQueue 并发", () => {
+  it("concurrency=2 时两任务并行，第三个等待", async () => {
+    const started: string[] = [];
+    const releases: Record<string, () => void> = {};
+    const q = new JobQueue(async (id) => { started.push(id); await new Promise<void>((r) => { releases[id] = r; }); }, 2);
+    q.enqueue("a"); q.enqueue("b"); q.enqueue("c");
+    await tick(); await tick();
+    expect(started).toEqual(["a", "b"]); // c 等待
+    releases["a"]();
+    await tick(); await tick();
+    expect(started).toEqual(["a", "b", "c"]); // a 完成后 c 启动
+    releases["b"](); releases["c"]();
+  });
+  it("默认并发=1 时严格串行（兼容旧行为）", async () => {
+    const started: string[] = [];
+    const releases: Record<string, () => void> = {};
+    const q = new JobQueue(async (id) => { started.push(id); await new Promise<void>((r) => { releases[id] = r; }); }, 1);
+    q.enqueue("a"); q.enqueue("b");
+    await tick(); await tick();
+    expect(started).toEqual(["a"]);
+    releases["a"](); await tick(); await tick();
+    expect(started).toEqual(["a", "b"]); releases["b"]();
+  });
+});

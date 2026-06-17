@@ -10,6 +10,7 @@ export interface Config {
   backendApiKey: string;
   dbPath: string;
   jobTimeoutMs: number;
+  jobConcurrency: number;
   primary: ProviderConfig;
   verifier: ProviderConfig;
   search: { provider: string; apiKey: string };
@@ -33,6 +34,7 @@ export function loadConfig(env: Env = process.env): Config {
     backendApiKey,
     dbPath: env.DB_PATH ?? "./data/research.db",
     jobTimeoutMs: Number(env.JOB_TIMEOUT_MS ?? 30 * 60_000),
+    jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 3)),
     primary: provider("PRIMARY", "claude-sonnet-4-6"),
     verifier: provider("VERIFIER", "deepseek-chat"),
     search: { provider: env.SEARCH_PROVIDER ?? "none", apiKey: env.SEARCH_API_KEY ?? "" },

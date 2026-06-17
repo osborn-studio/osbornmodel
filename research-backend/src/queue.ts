@@ -1,26 +1,23 @@
 export class JobQueue {
   private q: string[] = [];
-  private running = false;
+  private active = 0;
 
-  constructor(private runner: (jobId: string) => Promise<void>) {}
+  constructor(private runner: (jobId: string) => Promise<void>, private concurrency = 1) {
+    if (this.concurrency < 1) this.concurrency = 1;
+  }
 
   enqueue(jobId: string): void {
     this.q.push(jobId);
-    void this.tick();
+    this.pump();
   }
 
-  private async tick(): Promise<void> {
-    if (this.running) return;
-    const id = this.q.shift();
-    if (!id) return;
-    this.running = true;
-    try {
-      await this.runner(id);
-    } catch {
-      // runner 内部应自行落库错误；此处仅保证队列继续
-    } finally {
-      this.running = false;
-      void this.tick();
+  private pump(): void {
+    while (this.active < this.concurrency && this.q.length > 0) {
+      const id = this.q.shift() as string;
+      this.active++;
+      this.runner(id)
+        .catch(() => { /* runner 自行落库错误；此处仅保证队列继续 */ })
+        .finally(() => { this.active--; this.pump(); });
     }
   }
 }
