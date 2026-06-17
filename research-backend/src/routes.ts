@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import type { Db, JobRow } from "./db";
+import { generateDeck, type Deck } from "./pitch";
+import type { LlmProvider } from "./providers/types";
 import { getTask } from "./tasks/registry";
 
 function summary(j: JobRow) {
@@ -15,7 +17,7 @@ function deriveTitle(taskType: string, input: Record<string, unknown>): string {
   return taskType;
 }
 
-export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiKey: string }): Hono {
+export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiKey: string; primary?: LlmProvider }): Hono {
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -23,6 +25,26 @@ export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiK
   const guard = bearerAuth({ token: opts.apiKey });
   app.use("/jobs", guard);
   app.use("/jobs/*", guard);
+  app.use("/pitch", guard);
+
+  app.post("/pitch", async (c) => {
+    if (!opts.primary) return c.json({ error: "pitch 未配置" }, 503);
+    const body = (await c.req.json().catch(() => null)) as
+      | { material?: unknown; instruction?: unknown; currentDeck?: unknown }
+      | null;
+    const material = typeof body?.material === "string" ? body.material : "";
+    const instruction = typeof body?.instruction === "string" ? body.instruction : undefined;
+    const currentDeck = (body?.currentDeck ?? undefined) as Deck | undefined;
+    if (!material.trim() && !(currentDeck && instruction)) {
+      return c.json({ error: "请提供项目资料 material" }, 400);
+    }
+    try {
+      const deck = await generateDeck(opts.primary, { material, instruction, currentDeck });
+      return c.json(deck);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : "生成失败" }, 502);
+    }
+  });
 
   app.post("/jobs", async (c) => {
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;

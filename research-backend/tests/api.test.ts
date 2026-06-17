@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { Db } from "../src/db";
+import { MockLlm } from "../src/providers/mock";
 import { createApp } from "../src/routes";
 
-function setup() {
+function setup(opts?: { primary?: MockLlm }) {
   const db = new Db(":memory:");
   const enqueued: string[] = [];
-  const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret" });
+  const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret", primary: opts?.primary });
   const auth = { Authorization: "Bearer secret" };
   return { db, enqueued, app, auth };
 }
@@ -79,6 +80,30 @@ describe("API", () => {
   it("POST /jobs input 非法 → 400", async () => {
     const { app, auth } = setup();
     const res = await app.request("/jobs", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ taskType: "investor-tracking", input: { names: "" } }) });
+    expect(res.status).toBe(400);
+  });
+  it("POST /pitch 无 bearer → 401", async () => {
+    const { app } = setup();
+    expect((await app.request("/pitch", { method: "POST" })).status).toBe(401);
+  });
+  it("POST /pitch 未配置 primary → 503", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ material: "x" }) });
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("pitch 未配置");
+  });
+  it("POST /pitch 生成 deck JSON", async () => {
+    const deckJson = JSON.stringify({ title: "T", subtitle: "S", slides: [{ title: "封面", bullets: ["a"] }] });
+    const { app, auth } = setup({ primary: new MockLlm([{ match: "项目资料", reply: deckJson }]) });
+    const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ material: "做新能源" }) });
+    expect(res.status).toBe(200);
+    const deck = await res.json();
+    expect(deck.title).toBe("T");
+    expect(deck.slides[0].title).toBe("封面");
+  });
+  it("POST /pitch 缺 material 且无调整 → 400", async () => {
+    const { app, auth } = setup({ primary: new MockLlm() });
+    const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({}) });
     expect(res.status).toBe(400);
   });
   it("GET /jobs?taskType= 过滤", async () => {
