@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { listModels } from "@/lib/engine/registry";
-import { isAuthenticated } from "@/lib/auth-server";
+import { isAuthenticated, sessionUser } from "@/lib/auth-server";
 import LogoutButton from "@/components/LogoutButton";
 import { BrandMark, Arrow } from "@/components/icons";
 
@@ -46,6 +46,7 @@ const HL: Record<string, Highlight> = {
 export default async function PortalHome() {
   // 页面级会话校验（运行时读 AUTH_SECRET，拒绝伪造会话）。
   if (!(await isAuthenticated())) redirect("/login");
+  const user = await sessionUser();
   const models = listModels();
   return (
     <>
@@ -56,6 +57,7 @@ export default async function PortalHome() {
             <span className="flex items-center gap-2 rounded-full bg-white" style={{ border: "1px solid var(--border)", padding: "5px 11px", fontSize: 12 }}>
               <span className="inline-block rounded-full" style={{ width: 6, height: 6, background: "var(--positive)", boxShadow: "0 0 0 3px rgba(31,122,77,.16)" }} /> 黑匣子在线
             </span>
+            {user && <span style={{ fontSize: 12, color: "var(--muted)" }}>{user}</span>}
             <LogoutButton />
           </div>
         </div>
