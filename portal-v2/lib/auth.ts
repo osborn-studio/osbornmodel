@@ -16,11 +16,26 @@ function secret(): string {
   return "insecure-dev-secret-change-me";
 }
 
-function appPassword(): string {
-  const p = process.env.APP_PASSWORD;
-  if (p) return p;
-  if (IS_PROD) throw new Error("APP_PASSWORD 未设置：生产环境必须配置访问口令。");
-  return "demo1234";
+export interface Credential { label: string; password: string }
+
+function labelFor(i: number): string {
+  if (i < 26) return `用户${String.fromCharCode(65 + i)}`; // 用户A / 用户B / …
+  return `用户${i + 1}`; // 超过 26 个回落到 用户27、用户28…
+}
+
+function credentials(): Credential[] {
+  const list: Credential[] = [];
+  const raw = process.env.APP_PASSWORDS;
+  if (raw) {
+    raw.split(/[\n,]/).map((s) => s.trim()).filter(Boolean).forEach((pw) => {
+      if (!list.some((c) => c.password === pw)) list.push({ label: labelFor(list.length), password: pw });
+    });
+  }
+  const single = process.env.APP_PASSWORD;
+  if (single && !list.some((c) => c.password === single)) list.push({ label: labelFor(list.length), password: single });
+  if (list.length) return list;
+  if (IS_PROD) throw new Error("APP_PASSWORDS/APP_PASSWORD 未设置：生产环境必须配置访问口令。");
+  return [{ label: labelFor(0), password: "demo1234" }];
 }
 
 function b64urlEncode(bytes: Uint8Array): string {
@@ -45,11 +60,23 @@ async function hmac(data: string): Promise<string> {
   return b64urlEncode(new Uint8Array(sig));
 }
 
-export async function createToken(): Promise<string> {
-  const payload = JSON.stringify({ exp: Date.now() + TTL_SECONDS * 1000 });
+export async function createToken(user: string): Promise<string> {
+  const payload = JSON.stringify({ exp: Date.now() + TTL_SECONDS * 1000, u: user });
   const body = b64urlEncodeStr(payload);
   const sig = await hmac(body);
   return `${body}.${sig}`;
+}
+
+function decodeBody(body: string): Record<string, unknown> | null {
+  try {
+    return JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(body.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)),
+      ),
+    ) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 
 export async function verifyToken(token: string | undefined | null): Promise<boolean> {
@@ -58,22 +85,23 @@ export async function verifyToken(token: string | undefined | null): Promise<boo
   if (!body || !sig) return false;
   const expected = await hmac(body);
   if (sig !== expected) return false;
-  try {
-    const json = JSON.parse(
-      new TextDecoder().decode(
-        Uint8Array.from(atob(body.replace(/-/g, "+").replace(/_/g, "/")), (c) =>
-          c.charCodeAt(0),
-        ),
-      ),
-    );
-    return typeof json.exp === "number" && json.exp > Date.now();
-  } catch {
-    return false;
-  }
+  const j = decodeBody(body);
+  return !!j && typeof j.exp === "number" && j.exp > Date.now();
 }
 
-export function checkPassword(input: string): boolean {
-  return typeof input === "string" && input.length > 0 && input === appPassword();
+/** 从 token 取用户标签（仅解析，不验签；调用方应先 verifyToken）。 */
+export function userFromToken(token: string | undefined | null): string | null {
+  if (!token) return null;
+  const body = token.split(".")[0];
+  const j = body ? decodeBody(body) : null;
+  return j && typeof j.u === "string" ? j.u : null;
+}
+
+/** 校验口令：命中返回该凭据的标签（如 用户A），未命中返回 null。 */
+export function checkPassword(input: string): string | null {
+  if (typeof input !== "string" || input.length === 0) return null;
+  const hit = credentials().find((c) => c.password === input);
+  return hit ? hit.label : null;
 }
 
 export const SESSION_TTL_SECONDS = TTL_SECONDS;

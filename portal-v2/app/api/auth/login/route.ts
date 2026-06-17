@@ -33,10 +33,11 @@ async function readPassword(request: NextRequest): Promise<string> {
 
 export async function POST(request: NextRequest) {
   const password = await readPassword(request);
-  if (!checkPassword(password)) {
+  const user = checkPassword(password);
+  if (!user) {
     return Response.json({ error: "口令错误" }, { status: 401 });
   }
-  const token = await createToken();
+  const token = await createToken(user);
   const c = await cookies();
   c.set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -45,5 +46,5 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   });
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, user });
 }

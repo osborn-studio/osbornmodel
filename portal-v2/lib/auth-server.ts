@@ -7,10 +7,18 @@
  * 路由/页面（它们能读到 AUTH_SECRET），中间件只做 cookie 存在性的粗粒度门禁。
  */
 import { cookies } from "next/headers";
-import { verifyToken, SESSION_COOKIE } from "./auth";
+import { verifyToken, userFromToken, SESSION_COOKIE } from "./auth";
 
 /** 读取会话 Cookie 并校验签名，返回是否为有效登录会话。 */
 export async function isAuthenticated(): Promise<boolean> {
   const c = await cookies();
   return verifyToken(c.get(SESSION_COOKIE)?.value);
+}
+
+/** 校验签名后取出当前会话的用户标签（如 用户A）；无效会话返回 null。 */
+export async function sessionUser(): Promise<string | null> {
+  const c = await cookies();
+  const token = c.get(SESSION_COOKIE)?.value;
+  if (!(await verifyToken(token))) return null;
+  return userFromToken(token);
 }
