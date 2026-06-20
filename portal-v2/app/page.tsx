@@ -41,6 +41,16 @@ const HL: Record<string, Highlight> = {
       { label: "退出估值", value: "¥1.67B" },
     ],
   },
+  "blth-dcf": {
+    span: true,
+    pills: ["创新药 ADC", "5 适应症 Bottom-up", "Mid-Year DCF", "WACC×g 敏感性"],
+    metrics: [
+      { label: "每股价值", value: "¥57.2", pos: true },
+      { label: "峰值收入(2034)", value: "308.5亿" },
+      { label: "企业价值 EV", value: "229.6亿" },
+      { label: "WACC / g", value: "10% / 3%" },
+    ],
+  },
   "dc-idc": {
     pills: ["年度引擎", "PUE 能耗", "上架率爬坡", "先息后本"],
     metrics: [
