@@ -38,10 +38,11 @@ function buildSchemaHint(company: string): string {
     '  "grossMarginPct":0.x, "sgaPct":0.x, "rdPct":0.x, "sbcPct":0.x,',
     '  "daPct":0.x, "capexPct":0.x, "wcPctOfRev":0.x, "taxRate":0.x,',
     '  "wacc":0.x, "terminalG":0.0x, "forecastYears":8,',
-    '  "sharesDiluted":数(全面摊薄股本,单位同 baseRevenue 的股数口径), "netDebt":数(有息负债−现金,单位同收入),',
+    '  "sharesDiluted":数(全面摊薄股本,单位=亿股,即 hundred-million shares,例:贵州茅台≈12.56,工商银行≈3564), "netDebt":数(有息负债−现金,单位:亿元),',
     '  "exitEvEbitda":12, "nonRecurring":[每年非经常性项,可空], "currency":"CNY|USD|…", "currencyUnit":"亿|百万"',
     "}",
     "所有比率用小数（如毛利率 60% 写 0.6）。至少给出一条 revenueLine。",
+    "单位务必一致：当 currencyUnit=亿 时，baseRevenue/netDebt 用「亿元」、sharesDiluted 用「亿股」（不要填原始股数）。",
     "若信息缺失，给出该行业合理估计值而非留空。除该 JSON 外不要输出任何内容。",
   ].join("\n");
 }
@@ -91,9 +92,14 @@ export function coerceAssumptions(raw: unknown, company: string): DcfAssumptions
   // 保证 wacc > g（终值收敛）
   if (terminalG >= wacc) terminalG = Math.max(-0.02, wacc - 0.02);
 
+  const currencyUnit = typeof o.currencyUnit === "string" && o.currencyUnit.trim() ? o.currencyUnit.trim() : DEFAULTS.currencyUnit;
   const sharesDiluted = (() => {
-    const s = num(o.sharesDiluted, DEFAULTS.sharesDiluted);
-    return Number.isFinite(s) && s > 0 ? s : DEFAULTS.sharesDiluted;
+    let s = num(o.sharesDiluted, DEFAULTS.sharesDiluted);
+    if (!Number.isFinite(s) || s <= 0) return DEFAULTS.sharesDiluted;
+    // 单位归一守卫：currencyUnit=亿 时 sharesDiluted 应为「亿股」。任何现实公司 < 10万亿股，
+    // 若 LLM 误填原始股数（如 12.56 亿股写成 1.256e9），>1e5 必为原始股数 → ÷1e8 转回亿股。
+    if (currencyUnit.includes("亿") && s > 1e5) s = s / 1e8;
+    return s;
   })();
 
   return {
@@ -114,7 +120,7 @@ export function coerceAssumptions(raw: unknown, company: string): DcfAssumptions
     exitEvEbitda: clamp(num(o.exitEvEbitda, DEFAULTS.exitEvEbitda), 2, 40),
     nonRecurring: coerceNonRecurring(o.nonRecurring),
     currency: typeof o.currency === "string" && o.currency.trim() ? o.currency.trim() : DEFAULTS.currency,
-    currencyUnit: typeof o.currencyUnit === "string" && o.currencyUnit.trim() ? o.currencyUnit.trim() : DEFAULTS.currencyUnit,
+    currencyUnit,
   };
 }
 
