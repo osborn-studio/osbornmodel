@@ -3,7 +3,7 @@ import { bearerAuth } from "hono/bearer-auth";
 import type { Db, JobRow } from "./db";
 import { buildDcfResponse } from "./dcf";
 import { computeComposite } from "./dcf/engine";
-import { extractAssumptions } from "./dcf/extract";
+import { extractAssumptions, coerceAssumptions } from "./dcf/extract";
 import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
 import type { LlmProvider, SearchProvider } from "./providers/types";
@@ -37,6 +37,7 @@ export function createApp(opts: {
   app.use("/jobs/*", guard);
   app.use("/pitch", guard);
   app.use("/dcf", guard);
+  app.use("/dcf/*", guard);
 
   app.post("/pitch", async (c) => {
     if (!opts.primary) return c.json({ error: "pitch 未配置" }, 503);
@@ -69,6 +70,25 @@ export function createApp(opts: {
       return c.json({ ...buildDcfResponse(company, assumptions, result), html });
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : "估值生成失败" }, 502);
+    }
+  });
+
+  // 确定性重算：用户在前端编辑假设后即时重算（无需 LLM，不依赖 primary）。
+  app.post("/dcf/recompute", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as
+      | { company?: unknown; assumptions?: unknown }
+      | null;
+    const company = typeof body?.company === "string" && body.company.trim() ? body.company.trim() : "（自定义假设）";
+    if (!body?.assumptions || typeof body.assumptions !== "object") {
+      return c.json({ error: "请提供 assumptions 假设对象" }, 400);
+    }
+    try {
+      const assumptions = coerceAssumptions(body.assumptions, company);
+      const result = computeComposite(assumptions);
+      const html = assembleDcfReport(company, result, assumptions);
+      return c.json({ ...buildDcfResponse(company, assumptions, result), html });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : "重算失败" }, 502);
     }
   });
 
