@@ -1,8 +1,12 @@
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import type { Db, JobRow } from "./db";
+import { buildDcfResponse } from "./dcf";
+import { computeComposite } from "./dcf/engine";
+import { extractAssumptions } from "./dcf/extract";
+import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
-import type { LlmProvider } from "./providers/types";
+import type { LlmProvider, SearchProvider } from "./providers/types";
 import { getTask } from "./tasks/registry";
 
 function summary(j: JobRow) {
@@ -17,7 +21,13 @@ function deriveTitle(taskType: string, input: Record<string, unknown>): string {
   return taskType;
 }
 
-export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiKey: string; primary?: LlmProvider }): Hono {
+export function createApp(opts: {
+  db: Db;
+  enqueue: (jobId: string) => void;
+  apiKey: string;
+  primary?: LlmProvider;
+  search?: SearchProvider;
+}): Hono {
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
@@ -26,6 +36,7 @@ export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiK
   app.use("/jobs", guard);
   app.use("/jobs/*", guard);
   app.use("/pitch", guard);
+  app.use("/dcf", guard);
 
   app.post("/pitch", async (c) => {
     if (!opts.primary) return c.json({ error: "pitch 未配置" }, 503);
@@ -43,6 +54,21 @@ export function createApp(opts: { db: Db; enqueue: (jobId: string) => void; apiK
       return c.json(deck);
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : "生成失败" }, 502);
+    }
+  });
+
+  app.post("/dcf", async (c) => {
+    if (!opts.primary) return c.json({ error: "dcf 未配置" }, 503);
+    const body = (await c.req.json().catch(() => null)) as { company?: unknown } | null;
+    const company = typeof body?.company === "string" ? body.company.trim() : "";
+    if (!company) return c.json({ error: "请提供公司名 company" }, 400);
+    try {
+      const assumptions = await extractAssumptions(opts.primary, opts.search, company);
+      const result = computeComposite(assumptions);
+      const html = assembleDcfReport(company, result, assumptions);
+      return c.json({ ...buildDcfResponse(company, assumptions, result), html });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : "估值生成失败" }, 502);
     }
   });
 

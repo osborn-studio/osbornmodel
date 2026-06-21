@@ -106,6 +106,33 @@ describe("API", () => {
     const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({}) });
     expect(res.status).toBe(400);
   });
+  it("POST /dcf 无 bearer → 401", async () => {
+    const { app } = setup();
+    expect((await app.request("/dcf", { method: "POST" })).status).toBe(401);
+  });
+  it("POST /dcf 未配置 primary → 503", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ company: "贵州茅台" }) });
+    expect(res.status).toBe(503);
+  });
+  it("POST /dcf 缺 company → 400", async () => {
+    const { app, auth } = setup({ primary: new MockLlm() });
+    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({}) });
+    expect(res.status).toBe(400);
+  });
+  it("POST /dcf 返回 §A JSON + html", async () => {
+    const dcfJson = JSON.stringify({ revenueLines: [{ name: "白酒", baseRevenue: 1200, cagr: 0.1 }], grossMarginPct: 0.9, wacc: 0.09, terminalG: 0.03, sharesDiluted: 12, currency: "CNY", currencyUnit: "亿" });
+    const { app, auth } = setup({ primary: new MockLlm([{ match: "DCF", reply: dcfJson }]) });
+    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ company: "贵州茅台" }) });
+    expect(res.status).toBe(200);
+    const out = await res.json();
+    expect(out.company).toBe("贵州茅台");
+    expect(out.valuation.fcff.perShare).toBeTypeOf("number");
+    expect(out.valuation.rangePerShare.min).toBeLessThanOrEqual(out.valuation.rangePerShare.max);
+    expect(out.decomposition.revenueLines[0].name).toBe("白酒");
+    expect(typeof out.html).toBe("string");
+    expect(out.html).toContain("DCF 估值报告");
+  });
   it("GET /jobs?taskType= 过滤", async () => {
     const { app, auth, db } = setup();
     db.createJob("公司X");

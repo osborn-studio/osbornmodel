@@ -19,7 +19,7 @@ const queue = new JobQueue(
   config.jobConcurrency,
 );
 
-const app = createApp({ db, enqueue: (id) => queue.enqueue(id), apiKey: config.backendApiKey, primary });
+const app = createApp({ db, enqueue: (id) => queue.enqueue(id), apiKey: config.backendApiKey, primary, search });
 
 serve({ fetch: app.fetch, port: config.port });
 console.log(
