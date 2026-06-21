@@ -229,9 +229,14 @@ export default function DcfStudio() {
     if (result) { setDraft(buildDraft(result)); setDirty(false); }
   }
 
-  const unit = result?.assumptions?.currencyUnit ?? "";
+  const unit = result?.assumptions?.currencyUnit ?? ""; // 亿/百万：用于 EV/股权/收入等总量
+  // 每股价值单位 = 币种/股（元/$/HK$），与「亿」不同——每股是绝对货币单位，不带「亿」。
+  const cur = result?.currency ?? "CNY";
+  const perUnit = cur === "USD" ? "$" : cur === "HKD" ? "HK$" : "¥";
   const money = (v: number | undefined, digits = 2) =>
     v == null || !Number.isFinite(v) ? "—" : `${num(v, digits)}${unit}`;
+  const perShareFmt = (v: number | undefined, digits = 2) =>
+    v == null || !Number.isFinite(v) ? "—" : `${perUnit}${num(v, digits)}`;
 
   return (
     <div style={{ marginTop: 28 }}>
@@ -281,10 +286,10 @@ export default function DcfStudio() {
             )}
 
             {/* Hero：每股价值区间 */}
-            <Hero result={result} unit={unit} recomputing={recomputing} />
+            <Hero result={result} perUnit={perUnit} recomputing={recomputing} />
 
             {/* 四变体对比 */}
-            <VariantPanel result={result} money={money} />
+            <VariantPanel result={result} money={money} perShareFmt={perShareFmt} />
 
             {/* 收入结构 */}
             <RevenueSection result={result} unit={unit} money={money} />
@@ -298,7 +303,7 @@ export default function DcfStudio() {
             {/* 敏感性 */}
             {result.sensitivity && result.sensitivity.grid.length > 0 && (
               <Card title={`敏感性 · ${result.sensitivity.rowLabel} × ${result.sensitivity.colLabel}`} delay={300}>
-                <SensitivityHeatmap s={result.sensitivity} unit={unit} base={result.valuation.fcff.perShare} />
+                <SensitivityHeatmap s={result.sensitivity} unit={perUnit} base={result.valuation.fcff.perShare} />
               </Card>
             )}
 
@@ -431,7 +436,8 @@ function Field({ label, value, onChange, suffix, step = "any", compact }: {
 }
 
 /* ════════════════════════ 结果区块 ════════════════════════ */
-function Hero({ result, unit, recomputing }: { result: DcfResult; unit: string; recomputing: boolean }) {
+function Hero({ result, perUnit, recomputing }: { result: DcfResult; perUnit: string; recomputing: boolean }) {
+  const unit = perUnit; // 每股价值单位（币种/股）
   const r = result.valuation.rangePerShare;
   return (
     <div className="rf-hero rf-fade" style={{ animationDelay: "40ms", opacity: recomputing ? 0.72 : undefined, transition: "opacity .2s" }}>
@@ -474,7 +480,7 @@ function RangeBar({ min, median, max }: { min: number; median: number; max: numb
   );
 }
 
-function VariantPanel({ result, money }: { result: DcfResult; money: (v: number | undefined, d?: number) => string }) {
+function VariantPanel({ result, money, perShareFmt }: { result: DcfResult; money: (v: number | undefined, d?: number) => string; perShareFmt: (v: number | undefined, d?: number) => string }) {
   const v = result.valuation;
   const rows: { key: string; label: string; val: VariantValue; primary?: boolean }[] = [
     { key: "fcff", label: "FCFF 标准", val: v.fcff, primary: true },
@@ -510,7 +516,7 @@ function VariantPanel({ result, money }: { result: DcfResult; money: (v: number 
                     {r.primary && <span className="rf-tag">主口径</span>}
                   </td>
                   <td className="num" style={{ textAlign: "right", fontWeight: 700, color: r.primary ? "var(--positive)" : "var(--ink)" }}>
-                    {money(r.val?.perShare)}
+                    {perShareFmt(r.val?.perShare)}
                     {isMin && shares.length > 1 && <span className="rf-pill rf-pill-low">低</span>}
                     {isMax && shares.length > 1 && <span className="rf-pill rf-pill-high">高</span>}
                   </td>
