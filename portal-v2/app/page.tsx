@@ -72,6 +72,7 @@ export default async function PortalHome() {
         <div className="mx-auto flex items-center justify-between" style={{ maxWidth: 1180, padding: "14px 28px" }}>
           <div className="flex items-center gap-3 font-semibold tracking-tight"><BrandMark /> RE-Fund-AI</div>
           <div className="flex items-center gap-3.5" style={{ color: "var(--muted)", fontSize: 13 }}>
+            <Link href="/skills" style={{ fontSize: 12, color: "var(--navy)", fontWeight: 600 }}>Skill Hub</Link>
             <span className="flex items-center gap-2 rounded-full bg-white" style={{ border: "1px solid var(--border)", padding: "5px 11px", fontSize: 12 }}>
               <span className="inline-block rounded-full" style={{ width: 6, height: 6, background: "var(--positive)", boxShadow: "0 0 0 3px rgba(31,122,77,.16)" }} /> 黑匣子在线
             </span>

@@ -1,0 +1,35 @@
+// Maps an OSBORN Studio Skill Hub skill id to its live tool route inside this portal.
+export const HUB_ROUTE: Record<string, string> = {
+  "re.mixeduse-dev-underwriting": "/models/msm",
+  "re.income-hold-underwriting": "/models/income-hold",
+  "re.logistics-dev-underwriting": "/models/logistics-dev-core",
+  "re.datacenter-idc-underwriting": "/models/dc-idc",
+  "equity.blth-dcf": "/models/blth-dcf",
+  "equity.generic-dcf": "/dcf",
+  "research.company-diligence": "/diligence",
+  "research.ic-memo": "/research/ic-memo",
+  "research.industry-chain-diligence": "/research/industry-chain",
+  "research.investor-lp-tracking": "/research/investor-tracking",
+  "research.ma-scan": "/research/ma-scan",
+  "research.pe-portfolio": "/research/pe-portfolio",
+  "deck.project-pitch": "/pitch",
+  "dashboard.market-tracking": "/dashboard/market",
+  "dashboard.asset-operations": "/dashboard/operations",
+};
+
+export const DOMAIN_LABEL: Record<string, string> = {
+  re: "房地产 / 基建承销",
+  equity: "股权估值",
+  research: "联网研究 / 尽调",
+  deck: "演示生成",
+  dashboard: "看板 / 资管",
+};
+
+// Restrained accents that sit inside the portal's navy/gold system.
+export const DOMAIN_ACCENT: Record<string, string> = {
+  re: "#2e75b6",
+  equity: "#1f7a4d",
+  research: "#9a7117",
+  deck: "#9a4f7a",
+  dashboard: "#1f6e7a",
+};
