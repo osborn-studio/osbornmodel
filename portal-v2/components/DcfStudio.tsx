@@ -459,23 +459,80 @@ function Hero({ result, perUnit, recomputing }: { result: DcfResult; perUnit: st
           <span style={{ fontSize: 46, fontWeight: 700, letterSpacing: "-.02em", color: "#fff", textShadow: "0 2px 16px rgba(80,150,230,.35)" }}>{unit}{num(r.median)}</span>
           <span style={{ fontSize: 20, color: "#9fb8da" }}>{unit}{num(r.max)}</span>
         </div>
-        {/* 区间条 */}
-        <RangeBar min={r.min} median={r.median} max={r.max} />
-        <div style={{ fontSize: 11, color: "#8fa9cf", marginTop: 10 }}>
-          最低 · 中位（高亮） · 最高　|　四变体综合 · 单位 {unit || "—"}
+        {/* 区间条：四变体离散度可视化 */}
+        <RangeBar min={r.min} median={r.median} max={r.max} valuation={result.valuation} unit={unit} />
+        <div style={{ fontSize: 11, color: "#8fa9cf", marginTop: 12 }}>
+          区间 = 四变体每股价值跨度　|　◆ 主口径 FCFF · ● 其余三法 · 竖线为中位　|　单位 {unit || "—"}
         </div>
       </div>
     </div>
   );
 }
 
-function RangeBar({ min, median, max }: { min: number; median: number; max: number }) {
+/* 四变体每股价值离散度条：min–max 轴 + 中位竖线 + 四个变体标记点（主口径 FCFF 为菱形）。
+ * 纯展示，数据全部来自既有 valuation；不改变任何计算/状态。 */
+function RangeBar({ min, median, max, valuation, unit }: {
+  min: number; median: number; max: number; valuation?: Valuation; unit: string;
+}) {
   const span = max - min || 1;
-  const pos = Math.max(0, Math.min(100, ((median - min) / span) * 100));
+  const clampPos = (v: number) => Math.max(0, Math.min(100, ((v - min) / span) * 100));
+  const medianPos = clampPos(median);
+
+  // 四变体标记（仅取有限值），主口径 FCFF 用菱形高亮。
+  const markers = ([
+    { key: "fcff", label: "FCFF", color: "#7fe3b4", primary: true },
+    { key: "ebitda", label: "EBITDA", color: "#cfe0f7", primary: false },
+    { key: "adjusted", label: "扣非", color: "#a9c2e6", primary: false },
+    { key: "exSbc", label: "扣SBC", color: "#9fd4e6", primary: false },
+  ] as const)
+    .map((m) => ({ ...m, v: valuation?.[m.key]?.perShare }))
+    .filter((m): m is typeof m & { v: number } => Number.isFinite(m.v));
+
+  // 标签交替上/下，减少重叠。
+  let above = true;
+  const placed = markers
+    .slice()
+    .sort((a, b) => a.v - b.v)
+    .map((m) => { const top = above; above = !above; return { ...m, above: top }; });
+
   return (
-    <div style={{ position: "relative", height: 6, borderRadius: 6, marginTop: 16, background: "rgba(255,255,255,.14)", overflow: "visible" }}>
-      <div style={{ position: "absolute", inset: 0, borderRadius: 6, background: "linear-gradient(90deg,rgba(120,170,225,.35),rgba(120,200,170,.6),rgba(120,170,225,.35))" }} />
-      <div style={{ position: "absolute", top: "50%", left: `${pos}%`, transform: "translate(-50%,-50%)", width: 14, height: 14, borderRadius: "50%", background: "#fff", boxShadow: "0 0 0 4px rgba(120,200,170,.45)" }} />
+    <div style={{ marginTop: 18 }}>
+      <div style={{ position: "relative", height: 56 }}>
+        {/* 轨道 */}
+        <div style={{ position: "absolute", top: 25, left: 0, right: 0, height: 6, borderRadius: 6, background: "rgba(255,255,255,.14)" }} />
+        <div style={{ position: "absolute", top: 25, left: 0, right: 0, height: 6, borderRadius: 6, background: "linear-gradient(90deg,rgba(120,170,225,.32),rgba(120,200,170,.55),rgba(120,170,225,.32))" }} />
+        {/* 中位竖线 */}
+        <div style={{ position: "absolute", top: 17, bottom: 17, left: `${medianPos}%`, width: 2, transform: "translateX(-1px)", background: "rgba(255,255,255,.85)", borderRadius: 2 }} />
+        {/* 变体标记 + 标签 */}
+        {placed.map((m) => {
+          const left = clampPos(m.v);
+          const size = m.primary ? 15 : 11;
+          return (
+            <div key={m.key} title={`${m.label} · ${unit}${num(m.v)}`}
+              style={{ position: "absolute", top: 28, left: `${left}%`, transform: "translate(-50%,-50%)" }}>
+              {/* 标记点：主口径菱形，其余圆形 */}
+              <div style={{
+                width: size, height: size, background: m.color,
+                borderRadius: m.primary ? 3 : "50%",
+                transform: m.primary ? "rotate(45deg)" : undefined,
+                boxShadow: m.primary
+                  ? "0 0 0 3px rgba(127,227,180,.3), 0 1px 4px rgba(0,0,0,.3)"
+                  : "0 0 0 2px rgba(15,27,48,.45)",
+              }} />
+              {/* 标签：交替上下避让 */}
+              <div className="num" style={{
+                position: "absolute", left: "50%", transform: "translateX(-50%)",
+                bottom: m.above ? 13 : undefined, top: m.above ? undefined : 13,
+                whiteSpace: "nowrap", fontSize: 9.5, lineHeight: 1.25, textAlign: "center",
+                color: m.primary ? "#eafff5" : "#bcd3f2", fontWeight: m.primary ? 700 : 500,
+              }}>
+                <span style={{ display: "block", letterSpacing: ".02em" }}>{m.label}</span>
+                <span style={{ display: "block", opacity: .82 }}>{unit}{num(m.v)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

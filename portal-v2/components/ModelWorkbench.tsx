@@ -14,12 +14,42 @@ function initialValues(inputs: InputField[]): Vals {
   return v;
 }
 
+/**
+ * 推断「数值变大」对该指标是利好(true)还是利空(false)。
+ * 通用于所有模型,仅按 key 名语义推断,不硬编码任一模型的字段。
+ * 默认越高越好(IRR/MOIC/YoC/NOI/收益/估值…);成本/投入/负债/回本期等越高越差。
+ */
+function higherIsBetter(key: string): boolean {
+  const k = key.toLowerCase();
+  // 越高越差:成本、投入、负债、融资费用、收购对价、加权资本成本、回本年限
+  if (/(cost|capex|loan|debt|financing|acq_total|wacc|payback|years)/.test(k)) return false;
+  // 股本/权益投入越高 = 需投入更多 = 越差(equity_value/equity_multiple 等「价值/倍数」除外)
+  if (/equity/.test(k) && !/(value|multiple|moic|per_share)/.test(k)) return false;
+  return true;
+}
+
+/** 按指标格式生成 Δ 文案:pct → +x.x pp;x(比率)→ +x.xx×;currency/number → 带符号格式化 */
+function formatDelta(delta: number, fmt: OutputSpec["format"], currency: string): string {
+  const sign = delta > 0 ? "+" : delta < 0 ? "−" : "±";
+  const mag = Math.abs(delta);
+  switch (fmt) {
+    case "pct":
+      return `${sign}${(mag * 100).toFixed(1)} pp`;
+    case "x":
+      return `${sign}${mag.toFixed(2)}×`;
+    default:
+      return `${sign}${formatValue(mag, fmt, currency)}`;
+  }
+}
+
 export default function ModelWorkbench({ model }: { model: ModelMeta }) {
   const [vals, setVals] = useState<Vals>(() => initialValues(model.inputs));
   const [result, setResult] = useState<ComputeResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
   const [series, setSeries] = useState<string>("");
+  // 基准对比:把某一次的 outputs 钉为基准,仅存于组件状态(无 API / 无持久化)
+  const [baseline, setBaseline] = useState<Record<string, number> | null>(null);
 
   const groups = useMemo(() => {
     const map = new Map<string, InputField[]>();
@@ -56,6 +86,7 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
   }
 
   useEffect(() => {
+    setBaseline(null);
     run(initialValues(model.inputs));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model.id]);
@@ -87,13 +118,33 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
     <div className="grid gap-5 lg:grid-cols-[340px_1fr] items-start">
       {/* 输入面板 */}
       <aside className="rounded-2xl bg-white overflow-hidden lg:sticky lg:top-[70px]" style={{ border: "1px solid var(--border)" }}>
-        <div className="flex items-center justify-between px-4 py-3.5" style={{ borderBottom: "1px solid var(--border)" }}>
-          <b className="text-sm">输入与假设</b>
-          <button onClick={() => run(vals)} disabled={loading}
-            className="flex items-center gap-2 text-white text-[13px] font-semibold rounded-[10px] disabled:opacity-60 active:translate-y-px active:scale-[.99] transition"
-            style={{ padding: "8px 14px", background: "linear-gradient(135deg,var(--navy),var(--navy2))", boxShadow: "0 8px 18px -9px rgba(46,90,158,.8), inset 0 1px 0 rgba(255,255,255,.2)" }}>
-            <Recalc /> {loading ? "测算中" : "重算"}
-          </button>
+        <div className="flex items-center justify-between gap-2 px-4 py-3.5" style={{ borderBottom: "1px solid var(--border)" }}>
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <b className="text-sm leading-none">输入与假设</b>
+            <span style={{ fontSize: 10.5, color: "var(--soft)", letterSpacing: ".02em" }}>
+              {baseline ? "已钉基准 · 调参后重算看 Δ" : "改假设后点重算"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => result && setBaseline(baseline ? null : { ...result.outputs })}
+              disabled={!result}
+              title={baseline ? "清除已钉基准" : "把当前结果设为对比基准"}
+              className="text-[12px] font-semibold rounded-[9px] disabled:opacity-40 active:translate-y-px transition"
+              style={{
+                padding: "7px 11px",
+                color: baseline ? "var(--negative)" : "var(--navy)",
+                background: "#fff",
+                border: `1px solid ${baseline ? "#f3c4c4" : "var(--border)"}`,
+              }}>
+              {baseline ? "清除基准" : "设为基准"}
+            </button>
+            <button onClick={() => run(vals)} disabled={loading}
+              className="flex items-center gap-2 text-white text-[13px] font-semibold rounded-[10px] disabled:opacity-60 active:translate-y-px active:scale-[.99] transition"
+              style={{ padding: "8px 14px", background: "linear-gradient(135deg,var(--navy),var(--navy2))", boxShadow: "0 8px 18px -9px rgba(46,90,158,.8), inset 0 1px 0 rgba(255,255,255,.2)" }}>
+              <Recalc /> {loading ? "测算中" : "重算"}
+            </button>
+          </div>
         </div>
         <div className="max-h-[calc(100dvh-160px)] overflow-auto thin-scroll">
           {groups.map(([group, fields], gi) => (
@@ -134,15 +185,24 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
               {hero && (
                 <div className="relative overflow-hidden rounded-2xl px-5 py-5" style={{ color: "#eaf2fd", background: "radial-gradient(120% 120% at 90% -20%,rgba(70,130,200,.4),transparent 60%),linear-gradient(135deg,#1f3864,#2e5a9e)", boxShadow: "0 20px 40px -22px rgba(31,56,100,.6)" }}>
                   <div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px)", backgroundSize: "30px 30px", maskImage: "radial-gradient(100% 80% at 80% 10%,#000,transparent 75%)" }} />
-                  <small className="relative z-10 block" style={{ fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase", color: "#bcd3f2" }}>{hero.label}</small>
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <small className="block" style={{ fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase", color: "#bcd3f2" }}>{hero.label}</small>
+                    {baseline && (
+                      <span className="shrink-0 rounded-full" style={{ fontSize: 9.5, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 600, color: "#dbe8fb", padding: "2px 8px", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.22)" }}>基准</span>
+                    )}
+                  </div>
                   <div className="relative z-10 num font-semibold" style={{ fontSize: 44, letterSpacing: "-.02em", marginTop: 4 }}>{fmt(hero.key, hero.format)}</div>
-                  <div className="relative z-10" style={{ color: "#a9c2e6", fontSize: 12, marginTop: 6 }}>{model.name}</div>
+                  <div className="relative z-10 flex items-center gap-2.5" style={{ marginTop: 6 }}>
+                    <span style={{ color: "#a9c2e6", fontSize: 12 }}>{model.name}</span>
+                    {result && baseline && <Delta o={hero} value={result.outputs[hero.key]} base={baseline[hero.key]} currency={model.currency} onHero />}
+                  </div>
                 </div>
               )}
               {heroCards.map((o) => (
                 <div key={o.key} className="flex flex-col justify-center rounded-2xl bg-white px-5 py-4" style={{ border: "1px solid var(--border)" }}>
                   <small style={{ fontSize: 11, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--muted)" }}>{o.label}</small>
                   <div className={`num font-semibold ${o.key.includes("irr") ? "pos" : ""}`} style={{ fontSize: 28, marginTop: 6 }}>{fmt(o.key, o.format)}</div>
+                  {result && baseline && <div style={{ marginTop: 5 }}><Delta o={o} value={result.outputs[o.key]} base={baseline[o.key]} currency={model.currency} /></div>}
                 </div>
               ))}
             </div>
@@ -226,6 +286,29 @@ function Card({ title, right, children }: { title: string; right?: React.ReactNo
       </div>
       {children}
     </div>
+  );
+}
+
+/** 单个指标 vs 基准的 Δ 徽标:格式感知 + 利好/利空着色 */
+function Delta({ o, value, base, currency, onHero }: { o: OutputSpec; value: number; base: number; currency: string; onHero?: boolean }) {
+  if (!Number.isFinite(value) || !Number.isFinite(base)) return null;
+  const delta = value - base;
+  const eps = o.format === "currency" || o.format === "number" ? 0.5 : 1e-6;
+  if (Math.abs(delta) <= eps) {
+    return (
+      <span className="num" style={{ fontSize: onHero ? 12 : 11.5, fontWeight: 600, color: onHero ? "#9fb6da" : "var(--soft)" }}>
+        ±0 <span style={{ fontWeight: 400, opacity: .8 }}>持平基准</span>
+      </span>
+    );
+  }
+  const favorable = delta > 0 ? higherIsBetter(o.key) : !higherIsBetter(o.key);
+  // 头条在深色底上需要更亮的红/绿
+  const color = favorable ? (onHero ? "#7fe3b0" : "var(--positive)") : (onHero ? "#ff9da3" : "var(--negative)");
+  return (
+    <span className="num" style={{ fontSize: onHero ? 12 : 11.5, fontWeight: 600, color, letterSpacing: ".01em", whiteSpace: "nowrap" }}>
+      {formatDelta(delta, o.format, currency)}
+      <span style={{ fontWeight: 400, opacity: .72 }}> vs 基准</span>
+    </span>
   );
 }
 
