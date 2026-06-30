@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { computeModel, PRESET_JAPAN, type DcPhase } from "@/lib/dc/dcPlatformModel";
+import { computeModel, PRESET_JAPAN, PRESETS, listPresets, type DcPhase } from "@/lib/dc/dcPlatformModel";
 
 /* ════════════════════════ 数字格式化 ════════════════════════ */
 function money(v: number | undefined | null, digits = 1): string {
@@ -36,14 +36,33 @@ const SEED_CONFIG: ScalarConfig = {
   holdYearsAfterStab: PRESET_JAPAN.holdYearsAfterStab,
 };
 
+/* 从指定预设读取标量配置（缺失字段回退到现有值）。 */
+function configFromPreset(key: string, fallback: ScalarConfig = SEED_CONFIG): ScalarConfig {
+  const p: any = (PRESETS as any)[key] ?? PRESET_JAPAN;
+  return {
+    pricePerKwMonth: p.pricePerKwMonth ?? fallback.pricePerKwMonth,
+    exitEvEbitda: p.exitEvEbitda ?? fallback.exitEvEbitda,
+    ltvOnCapex: p.ltvOnCapex ?? fallback.ltvOnCapex,
+    interestRate: p.interestRate ?? fallback.interestRate,
+    rampMonths: p.rampMonths ?? fallback.rampMonths,
+    holdYearsAfterStab: p.holdYearsAfterStab ?? fallback.holdYearsAfterStab,
+  };
+}
+
+/* 深拷贝预设的 phases（绝不改动 PRESETS）。 */
+const clonePresetPhases = (key: string): DcPhase[] =>
+  structuredClone(((PRESETS as any)[key] ?? PRESET_JAPAN).phases) as DcPhase[];
+
 const clonePhases = (): DcPhase[] => PRESET_JAPAN.phases.map((p) => ({ ...p }));
 
 /* ════════════════════════ 主组件 ════════════════════════ */
 export default function DcPlatformStudio() {
+  const [presetKey, setPresetKey] = useState("japan");
   const [phases, setPhases] = useState<DcPhase[]>(() => clonePhases());
   const [config, setConfig] = useState<ScalarConfig>(() => ({ ...SEED_CONFIG }));
 
-  const model = useMemo(() => computeModel({ ...config, phases }), [config, phases]);
+  const presets = useMemo(() => listPresets(), []);
+  const model = useMemo(() => computeModel({ preset: presetKey, ...config, phases }), [presetKey, config, phases]);
 
   function setPhase(i: number, patch: Partial<DcPhase>) {
     setPhases((arr) => arr.map((p, j) => (j === i ? { ...p, ...patch } : p)));
@@ -51,9 +70,14 @@ export default function DcPlatformStudio() {
   function setCfg(key: keyof ScalarConfig, v: number) {
     setConfig((c) => ({ ...c, [key]: v }));
   }
+  /* 切换预设：重置 workbench 到该预设（phases 深拷贝、标量配置重读）。 */
+  function applyPreset(k: string) {
+    setPresetKey(k);
+    setPhases(clonePresetPhases(k));
+    setConfig(configFromPreset(k));
+  }
   function reset() {
-    setPhases(clonePhases());
-    setConfig({ ...SEED_CONFIG });
+    applyPreset(presetKey);
   }
 
   const s = model.stabilized;
@@ -64,8 +88,28 @@ export default function DcPlatformStudio() {
     <div style={{ marginTop: 28 }}>
       <Styles />
 
+      {/* ── 区域预设选择器 ── */}
+      <div className="rf-preset-bar rf-fade" style={{ animationDelay: "20ms" }}>
+        <label className="flex flex-col" style={{ gap: 5 }}>
+          <span style={{ fontSize: 10.5, color: "var(--muted)", letterSpacing: ".02em", whiteSpace: "nowrap" }}>区域预设</span>
+          <div className="rf-field rf-select">
+            <select
+              value={presetKey}
+              onChange={(e) => applyPreset(e.target.value)}
+              style={{ width: "100%", border: 0, background: "transparent", outline: "none", fontSize: 13, color: "var(--ink)", cursor: "pointer" }}
+            >
+              {presets.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {`${p.region} · ${p.label}`} {p.calibrated ? "✅" : "⚠️"}
+                </option>
+              ))}
+            </select>
+          </div>
+        </label>
+      </div>
+
       {/* ── HERO ── */}
-      <Hero stabilized={s} returns={ret} />
+      <Hero stabilized={s} returns={ret} preset={model.preset} />
 
       {/* ── 稳定经济 + 资金来源去向 ── */}
       <div className="rf-grid2" style={{ marginTop: 20 }}>
@@ -131,7 +175,7 @@ export default function DcPlatformStudio() {
 
       {/* ── 假设编辑 ── */}
       <Card title="假设编辑 · 实时重算" delay={180} className="rf-mt"
-        right={<button type="button" className="rf-btn rf-btn-ghost rf-btn-sm" onClick={reset}>重置为 Sakura 案例</button>}>
+        right={<button type="button" className="rf-btn rf-btn-ghost rf-btn-sm" onClick={reset}>重置当前案例</button>}>
         <div style={{ fontSize: 11.5, color: "var(--soft)", marginBottom: 14 }}>
           每相可改 IT 负荷 / fit-out capex / 年租金 / 稳定收入 / 稳定 EBITDA，所有输入即时驱动上方测算。
         </div>
@@ -196,13 +240,14 @@ export default function DcPlatformStudio() {
 }
 
 /* ════════════════════════ HERO ════════════════════════ */
-function Hero({ stabilized, returns }: { stabilized: any; returns: any }) {
+function Hero({ stabilized, returns, preset }: { stabilized: any; returns: any; preset?: any }) {
+  const cur = preset?.currency ? ` ${preset.currency}` : "";
   const headline = [
     { label: "总 IT 负荷", value: `${money(stabilized.totalMW, 1)} MW` },
-    { label: "总投资", value: `$${money(stabilized.totalCapex)}m` },
-    { label: "稳定 EBITDA", value: `$${money(stabilized.stabEbitda)}m` },
+    { label: `总投资${cur}`, value: `$${money(stabilized.totalCapex)}m` },
+    { label: `稳定 EBITDA${cur}`, value: `$${money(stabilized.stabEbitda)}m` },
     { label: "YoC", value: pct(stabilized.yoc) },
-    { label: "退出 EV", value: `$${money(stabilized.exitEv)}m` },
+    { label: `退出 EV${cur}`, value: `$${money(stabilized.exitEv)}m` },
   ];
   const strip = [
     { label: "无杠杆 IRR", value: pct(returns.unleveredIrr) },
@@ -214,7 +259,28 @@ function Hero({ stabilized, returns }: { stabilized: any; returns: any }) {
     <div className="rf-hero rf-fade" style={{ animationDelay: "40ms" }}>
       <div className="rf-hero-grid" />
       <div style={{ position: "relative", zIndex: 1 }}>
-        <div style={{ fontSize: 11, color: "#bcd3f2", letterSpacing: ".1em", textTransform: "uppercase" }}>数据中心平台 · 合并稳定经济</div>
+        <div className="flex items-center flex-wrap" style={{ gap: 10 }}>
+          <div style={{ fontSize: 11, color: "#bcd3f2", letterSpacing: ".1em", textTransform: "uppercase" }}>数据中心平台 · 合并稳定经济</div>
+          {preset?.region && (
+            <span style={{ fontSize: 11, fontWeight: 600, color: "#eaf2fd", padding: "2px 9px", borderRadius: 999, background: "rgba(255,255,255,.1)", border: "1px solid rgba(255,255,255,.18)" }}>
+              {preset.region}
+            </span>
+          )}
+          {preset && (
+            <span
+              style={{
+                fontSize: 10.5, fontWeight: 700, letterSpacing: ".02em", padding: "2px 9px", borderRadius: 999,
+                color: preset.calibrated ? "#0f3d28" : "#3d2c08",
+                background: preset.calibrated ? "#7fe3b4" : "#f2c879",
+              }}
+            >
+              {preset.calibrated ? "已校准" : "Headline 未校准"}
+            </span>
+          )}
+        </div>
+        {preset?.note && (
+          <div style={{ fontSize: 10.5, color: "#9fb8da", marginTop: 8, lineHeight: 1.5, maxWidth: 720 }}>{preset.note}</div>
+        )}
         <div className="rf-hero-headline">
           {headline.map((h) => (
             <div key={h.label}>
@@ -399,6 +465,10 @@ function Styles() {
       .rf-field { display: flex; align-items: center; gap: 6px; border-radius: 9px; background: #f7f9fc;
         border: 1px solid var(--border); padding: 7px 9px; transition: border-color .15s, box-shadow .15s; }
       .rf-field:focus-within { border-color: #2e75b6; box-shadow: 0 0 0 3px rgba(46,117,182,.12); }
+
+      .rf-preset-bar { margin-bottom: 16px; max-width: 460px; }
+      .rf-select { padding: 6px 9px; }
+      .rf-select select { appearance: none; -webkit-appearance: none; padding-right: 4px; }
 
       .rf-scalars { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap: 12px;
         margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--border); }
