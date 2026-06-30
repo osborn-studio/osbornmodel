@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "count": 16,
+ "count": 17,
  "skills": [
   {
    "id": "dashboard.asset-operations",
@@ -400,6 +400,73 @@
     "inputs.md"
    ],
    "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "re.dc-platform-model",
+   "domain": "re",
+   "name": "数据中心平台 · 分期开发投资模型 (DC Platform & Phased Development Model)",
+   "summary": "Parametric data-center underwriting engine: per-phase MW → fit-out capex → lease-up ramp → colocation revenue → opex/rent → EBITDA → debt → EV/EBITDA exit, consolidated across phases (and assets, for a platform) into stabilized economics, YoC, sources & uses, and unlevered/levered IRR & MoIC.",
+   "description": "Use this skill to underwrite a data-center development/investment on a phased, platform basis — given per-phase IT capacity (MW), fit-out capex, lease-up ramp, colocation pricing ($/kW/month), opex/rent, debt and an EV/EBITDA exit, it computes stabilized revenue/EBITDA/margin, yield-on-cost, sources & uses, an exit value, and unlevered/levered IRR & MoIC, consolidating multiple phases (and multiple assets/OpCos for a platform). Trigger when the user mentions 数据中心/IDC 投资测算, DC model, 分期开发 (phased development), 平台/多资产合并 (platform / multi-asset), 托管/colocation, MW capacity build-out, YoC / EV·EBITDA exit, or asks to model a regional DC deal (Japan/Korea/SEA/Australia/China). Do not use for a single-asset build-and-own IDC quick underwrite with simpler inputs (use re.datacenter-idc-underwriting), for a generic real-estate market/operations dashboard (use dashboard.market-tracking / dashboard.asset-operations), or for an equity DCF valuation of a listed company (use equity.generic-dcf).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "acquisitions",
+    "asset-manager",
+    "fund",
+    "developer",
+    "analyst"
+   ],
+   "inputs": [
+    "phases",
+    "exitEvEbitda",
+    "ltvOnCapex",
+    "interestRate",
+    "rampMonths",
+    "holdYearsAfterStab"
+   ],
+   "outputs": [
+    "stabilized",
+    "sourcesUses",
+    "returns",
+    "phases",
+    "annualCashflows"
+   ],
+   "forbidden": [
+    "fabricate-deal-data",
+    "place-orders",
+    "investment-advice"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; encodes proprietary deal assumptions; other-region presets uncalibrated."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 3
+   },
+   "scripts": [
+    "dc-model.mjs"
+   ],
+   "references": [
+    "data-dictionary.md"
+   ],
+   "captured_from": "Data Center Models/"
   },
   {
    "id": "re.income-hold-underwriting",

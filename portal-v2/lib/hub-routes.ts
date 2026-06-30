@@ -16,6 +16,7 @@ export const HUB_ROUTE: Record<string, string> = {
   "dashboard.market-tracking": "/dashboard/market",
   "dashboard.asset-operations": "/dashboard/operations",
   "signals.group-effect-ledger": "/signals/group-effect",
+  "re.dc-platform-model": "/dc-platform",
 };
 
 export const DOMAIN_LABEL: Record<string, string> = {
