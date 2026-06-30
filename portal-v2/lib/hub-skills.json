@@ -1,1016 +1,1081 @@
 {
-  "schema_version": "1.0",
-  "count": 15,
-  "skills": [
-    {
-      "id": "dashboard.asset-operations",
-      "domain": "dashboard",
-      "name": "Asset-Operations Dashboard",
-      "summary": "Single-project operations dashboard: listing/occupancy ramp, PUE, revenue/opex with NOI, and asset-management metrics (IRR, YoC, valuation, EBITDA) + standardized report.",
-      "description": "Use this skill when the user wants a 项目运营 / asset-operations dashboard for a single development project — listing-rate & occupancy ramp curves, PUE energy efficiency, revenue/opex with derived NOI, and asset-management metrics (IRR, 稳定 YoC, 退出估值, EBITDA) — generated as metric cards, a ramp line chart, an editable ramp table, and a standardized asset-management report. Trigger when the user says 做个运营看板, 上架率/出租率爬坡曲线, PUE 能耗看板, IRR/YoC 资管指标, 标准化资管报告, or \"build an operations dashboard for this IDC project\". Do not use for external regional supply/demand/rent/competitor tracking (use dashboard.market-tracking), for a static pitch deck (use deck.project-pitch), or for the full underwriting cash-flow engine (use re.datacenter-idc-underwriting).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "resource-template",
-      "audience": [
-        "asset-manager",
-        "operations",
-        "analyst"
-      ],
-      "inputs": [
-        "project",
-        "listing",
-        "occupancy",
-        "pue",
-        "revenue",
-        "opex",
-        "ebitda",
-        "irr",
-        "yoc",
-        "valuation",
-        "ramp"
-      ],
-      "outputs": [
-        "metric_cards",
-        "ramp_chart",
-        "asset_metric_grid",
-        "standardized_report"
-      ],
-      "forbidden": [
-        "compute-cashflow-underwriting",
-        "fabricate-operating-data",
-        "market-supply-demand"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; manual-entry front end, no packaged data source."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "dashboard-spec.mjs"
-      ],
-      "references": [
-        "widget-spec.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "dashboard.market-tracking",
-      "domain": "dashboard",
-      "name": "Market-Tracking Dashboard",
-      "summary": "Regional market-monitoring dashboard: supply/demand, vacancy, rent & price trends, competitor share, tenant demand, transaction comps.",
-      "description": "Use this skill when the user wants a 市场追踪 / market-monitoring dashboard for a region or project — supply vs demand, vacancy, rent and price trends over time, competitor share, tenant demand, and land/mature-asset transaction comps — generated as editable metric cards, compare-bars, a trend line chart, and editable tables. Trigger when the user says 做个市场看板, 区域供需/租金追踪看板, 竞品份额对比, \"build a market-tracking dashboard\", or \"track regional supply, rent and competitors\". Do not use for a project's internal operating/asset-management metrics like 上架率爬坡/PUE/IRR/YoC (use dashboard.asset-operations), for a static pitch deck (use deck.project-pitch), or for a single-company diligence brief (use research.company-diligence).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "resource-template",
-      "audience": [
-        "analyst",
-        "asset-manager",
-        "acquisitions"
-      ],
-      "inputs": [
-        "region",
-        "supply",
-        "demand",
-        "vacancy",
-        "rentLevel",
-        "competitors",
-        "tenants",
-        "trend",
-        "deals"
-      ],
-      "outputs": [
-        "metric_cards",
-        "trend_chart",
-        "competitor_table",
-        "deal_tables"
-      ],
-      "forbidden": [
-        "mix-units",
-        "fabricate-market-data",
-        "operations-asset-metrics"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; manual-entry front end, no packaged data source."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "dashboard-spec.mjs"
-      ],
-      "references": [
-        "widget-spec.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "deck.project-pitch",
-      "domain": "deck",
-      "name": "Project Pitch Deck",
-      "summary": "Turn raw project material into a structured 8-12 page 项目介绍 / pitch deck, then iterate slide-by-slide via conversation.",
-      "description": "Use this skill when the user wants to turn raw project material (一份资料、说明、链接整理) into a structured 8-12 page 项目介绍 / pitch deck and then iterate on it conversationally — give the material and get an ordered deck of titled slides with 3-6 bullets each, then refine slide-by-slide with adjustment instructions. Trigger when the user says 生成项目介绍PPT, 做个 pitch deck, 把这份资料做成幻灯片, \"build a pitch deck from these notes\", or \"make slides for this project\". Do not use for a single-company due-diligence brief (use research.company-diligence), for an investment-committee memo, for live market dashboards (use dashboard.market-tracking / dashboard.asset-operations), or for rendering final PPTX/Keynote binaries (this emits the deck structure, not a .pptx file).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "resource-template",
-      "audience": [
-        "founder",
-        "analyst",
-        "ib-advisor"
-      ],
-      "inputs": [
-        "material",
-        "title",
-        "subtitle",
-        "instruction"
-      ],
-      "outputs": [
-        "deck",
-        "slides",
-        "slide_outline"
-      ],
-      "forbidden": [
-        "fabricate-metrics",
-        "render-binary-pptx",
-        "exceed-14-slides"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; generation stage depends on an LLM provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "deck-outline.mjs"
-      ],
-      "references": [
-        "deck-structure.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "equity.blth-dcf",
-      "domain": "equity",
-      "name": "百利天恒 (BLTH 688506) Composite DCF — Calibration Anchor",
-      "summary": "Company-specific bottom-up DCF for 百利天恒 BL-B01D1/iza-bren (5 indications); empty input reproduces the v6.38.xlsx golden values. Preserved as a calibration anchor.",
-      "description": "Use this skill when the user wants the company-specific 百利天恒 (688506) BL-B01D1/iza-bren innovative-drug DCF — the calibrated bottom-up model whose embedded defaults reproduce the v6.38.xlsx golden values across 5 indications (CN 肺癌/乳腺癌/鼻咽癌 + US 肺癌/乳腺癌), with epidemiology→subtype→line→市占率爬坡→年治疗费(NRDL/IRA 降价) revenue, OpModel to net income, mid-year DCF + Gordon terminal value, and WACC×g sensitivity. Trigger when the user mentions 百利天恒, BLTH, 688506, BL-B01D1, iza-bren, or asks to reproduce/recalibrate the BLTH valuation anchor. Do not use for a generic company DCF (use equity.generic-dcf), for real-estate/infra underwriting (use re.* skills), or for a research diligence write-up (use research.company-diligence).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investor",
-        "model-qa"
-      ],
-      "inputs": [
-        "wacc",
-        "g",
-        "shares",
-        "net_debt_adj",
-        "hk_ipo",
-        "gross_margin",
-        "cn_nsclc_ceiling",
-        "cn_nsclc_launchPrice",
-        "us_nsclc_ceiling",
-        "us_nsclc_launchPrice"
-      ],
-      "outputs": [
-        "per_share",
-        "equity_value",
-        "ev",
-        "peak_revenue",
-        "cn_peak",
-        "us_peak",
-        "pv_fcf",
-        "pv_terminal",
-        "cashflow",
-        "sensitivity"
-      ],
-      "forbidden": [
-        "final-investment-decision",
-        "auto-execute-trade",
-        "mix-currency-units"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection; company-specific calibration anchor, not a general engine."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "blth-dcf.mjs"
-      ],
-      "references": [
-        "model-spec.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "equity.generic-dcf",
-      "domain": "equity",
-      "name": "Generic Composite DCF",
-      "summary": "Input a company name; AI decomposes assumptions and a deterministic engine returns a four-variant DCF valuation with WACC×g sensitivity.",
-      "description": "Use this skill when the user wants to value a public or private company by DCF — give a company name (and optional notes) and get a discounted-cash-flow valuation. It decomposes revenue and cost structure, projects FCFF, and cross-checks four cash-flow variants (FCFF, EBITDA-exit, adjusted/扣非, ex-SBC/扣SBC) with a WACC×g sensitivity grid. Trigger when the user says DCF, 现金流折现, 估值, intrinsic value, fair value per share, 内在价值, or asks \"what is X worth\". Do not use for real-estate / infra project underwriting (use the re.* underwriting skills), for relative-multiple-only comps with no cash-flow build, or for portfolio bookkeeping.",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investor",
-        "pe-associate"
-      ],
-      "inputs": [
-        "company",
-        "notes",
-        "assumptions"
-      ],
-      "outputs": [
-        "decomposition",
-        "forecast",
-        "valuation_range",
-        "sensitivity",
-        "narrative"
-      ],
-      "forbidden": [
-        "auto-execute-trade",
-        "final-investment-decision",
-        "fabricate-financials"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection; relies on a networked research provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "dcf.mjs"
-      ],
-      "references": [
-        "dcf-method.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "re.datacenter-idc-underwriting",
-      "domain": "re",
-      "name": "Data Center (IDC) Development-Hold Underwriting",
-      "summary": "Underwrite a DC/IDC development-and-hold deal from IT load and PUE through rent, ramp, interest-only debt, and a cap-rate exit; outputs IRR, MOIC, YoC, payback.",
-      "description": "Use this skill when the user wants to underwrite a data-center / IDC development-and-hold investment — size build cost from IT load and PUE, model colocation rent and power-resale revenue with an occupancy ramp, interest-only debt, and a cap-rate exit, then return unlevered/levered IRR, MOIC, stabilized YoC, EBITDA margin, and payback. Trigger when the user mentions 数据中心, IDC, data center, 机柜租金, PUE, 上架率, IT 负荷, YoC, or DC investment IRR. Do not use for logistics-park, mixed-use, or income-hold property (use the other re.* underwriting skills), and not for equity DCF of a listed data-center operator (use equity.generic-dcf).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investment-manager",
-        "asset-manager"
-      ],
-      "inputs": [
-        "it_load_mw",
-        "pue",
-        "build_cost_per_mw",
-        "ltv",
-        "exit_cap_rate",
-        "rent_per_kw_month"
-      ],
-      "outputs": [
-        "levered_irr",
-        "unlevered_irr",
-        "moic",
-        "yoc_stable",
-        "payback_years",
-        "exit_value",
-        "cashflow"
-      ],
-      "forbidden": [
-        "final-investment-decision",
-        "mix-currency-units"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "dc-idc.mjs"
-      ],
-      "references": [
-        "inputs.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "re.income-hold-underwriting",
-      "domain": "re",
-      "name": "Income & Hold (收购持有型) Property Underwriting",
-      "summary": "Underwrite an income-producing buy-and-hold property from rent, occupancy, OpEx and NOI through interest-only/amortizing debt and a cap-rate or fixed-price exit; outputs going-in & net yield, cash-on-cash, unlevered/levered IRR, MOIC, exit value.",
-      "description": "Use this skill when the user wants to underwrite an income-producing buy-and-hold property — model rent from leasable area / rent psm / occupancy / rent growth, subtract OpEx (ratio + fixed property/land/PM costs) to get NOI, layer interest-only or amortizing debt, and exit via cap-rate or fixed-price, then return going-in & net yield, cash-on-cash, unlevered/levered IRR, equity multiple, and exit value. Trigger when the user mentions 收购持有, 收益型物业, 出租率, 月租金, OpEx, NOI, cap rate 退出, 资本化率, 现金回报率, going-in yield, or hold-period IRR for a standing rental asset. Do not use for data-center/IDC development (use re.datacenter-idc-underwriting), logistics-park development (use re.logistics-dev-underwriting), or mixed-use development (use re.mixeduse-dev-underwriting).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investment-manager",
-        "asset-manager"
-      ],
-      "inputs": [
-        "leasable_area",
-        "acquisition_price",
-        "rent_psm_month",
-        "occupancy",
-        "opex_ratio",
-        "loan_ltv",
-        "exit_method",
-        "exit_cap_rate"
-      ],
-      "outputs": [
-        "going_in_yield",
-        "net_yield",
-        "cash_on_cash",
-        "unlevered_irr",
-        "levered_irr",
-        "equity_multiple",
-        "noi_y1",
-        "exit_value",
-        "acq_total",
-        "equity_0",
-        "cashflow"
-      ],
-      "forbidden": [
-        "final-investment-decision",
-        "mix-currency-units"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 3
-      },
-      "scripts": [
-        "income-hold.mjs"
-      ],
-      "references": [
-        "inputs.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "re.logistics-dev-underwriting",
-      "domain": "re",
-      "name": "Logistics Park Develop-to-Core Underwriting",
-      "summary": "Underwrite a logistics-park develop-to-core deal from 亩/GFA/GLA cost through blended rent, lease-up ramp, two-tranche debt (施工贷→经营贷), and a cap-rate exit; outputs project levered IRR/MOIC, stabilized YoC, and a JV five-tier promote split.",
-      "description": "Use this skill when the user wants to underwrite a logistics-park / 物流仓储 develop-to-core project — size cost from 亩 land + GFA construction, build stabilized NOI from effective rent on GLA (warehouse+office), ramp lease-up to stabilization, run a two-tranche debt stack (施工贷→经营贷 refi) and a cap-rate exit, then return project levered IRR/MOIC, stabilized YoC, and a JV (fund 80 / operator 20) five-tier promote split. Trigger when the user mentions 物流园, 物流开发, 仓储, GLA, 亩, develop-to-core, 施工贷/经营贷, YoC, or promote 分配. Do not use for data-center/IDC deals (use re.datacenter-idc-underwriting), stabilized income-hold property (use re.income-hold-underwriting), or mixed-use development (use re.mixeduse-dev-underwriting).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investment-manager",
-        "asset-manager"
-      ],
-      "inputs": [
-        "land_mu",
-        "gfa",
-        "gla",
-        "rent_effective_gla",
-        "construction_psm",
-        "exit_cap_rate",
-        "constr_ltc",
-        "op_ltv",
-        "fund_pct"
-      ],
-      "outputs": [
-        "project_levered_irr",
-        "project_levered_moic",
-        "stab_yoc",
-        "exit_value",
-        "fund_post_promote_irr",
-        "op_partner_irr",
-        "total_dev_cost",
-        "cashflow",
-        "waterfall"
-      ],
-      "forbidden": [
-        "final-investment-decision",
-        "mix-currency-units",
-        "per-tenant-lease-rolls"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "logistics.mjs"
-      ],
-      "references": [
-        "inputs.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "re.mixeduse-dev-underwriting",
-      "domain": "re",
-      "name": "Mixed-Use (Apartment + Retail) Development-Sale Underwriting",
-      "summary": "Underwrite an AUD mixed-use (公寓 + 零售) development-and-sale deal: land (deposit/settle, acquisition commission, stamp duty) + construction (hard/soft, profit, DM fee) → monthly cash flow → LTC debt + tax → unlevered/levered/investor/developer IRR & MOIC, European profit waterfall, and sensitivity grids.",
-      "description": "Use this skill when the user wants to underwrite a mixed-use development-and-sale project — apartments (公寓) plus retail (零售) — in AUD: size land acquisition (deposit, settlement, acquisition commission, stamp duty) and construction (hard + soft cost, construction profit, DM fee), build a monthly cash flow with a condo absorption schedule and a retail exit, layer LTC construction debt with a facility fee and capitalized interest, apply the tax layer, then return unlevered / levered / investor / developer IRR and MOIC plus an Australian-style European profit waterfall (return of capital + tiered preferred return + promote) and sensitivity grids. Trigger when the user mentions 混合用途, 公寓+零售, mixed-use, 开发销售, 土地+印花税+佣金, 利润瀑布, promote, 投资人 IRR, condo + retail development, or AUD development-sale IRR. Do not use for data-center / IDC development-hold (use re.datacenter-idc-underwriting), not for income-producing hold property or logistics parks, and not for equity DCF of a listed developer (use the equity.* skills).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "investment-manager",
-        "asset-manager"
-      ],
-      "inputs": [
-        "land_cost",
-        "stamp_duty",
-        "hard_cost",
-        "condo_price_psm",
-        "condo_units",
-        "retail_price_psm",
-        "loan_ltc",
-        "investor_equity"
-      ],
-      "outputs": [
-        "unlevered_irr",
-        "levered_irr",
-        "investor_irr",
-        "developer_irr",
-        "total_cost",
-        "exit_proceeds",
-        "waterfall",
-        "cashflow"
-      ],
-      "forbidden": [
-        "final-investment-decision",
-        "mix-currency-units"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": false,
-        "requires_credentials": false,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1 collection."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "msm.mjs"
-      ],
-      "references": [
-        "inputs.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.company-diligence",
-      "domain": "research",
-      "name": "Company Diligence",
-      "summary": "Single-company investment-grade due-diligence brief: entity resolution, seven-section web research, cross-verification, A4 report.",
-      "description": "Use this skill when the user wants an investment-grade due-diligence brief on a single company — give a company name (and optional disambiguating notes) and get a structured A4 report built from entity resolution, a seven-section web-research plan, and cross-verification. Trigger when the user says 尽调, due diligence, 公司调研, background check on a company, \"research company X for an investment\", or asks for a company profile with sources. Do not use for multi-company industry-chain mapping (use research.industry-chain-diligence), for an investment-committee memo (use research.ic-memo), for equity valuation math (use equity.generic-dcf), or for tracking investors/LPs (use research.investor-lp-tracking).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "ic-member"
-      ],
-      "inputs": [
-        "company",
-        "notes"
-      ],
-      "outputs": [
-        "entity_resolution",
-        "seven_section_report",
-        "source_citations"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "buy-sell-recommendation",
-        "fabricate-sources"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "diligence_outline.mjs"
-      ],
-      "references": [
-        "section-plan.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.ic-memo",
-      "domain": "research",
-      "name": "IC Memo (投资上会报告)",
-      "summary": "Eight-section investment-committee memo: overview, deal structure & terms, industry, target, financials & valuation, highlights & synergies, risks & mitigants, recommendation with return math and exit.",
-      "description": "Use this skill when the user wants an investment-committee memo (投资上会报告) on a deal — give a target company/project (and optional deal terms) and get the standard eight-section 上会 framework: project overview, deal structure & terms, industry analysis, target-company analysis, financials & valuation, investment highlights & synergies, risks & mitigants, and recommendation with return math and exit paths. Trigger when the user says 上会报告, 投委会, IC memo, investment committee memo, 投决会材料, or \"write up this deal for committee\". Do not use for a neutral single-company background brief (use research.company-diligence), for a multi-company industry-chain map (use research.industry-chain-diligence), or for the valuation math itself (use equity.generic-dcf).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "ic-member"
-      ],
-      "inputs": [
-        "target",
-        "dealContext"
-      ],
-      "outputs": [
-        "eight_section_memo",
-        "recommendation",
-        "return_math",
-        "exit_paths",
-        "source_citations"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "fabricate-financials",
-        "auto-approve-investment"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "ic-memo-outline.mjs"
-      ],
-      "references": [
-        "section-framework.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.industry-chain-diligence",
-      "domain": "research",
-      "name": "Industry-Chain Panorama Diligence (产业链全景尽调)",
-      "summary": "Map an industry across upstream/midstream/downstream tiers and research each segment over a 15-dimension framework across multiple regions; built-in PPTX-faithful data-center chain.",
-      "description": "Use this skill when the user wants a full industry-chain panorama diligence (产业链全景尽调) — give an industry (and optional regions) and get an upstream/midstream/downstream map where each segment is researched across a 15-dimension standard framework (分区域市场规模, 增速, 生命周期, 政策, 技术路线, 壁垒, 价值分配, 供需, 竞争格局, 风险, 高频指标…) over multiple regions. Trigger when the user says 产业链, industry chain, 上中下游, value chain mapping, 全景尽调, or \"map the upstream and downstream of X\". Do not use for a single-company due-diligence brief (use research.company-diligence), for an investment-committee memo on one deal (use research.ic-memo), or for company valuation math (use equity.generic-dcf).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "investment-manager"
-      ],
-      "inputs": [
-        "industry",
-        "regions"
-      ],
-      "outputs": [
-        "chain_panorama",
-        "tier_segments",
-        "fifteen_dimension_research",
-        "source_citations"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "fabricate-sources",
-        "buy-sell-recommendation"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "industry-chain-outline.mjs"
-      ],
-      "references": [
-        "chain-framework.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.investor-lp-tracking",
-      "domain": "research",
-      "name": "Investor & LP Tracking",
-      "summary": "Track recent moves of named investors/LPs over a window: per-name dated, sourced timeline of investments, exits, results, and statements.",
-      "description": "Use this skill when the user wants to track recent moves of one or more named investors or LPs (投资人/LP 动向追踪) over a time window — give a list of names (and an optional period) and get a per-name tracking report covering new investments/commitments, market expansion, divestitures/exits, results, and public statements, each item dated and sourced. Trigger when the user says 投资人动向, LP 动态, 追踪这几个投资人/出资人最近的动作, \"track what these investors/LPs have been doing\", or \"monitor recent moves of fund X and fund Y\". Do not use for a single-company due-diligence brief (use research.company-diligence), for scanning M&A/acquisition events around an industry or product (use research.ma-scan), or for compiling one fund's portfolio statistics (use research.pe-portfolio).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "ir-team"
-      ],
-      "inputs": [
-        "names",
-        "period"
-      ],
-      "outputs": [
-        "per_name_tracking_sections",
-        "dated_sourced_moves",
-        "report"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "fabricate-sources",
-        "undated-move",
-        "investment-recommendation"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "investor-tracking-outline.mjs"
-      ],
-      "references": [
-        "tracking-plan.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.ma-scan",
-      "domain": "research",
-      "name": "M&A Scan",
-      "summary": "Scan M&A/investment events around a keyword: completed/announced deals (full transaction shape) plus parties signaling acquisition intent.",
-      "description": "Use this skill when the user wants to scan M&A and investment events around a keyword — an industry, company, or product (投资并购事项追踪) — and get two sections: completed/announced deals (each with seller, buyer/investor, target, date, stake, consideration/valuation, and deal structure) and parties that have publicly expressed acquisition or investment intent. Trigger when the user says 并购追踪, 这个行业/产品的收购案, 谁在收购/有意收购, \"scan recent M&A activity in <space>\", or \"who has shown intent to acquire X\". Do not use for a single-company due-diligence brief (use research.company-diligence), for tracking the moves of named investors/LPs over a window (use research.investor-lp-tracking), or for compiling one fund's full portfolio statistics (use research.pe-portfolio).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "corp-dev"
-      ],
-      "inputs": [
-        "keyword"
-      ],
-      "outputs": [
-        "completed_deals_section",
-        "acquisition_intent_section",
-        "report"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "fabricate-sources",
-        "conflate-intent-with-closed-deal",
-        "investment-recommendation"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "ma-scan-outline.mjs"
-      ],
-      "references": [
-        "scan-plan.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    },
-    {
-      "id": "research.pe-portfolio",
-      "domain": "research",
-      "name": "PE Portfolio",
-      "summary": "Compile one fund's portfolio into three sections: overview, deal-by-deal holdings with valuations and target financials, and recent activity/exits.",
-      "description": "Use this skill when the user wants to compile and stat one private fund or institution's investment portfolio (私募基金 Portfolio 统计) — give a fund/manager name and get three sections: a fund-and-portfolio overview (profile, strategy, focus sectors, overall portfolio scale/distribution), an itemized list of major portfolio/acquired companies (each with date, background, price/valuation, and the target's financials and current operations), and recent activity and exits. Trigger when the user says 统计这家基金的投资组合, portfolio 梳理, 这家机构投了哪些公司, \"compile fund X's portfolio\", or \"list everything this PE firm has backed with valuations\". Do not use for a single-company due-diligence brief (use research.company-diligence), for tracking the moves of named investors/LPs over a window (use research.investor-lp-tracking), or for scanning M&A events around an industry/product (use research.ma-scan).",
-      "version": "0.1.0",
-      "status": "evaluated",
-      "visibility": "private",
-      "capability_type": "domain-expert",
-      "audience": [
-        "analyst",
-        "pe-associate",
-        "lp-team"
-      ],
-      "inputs": [
-        "fund"
-      ],
-      "outputs": [
-        "portfolio_overview",
-        "holdings_detail",
-        "recent_activity_exits",
-        "report"
-      ],
-      "forbidden": [
-        "uncited-material-claim",
-        "fabricate-sources",
-        "import-unrelated-coinvestor-deals",
-        "investment-recommendation"
-      ],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "requires_network": true,
-        "requires_credentials": true,
-        "required_tools": [
-          "node"
-        ],
-        "privacy_tier": "internal"
-      },
-      "score": 100,
-      "gate": "commercial",
-      "commercial": {
-        "allowed": false,
-        "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
-      },
-      "evals": {
-        "pos": 2,
-        "neg": 2
-      },
-      "scripts": [
-        "pe-portfolio-outline.mjs"
-      ],
-      "references": [
-        "portfolio-plan.md"
-      ],
-      "captured_from": "RE-Fund-AI"
-    }
-  ],
-  "packs": [
-    {
-      "schema_version": "1.0",
-      "id": "re-fund-ai",
-      "display_name": "RE-Fund-AI Skill Pack",
-      "summary": "All capabilities surfaced by the RE-Fund-AI portal, standardized as Anthropic-spec skills.",
-      "version": "0.2.0",
-      "visibility": "private",
-      "skills": [
-        "re.mixeduse-dev-underwriting",
-        "re.income-hold-underwriting",
-        "re.logistics-dev-underwriting",
-        "re.datacenter-idc-underwriting",
-        "equity.generic-dcf",
-        "equity.blth-dcf",
-        "research.company-diligence",
-        "research.ic-memo",
-        "research.industry-chain-diligence",
-        "research.investor-lp-tracking",
-        "research.ma-scan",
-        "research.pe-portfolio",
-        "deck.project-pitch",
-        "dashboard.market-tracking",
-        "dashboard.asset-operations"
-      ],
-      "planned": [],
-      "runtime": {
-        "clients": [
-          "codex",
-          "claude-code"
-        ],
-        "product_integrations": [
-          "re-fund-ai"
-        ]
-      },
-      "license": "UNLICENSED",
-      "release_gate": "team"
-    }
-  ]
+ "schema_version": "1.0",
+ "count": 16,
+ "skills": [
+  {
+   "id": "dashboard.asset-operations",
+   "domain": "dashboard",
+   "name": "Asset-Operations Dashboard",
+   "summary": "Single-project operations dashboard: listing/occupancy ramp, PUE, revenue/opex with NOI, and asset-management metrics (IRR, YoC, valuation, EBITDA) + standardized report.",
+   "description": "Use this skill when the user wants a 项目运营 / asset-operations dashboard for a single development project — listing-rate & occupancy ramp curves, PUE energy efficiency, revenue/opex with derived NOI, and asset-management metrics (IRR, 稳定 YoC, 退出估值, EBITDA) — generated as metric cards, a ramp line chart, an editable ramp table, and a standardized asset-management report. Trigger when the user says 做个运营看板, 上架率/出租率爬坡曲线, PUE 能耗看板, IRR/YoC 资管指标, 标准化资管报告, or \"build an operations dashboard for this IDC project\". Do not use for external regional supply/demand/rent/competitor tracking (use dashboard.market-tracking), for a static pitch deck (use deck.project-pitch), or for the full underwriting cash-flow engine (use re.datacenter-idc-underwriting).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "resource-template",
+   "audience": [
+    "asset-manager",
+    "operations",
+    "analyst"
+   ],
+   "inputs": [
+    "project",
+    "listing",
+    "occupancy",
+    "pue",
+    "revenue",
+    "opex",
+    "ebitda",
+    "irr",
+    "yoc",
+    "valuation",
+    "ramp"
+   ],
+   "outputs": [
+    "metric_cards",
+    "ramp_chart",
+    "asset_metric_grid",
+    "standardized_report"
+   ],
+   "forbidden": [
+    "compute-cashflow-underwriting",
+    "fabricate-operating-data",
+    "market-supply-demand"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; manual-entry front end, no packaged data source."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "dashboard-spec.mjs"
+   ],
+   "references": [
+    "widget-spec.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "dashboard.market-tracking",
+   "domain": "dashboard",
+   "name": "Market-Tracking Dashboard",
+   "summary": "Regional market-monitoring dashboard: supply/demand, vacancy, rent & price trends, competitor share, tenant demand, transaction comps.",
+   "description": "Use this skill when the user wants a 市场追踪 / market-monitoring dashboard for a region or project — supply vs demand, vacancy, rent and price trends over time, competitor share, tenant demand, and land/mature-asset transaction comps — generated as editable metric cards, compare-bars, a trend line chart, and editable tables. Trigger when the user says 做个市场看板, 区域供需/租金追踪看板, 竞品份额对比, \"build a market-tracking dashboard\", or \"track regional supply, rent and competitors\". Do not use for a project's internal operating/asset-management metrics like 上架率爬坡/PUE/IRR/YoC (use dashboard.asset-operations), for a static pitch deck (use deck.project-pitch), or for a single-company diligence brief (use research.company-diligence).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "resource-template",
+   "audience": [
+    "analyst",
+    "asset-manager",
+    "acquisitions"
+   ],
+   "inputs": [
+    "region",
+    "supply",
+    "demand",
+    "vacancy",
+    "rentLevel",
+    "competitors",
+    "tenants",
+    "trend",
+    "deals"
+   ],
+   "outputs": [
+    "metric_cards",
+    "trend_chart",
+    "competitor_table",
+    "deal_tables"
+   ],
+   "forbidden": [
+    "mix-units",
+    "fabricate-market-data",
+    "operations-asset-metrics"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; manual-entry front end, no packaged data source."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "dashboard-spec.mjs"
+   ],
+   "references": [
+    "widget-spec.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "deck.project-pitch",
+   "domain": "deck",
+   "name": "Project Pitch Deck",
+   "summary": "Turn raw project material into a structured 8-12 page 项目介绍 / pitch deck, then iterate slide-by-slide via conversation.",
+   "description": "Use this skill when the user wants to turn raw project material (一份资料、说明、链接整理) into a structured 8-12 page 项目介绍 / pitch deck and then iterate on it conversationally — give the material and get an ordered deck of titled slides with 3-6 bullets each, then refine slide-by-slide with adjustment instructions. Trigger when the user says 生成项目介绍PPT, 做个 pitch deck, 把这份资料做成幻灯片, \"build a pitch deck from these notes\", or \"make slides for this project\". Do not use for a single-company due-diligence brief (use research.company-diligence), for an investment-committee memo, for live market dashboards (use dashboard.market-tracking / dashboard.asset-operations), or for rendering final PPTX/Keynote binaries (this emits the deck structure, not a .pptx file).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "resource-template",
+   "audience": [
+    "founder",
+    "analyst",
+    "ib-advisor"
+   ],
+   "inputs": [
+    "material",
+    "title",
+    "subtitle",
+    "instruction"
+   ],
+   "outputs": [
+    "deck",
+    "slides",
+    "slide_outline"
+   ],
+   "forbidden": [
+    "fabricate-metrics",
+    "render-binary-pptx",
+    "exceed-14-slides"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; generation stage depends on an LLM provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "deck-outline.mjs"
+   ],
+   "references": [
+    "deck-structure.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "equity.blth-dcf",
+   "domain": "equity",
+   "name": "百利天恒 (BLTH 688506) Composite DCF — Calibration Anchor",
+   "summary": "Company-specific bottom-up DCF for 百利天恒 BL-B01D1/iza-bren (5 indications); empty input reproduces the v6.38.xlsx golden values. Preserved as a calibration anchor.",
+   "description": "Use this skill when the user wants the company-specific 百利天恒 (688506) BL-B01D1/iza-bren innovative-drug DCF — the calibrated bottom-up model whose embedded defaults reproduce the v6.38.xlsx golden values across 5 indications (CN 肺癌/乳腺癌/鼻咽癌 + US 肺癌/乳腺癌), with epidemiology→subtype→line→市占率爬坡→年治疗费(NRDL/IRA 降价) revenue, OpModel to net income, mid-year DCF + Gordon terminal value, and WACC×g sensitivity. Trigger when the user mentions 百利天恒, BLTH, 688506, BL-B01D1, iza-bren, or asks to reproduce/recalibrate the BLTH valuation anchor. Do not use for a generic company DCF (use equity.generic-dcf), for real-estate/infra underwriting (use re.* skills), or for a research diligence write-up (use research.company-diligence).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investor",
+    "model-qa"
+   ],
+   "inputs": [
+    "wacc",
+    "g",
+    "shares",
+    "net_debt_adj",
+    "hk_ipo",
+    "gross_margin",
+    "cn_nsclc_ceiling",
+    "cn_nsclc_launchPrice",
+    "us_nsclc_ceiling",
+    "us_nsclc_launchPrice"
+   ],
+   "outputs": [
+    "per_share",
+    "equity_value",
+    "ev",
+    "peak_revenue",
+    "cn_peak",
+    "us_peak",
+    "pv_fcf",
+    "pv_terminal",
+    "cashflow",
+    "sensitivity"
+   ],
+   "forbidden": [
+    "final-investment-decision",
+    "auto-execute-trade",
+    "mix-currency-units"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection; company-specific calibration anchor, not a general engine."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "blth-dcf.mjs"
+   ],
+   "references": [
+    "model-spec.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "equity.generic-dcf",
+   "domain": "equity",
+   "name": "Generic Composite DCF",
+   "summary": "Input a company name; AI decomposes assumptions and a deterministic engine returns a four-variant DCF valuation with WACC×g sensitivity.",
+   "description": "Use this skill when the user wants to value a public or private company by DCF — give a company name (and optional notes) and get a discounted-cash-flow valuation. It decomposes revenue and cost structure, projects FCFF, and cross-checks four cash-flow variants (FCFF, EBITDA-exit, adjusted/扣非, ex-SBC/扣SBC) with a WACC×g sensitivity grid. Trigger when the user says DCF, 现金流折现, 估值, intrinsic value, fair value per share, 内在价值, or asks \"what is X worth\". Do not use for real-estate / infra project underwriting (use the re.* underwriting skills), for relative-multiple-only comps with no cash-flow build, or for portfolio bookkeeping.",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investor",
+    "pe-associate"
+   ],
+   "inputs": [
+    "company",
+    "notes",
+    "assumptions"
+   ],
+   "outputs": [
+    "decomposition",
+    "forecast",
+    "valuation_range",
+    "sensitivity",
+    "narrative"
+   ],
+   "forbidden": [
+    "auto-execute-trade",
+    "final-investment-decision",
+    "fabricate-financials"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection; relies on a networked research provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "dcf.mjs"
+   ],
+   "references": [
+    "dcf-method.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "re.datacenter-idc-underwriting",
+   "domain": "re",
+   "name": "Data Center (IDC) Development-Hold Underwriting",
+   "summary": "Underwrite a DC/IDC development-and-hold deal from IT load and PUE through rent, ramp, interest-only debt, and a cap-rate exit; outputs IRR, MOIC, YoC, payback.",
+   "description": "Use this skill when the user wants to underwrite a data-center / IDC development-and-hold investment — size build cost from IT load and PUE, model colocation rent and power-resale revenue with an occupancy ramp, interest-only debt, and a cap-rate exit, then return unlevered/levered IRR, MOIC, stabilized YoC, EBITDA margin, and payback. Trigger when the user mentions 数据中心, IDC, data center, 机柜租金, PUE, 上架率, IT 负荷, YoC, or DC investment IRR. Do not use for logistics-park, mixed-use, or income-hold property (use the other re.* underwriting skills), and not for equity DCF of a listed data-center operator (use equity.generic-dcf).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investment-manager",
+    "asset-manager"
+   ],
+   "inputs": [
+    "it_load_mw",
+    "pue",
+    "build_cost_per_mw",
+    "ltv",
+    "exit_cap_rate",
+    "rent_per_kw_month"
+   ],
+   "outputs": [
+    "levered_irr",
+    "unlevered_irr",
+    "moic",
+    "yoc_stable",
+    "payback_years",
+    "exit_value",
+    "cashflow"
+   ],
+   "forbidden": [
+    "final-investment-decision",
+    "mix-currency-units"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "dc-idc.mjs"
+   ],
+   "references": [
+    "inputs.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "re.income-hold-underwriting",
+   "domain": "re",
+   "name": "Income & Hold (收购持有型) Property Underwriting",
+   "summary": "Underwrite an income-producing buy-and-hold property from rent, occupancy, OpEx and NOI through interest-only/amortizing debt and a cap-rate or fixed-price exit; outputs going-in & net yield, cash-on-cash, unlevered/levered IRR, MOIC, exit value.",
+   "description": "Use this skill when the user wants to underwrite an income-producing buy-and-hold property — model rent from leasable area / rent psm / occupancy / rent growth, subtract OpEx (ratio + fixed property/land/PM costs) to get NOI, layer interest-only or amortizing debt, and exit via cap-rate or fixed-price, then return going-in & net yield, cash-on-cash, unlevered/levered IRR, equity multiple, and exit value. Trigger when the user mentions 收购持有, 收益型物业, 出租率, 月租金, OpEx, NOI, cap rate 退出, 资本化率, 现金回报率, going-in yield, or hold-period IRR for a standing rental asset. Do not use for data-center/IDC development (use re.datacenter-idc-underwriting), logistics-park development (use re.logistics-dev-underwriting), or mixed-use development (use re.mixeduse-dev-underwriting).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investment-manager",
+    "asset-manager"
+   ],
+   "inputs": [
+    "leasable_area",
+    "acquisition_price",
+    "rent_psm_month",
+    "occupancy",
+    "opex_ratio",
+    "loan_ltv",
+    "exit_method",
+    "exit_cap_rate"
+   ],
+   "outputs": [
+    "going_in_yield",
+    "net_yield",
+    "cash_on_cash",
+    "unlevered_irr",
+    "levered_irr",
+    "equity_multiple",
+    "noi_y1",
+    "exit_value",
+    "acq_total",
+    "equity_0",
+    "cashflow"
+   ],
+   "forbidden": [
+    "final-investment-decision",
+    "mix-currency-units"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 3
+   },
+   "scripts": [
+    "income-hold.mjs"
+   ],
+   "references": [
+    "inputs.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "re.logistics-dev-underwriting",
+   "domain": "re",
+   "name": "Logistics Park Develop-to-Core Underwriting",
+   "summary": "Underwrite a logistics-park develop-to-core deal from 亩/GFA/GLA cost through blended rent, lease-up ramp, two-tranche debt (施工贷→经营贷), and a cap-rate exit; outputs project levered IRR/MOIC, stabilized YoC, and a JV five-tier promote split.",
+   "description": "Use this skill when the user wants to underwrite a logistics-park / 物流仓储 develop-to-core project — size cost from 亩 land + GFA construction, build stabilized NOI from effective rent on GLA (warehouse+office), ramp lease-up to stabilization, run a two-tranche debt stack (施工贷→经营贷 refi) and a cap-rate exit, then return project levered IRR/MOIC, stabilized YoC, and a JV (fund 80 / operator 20) five-tier promote split. Trigger when the user mentions 物流园, 物流开发, 仓储, GLA, 亩, develop-to-core, 施工贷/经营贷, YoC, or promote 分配. Do not use for data-center/IDC deals (use re.datacenter-idc-underwriting), stabilized income-hold property (use re.income-hold-underwriting), or mixed-use development (use re.mixeduse-dev-underwriting).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investment-manager",
+    "asset-manager"
+   ],
+   "inputs": [
+    "land_mu",
+    "gfa",
+    "gla",
+    "rent_effective_gla",
+    "construction_psm",
+    "exit_cap_rate",
+    "constr_ltc",
+    "op_ltv",
+    "fund_pct"
+   ],
+   "outputs": [
+    "project_levered_irr",
+    "project_levered_moic",
+    "stab_yoc",
+    "exit_value",
+    "fund_post_promote_irr",
+    "op_partner_irr",
+    "total_dev_cost",
+    "cashflow",
+    "waterfall"
+   ],
+   "forbidden": [
+    "final-investment-decision",
+    "mix-currency-units",
+    "per-tenant-lease-rolls"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "logistics.mjs"
+   ],
+   "references": [
+    "inputs.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "re.mixeduse-dev-underwriting",
+   "domain": "re",
+   "name": "Mixed-Use (Apartment + Retail) Development-Sale Underwriting",
+   "summary": "Underwrite an AUD mixed-use (公寓 + 零售) development-and-sale deal: land (deposit/settle, acquisition commission, stamp duty) + construction (hard/soft, profit, DM fee) → monthly cash flow → LTC debt + tax → unlevered/levered/investor/developer IRR & MOIC, European profit waterfall, and sensitivity grids.",
+   "description": "Use this skill when the user wants to underwrite a mixed-use development-and-sale project — apartments (公寓) plus retail (零售) — in AUD: size land acquisition (deposit, settlement, acquisition commission, stamp duty) and construction (hard + soft cost, construction profit, DM fee), build a monthly cash flow with a condo absorption schedule and a retail exit, layer LTC construction debt with a facility fee and capitalized interest, apply the tax layer, then return unlevered / levered / investor / developer IRR and MOIC plus an Australian-style European profit waterfall (return of capital + tiered preferred return + promote) and sensitivity grids. Trigger when the user mentions 混合用途, 公寓+零售, mixed-use, 开发销售, 土地+印花税+佣金, 利润瀑布, promote, 投资人 IRR, condo + retail development, or AUD development-sale IRR. Do not use for data-center / IDC development-hold (use re.datacenter-idc-underwriting), not for income-producing hold property or logistics parks, and not for equity DCF of a listed developer (use the equity.* skills).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investment-manager",
+    "asset-manager"
+   ],
+   "inputs": [
+    "land_cost",
+    "stamp_duty",
+    "hard_cost",
+    "condo_price_psm",
+    "condo_units",
+    "retail_price_psm",
+    "loan_ltc",
+    "investor_equity"
+   ],
+   "outputs": [
+    "unlevered_irr",
+    "levered_irr",
+    "investor_irr",
+    "developer_irr",
+    "total_cost",
+    "exit_proceeds",
+    "waterfall",
+    "cashflow"
+   ],
+   "forbidden": [
+    "final-investment-decision",
+    "mix-currency-units"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1 collection."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "msm.mjs"
+   ],
+   "references": [
+    "inputs.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.company-diligence",
+   "domain": "research",
+   "name": "Company Diligence",
+   "summary": "Single-company investment-grade due-diligence brief: entity resolution, seven-section web research, cross-verification, A4 report.",
+   "description": "Use this skill when the user wants an investment-grade due-diligence brief on a single company — give a company name (and optional disambiguating notes) and get a structured A4 report built from entity resolution, a seven-section web-research plan, and cross-verification. Trigger when the user says 尽调, due diligence, 公司调研, background check on a company, \"research company X for an investment\", or asks for a company profile with sources. Do not use for multi-company industry-chain mapping (use research.industry-chain-diligence), for an investment-committee memo (use research.ic-memo), for equity valuation math (use equity.generic-dcf), or for tracking investors/LPs (use research.investor-lp-tracking).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "ic-member"
+   ],
+   "inputs": [
+    "company",
+    "notes"
+   ],
+   "outputs": [
+    "entity_resolution",
+    "seven_section_report",
+    "source_citations"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "buy-sell-recommendation",
+    "fabricate-sources"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "diligence_outline.mjs"
+   ],
+   "references": [
+    "section-plan.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.ic-memo",
+   "domain": "research",
+   "name": "IC Memo (投资上会报告)",
+   "summary": "Eight-section investment-committee memo: overview, deal structure & terms, industry, target, financials & valuation, highlights & synergies, risks & mitigants, recommendation with return math and exit.",
+   "description": "Use this skill when the user wants an investment-committee memo (投资上会报告) on a deal — give a target company/project (and optional deal terms) and get the standard eight-section 上会 framework: project overview, deal structure & terms, industry analysis, target-company analysis, financials & valuation, investment highlights & synergies, risks & mitigants, and recommendation with return math and exit paths. Trigger when the user says 上会报告, 投委会, IC memo, investment committee memo, 投决会材料, or \"write up this deal for committee\". Do not use for a neutral single-company background brief (use research.company-diligence), for a multi-company industry-chain map (use research.industry-chain-diligence), or for the valuation math itself (use equity.generic-dcf).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "ic-member"
+   ],
+   "inputs": [
+    "target",
+    "dealContext"
+   ],
+   "outputs": [
+    "eight_section_memo",
+    "recommendation",
+    "return_math",
+    "exit_paths",
+    "source_citations"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "fabricate-financials",
+    "auto-approve-investment"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "ic-memo-outline.mjs"
+   ],
+   "references": [
+    "section-framework.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.industry-chain-diligence",
+   "domain": "research",
+   "name": "Industry-Chain Panorama Diligence (产业链全景尽调)",
+   "summary": "Map an industry across upstream/midstream/downstream tiers and research each segment over a 15-dimension framework across multiple regions; built-in PPTX-faithful data-center chain.",
+   "description": "Use this skill when the user wants a full industry-chain panorama diligence (产业链全景尽调) — give an industry (and optional regions) and get an upstream/midstream/downstream map where each segment is researched across a 15-dimension standard framework (分区域市场规模, 增速, 生命周期, 政策, 技术路线, 壁垒, 价值分配, 供需, 竞争格局, 风险, 高频指标…) over multiple regions. Trigger when the user says 产业链, industry chain, 上中下游, value chain mapping, 全景尽调, or \"map the upstream and downstream of X\". Do not use for a single-company due-diligence brief (use research.company-diligence), for an investment-committee memo on one deal (use research.ic-memo), or for company valuation math (use equity.generic-dcf).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "investment-manager"
+   ],
+   "inputs": [
+    "industry",
+    "regions"
+   ],
+   "outputs": [
+    "chain_panorama",
+    "tier_segments",
+    "fifteen_dimension_research",
+    "source_citations"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "fabricate-sources",
+    "buy-sell-recommendation"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "industry-chain-outline.mjs"
+   ],
+   "references": [
+    "chain-framework.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.investor-lp-tracking",
+   "domain": "research",
+   "name": "Investor & LP Tracking",
+   "summary": "Track recent moves of named investors/LPs over a window: per-name dated, sourced timeline of investments, exits, results, and statements.",
+   "description": "Use this skill when the user wants to track recent moves of one or more named investors or LPs (投资人/LP 动向追踪) over a time window — give a list of names (and an optional period) and get a per-name tracking report covering new investments/commitments, market expansion, divestitures/exits, results, and public statements, each item dated and sourced. Trigger when the user says 投资人动向, LP 动态, 追踪这几个投资人/出资人最近的动作, \"track what these investors/LPs have been doing\", or \"monitor recent moves of fund X and fund Y\". Do not use for a single-company due-diligence brief (use research.company-diligence), for scanning M&A/acquisition events around an industry or product (use research.ma-scan), or for compiling one fund's portfolio statistics (use research.pe-portfolio).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "ir-team"
+   ],
+   "inputs": [
+    "names",
+    "period"
+   ],
+   "outputs": [
+    "per_name_tracking_sections",
+    "dated_sourced_moves",
+    "report"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "fabricate-sources",
+    "undated-move",
+    "investment-recommendation"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "investor-tracking-outline.mjs"
+   ],
+   "references": [
+    "tracking-plan.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.ma-scan",
+   "domain": "research",
+   "name": "M&A Scan",
+   "summary": "Scan M&A/investment events around a keyword: completed/announced deals (full transaction shape) plus parties signaling acquisition intent.",
+   "description": "Use this skill when the user wants to scan M&A and investment events around a keyword — an industry, company, or product (投资并购事项追踪) — and get two sections: completed/announced deals (each with seller, buyer/investor, target, date, stake, consideration/valuation, and deal structure) and parties that have publicly expressed acquisition or investment intent. Trigger when the user says 并购追踪, 这个行业/产品的收购案, 谁在收购/有意收购, \"scan recent M&A activity in <space>\", or \"who has shown intent to acquire X\". Do not use for a single-company due-diligence brief (use research.company-diligence), for tracking the moves of named investors/LPs over a window (use research.investor-lp-tracking), or for compiling one fund's full portfolio statistics (use research.pe-portfolio).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "corp-dev"
+   ],
+   "inputs": [
+    "keyword"
+   ],
+   "outputs": [
+    "completed_deals_section",
+    "acquisition_intent_section",
+    "report"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "fabricate-sources",
+    "conflate-intent-with-closed-deal",
+    "investment-recommendation"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "ma-scan-outline.mjs"
+   ],
+   "references": [
+    "scan-plan.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "research.pe-portfolio",
+   "domain": "research",
+   "name": "PE Portfolio",
+   "summary": "Compile one fund's portfolio into three sections: overview, deal-by-deal holdings with valuations and target financials, and recent activity/exits.",
+   "description": "Use this skill when the user wants to compile and stat one private fund or institution's investment portfolio (私募基金 Portfolio 统计) — give a fund/manager name and get three sections: a fund-and-portfolio overview (profile, strategy, focus sectors, overall portfolio scale/distribution), an itemized list of major portfolio/acquired companies (each with date, background, price/valuation, and the target's financials and current operations), and recent activity and exits. Trigger when the user says 统计这家基金的投资组合, portfolio 梳理, 这家机构投了哪些公司, \"compile fund X's portfolio\", or \"list everything this PE firm has backed with valuations\". Do not use for a single-company due-diligence brief (use research.company-diligence), for tracking the moves of named investors/LPs over a window (use research.investor-lp-tracking), or for scanning M&A events around an industry/product (use research.ma-scan).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "pe-associate",
+    "lp-team"
+   ],
+   "inputs": [
+    "fund"
+   ],
+   "outputs": [
+    "portfolio_overview",
+    "holdings_detail",
+    "recent_activity_exits",
+    "report"
+   ],
+   "forbidden": [
+    "uncited-material-claim",
+    "fabricate-sources",
+    "import-unrelated-coinvestor-deals",
+    "investment-recommendation"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": true,
+    "requires_credentials": true,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; depends on a networked search provider not yet packaged."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "pe-portfolio-outline.mjs"
+   ],
+   "references": [
+    "portfolio-plan.md"
+   ],
+   "captured_from": "RE-Fund-AI"
+  },
+  {
+   "id": "signals.group-effect-ledger",
+   "domain": "signals",
+   "name": "集团效应台账 · Group-Effect Signal Ledger",
+   "summary": "Deterministic stock-signal ledger: aggregate UP/DC 共振 signal records into 强/中/弱 classification, 重返 MA20 / 二次发现 / 盲区挖掘 partitions, per-target tracking, signal history, an overview dashboard, and a daily-change log.",
+   "description": "Use this skill when the user wants to turn a stream of stock signal records (UP/DC 共振强度, 信号来源 UP_TOP3/DC_TOP3/共振+仓位, 信号价/MA20, 排名) into a 集团效应台账 / Group-Effect Signal Ledger — a deterministic overview dashboard plus partitioned tables for 强/中/弱信号 classification, 重返 MA20 monitoring, 二次发现 (washout + 距最高), 盲区挖掘 (high-rank but no resonance), per-target tracking, signal history, and a daily-change log. Trigger when they mention 集团效应台账, 信号台账, 强信号专区, 重返监控, 盲区挖掘, 二次发现, UP/DC 共振, or \"build a stock signal ledger / watchlist dashboard from signal records\". Do not use for DCF/intrinsic valuation (use equity.generic-dcf), for company fundamental diligence (use research.company-diligence), or for a real-estate market/operations dashboard (use dashboard.market-tracking / dashboard.asset-operations).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "trader",
+    "quant",
+    "watchlist-manager",
+    "analyst"
+   ],
+   "inputs": [
+    "records",
+    "config",
+    "asOf"
+   ],
+   "outputs": [
+    "dashboard",
+    "targets",
+    "strongZone",
+    "reentryMonitor",
+    "blindSpots",
+    "dailyLog"
+   ],
+   "forbidden": [
+    "fabricate-prices",
+    "emit-price-target",
+    "intrinsic-valuation",
+    "place-orders"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private during Phase 1; encodes a personal trading taxonomy and watchlist data."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 3
+   },
+   "scripts": [
+    "ledger.mjs"
+   ],
+   "references": [
+    "data-dictionary.md"
+   ],
+   "captured_from": "集团效应台账.xlsx"
+  }
+ ],
+ "packs": [
+  {
+   "schema_version": "1.0",
+   "id": "re-fund-ai",
+   "display_name": "RE-Fund-AI Skill Pack",
+   "summary": "All capabilities surfaced by the RE-Fund-AI portal, standardized as Anthropic-spec skills.",
+   "version": "0.2.0",
+   "visibility": "private",
+   "skills": [
+    "re.mixeduse-dev-underwriting",
+    "re.income-hold-underwriting",
+    "re.logistics-dev-underwriting",
+    "re.datacenter-idc-underwriting",
+    "equity.generic-dcf",
+    "equity.blth-dcf",
+    "research.company-diligence",
+    "research.ic-memo",
+    "research.industry-chain-diligence",
+    "research.investor-lp-tracking",
+    "research.ma-scan",
+    "research.pe-portfolio",
+    "deck.project-pitch",
+    "dashboard.market-tracking",
+    "dashboard.asset-operations"
+   ],
+   "planned": [],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "product_integrations": [
+     "re-fund-ai"
+    ]
+   },
+   "license": "UNLICENSED",
+   "release_gate": "team"
+  }
+ ]
 }

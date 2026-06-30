@@ -111,6 +111,7 @@ export default async function PortalHome() {
           <ResearchCard href="/dashboard/operations" title="项目运营 Dashboard" tag="看板" desc="录入上架率爬坡、PUE 能耗、收入、出租率、运维成本与资管指标（IRR/YoC/估值/EBITDA），生成爬坡曲线与标准化资管报告。" pills={["爬坡曲线", "PUE 能耗", "资管报告", "IRR/YoC"]} />
           <ResearchCard href="/pitch" title="项目介绍 PPT 生成" tag="PPT" desc="粘贴或上传项目资料，模型自动提炼为结构化幻灯片，可在线预览、打印导出 PDF，并通过对话式调整指令反复迭代。" pills={["资料一键成稿", "8-12 页结构化", "打印/导出 PDF", "对话式调整"]} />
           <ResearchCard href="/dcf" title="DCF 估值（输入公司名）" tag="DCF" desc="输入公司名→AI 自动解构收入与成本结构→组合式 DCF（FCFF/EBITDA/扣非/扣SBC 四变体）每股估值区间 + WACC×g 敏感性。" pills={["输入公司名", "自动解构", "4 变体组合", "敏感性"]} />
+          <ResearchCard href="/signals/group-effect" title="集团效应台账" tag="台账" desc="输入股票信号记录 → 确定性汇总为总览仪表盘 + 强/中/弱信号分区、重返 MA20、盲区挖掘、二次发现，可调阈值实时重算。" pills={["UP/DC 共振", "强/中/弱分区", "重返/盲区/二次", "可调阈值重算"]} />
           <div className="rounded-[18px] p-6 flex flex-col justify-center" style={{ border: "1px dashed #cdd7e6", color: "var(--muted)" }}>
             <div className="font-semibold mb-1.5" style={{ color: "#3a4860" }}>新增模型</div>
             <span style={{ fontSize: 13, lineHeight: 1.6 }}>
