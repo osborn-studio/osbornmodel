@@ -1,5 +1,5 @@
 #!/bin/zsh
-# RE-Fund-AI cloudflared 隧道 + 自动回写 Vercel(主) 与 EdgeOne(回退期保留)（managed by launchd com.refundai.tunnel）。
+# RE-Fund-AI cloudflared 隧道 + 自动回写 Vercel（EdgeOne 旧址已于 2026-07-03 下线）（managed by launchd com.refundai.tunnel）。
 # 起一条 quick tunnel → 解析公网 URL → 若与上次不同则同步两个平台的 RESEARCH_BACKEND_URL 并重部署。
 # cloudflared 在前台运行；它退出则本脚本退出，launchd 自动重启（新 URL → 再次同步）。
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH
@@ -33,11 +33,6 @@ until [ -d "$REPO/portal-v2" ]; do sleep 5; done
       && echo "[$(date '+%F %T')] vercel synced" >> "$SYNC" \
       || echo "[$(date '+%F %T')] vercel sync FAILED" >> "$SYNC"
 
-    # ── EdgeOne（旧址 re-fund-ai，回退期保留；下线后可删除此段）──
-    edgeone pages env set RESEARCH_BACKEND_URL "$url" >> "$SYNC" 2>&1
-    edgeone pages deploy -n re-fund-ai -e production -a global >> "$SYNC" 2>&1 \
-      && echo "[$(date '+%F %T')] edgeone synced" >> "$SYNC" \
-      || echo "[$(date '+%F %T')] edgeone sync FAILED" >> "$SYNC"
 
     echo "$url" > "$STATE"
   fi
