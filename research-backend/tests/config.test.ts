@@ -23,4 +23,21 @@ describe("loadConfig", () => {
     expect(c.port).toBe(9001);
     expect(c.primary).toEqual({ provider: "openai-compat", apiKey: "x", baseUrl: "https://api.deepseek.com", model: "deepseek-chat" });
   });
+  it("router provider 读取 Brave/AnySearch keys", () => {
+    const c = loadConfig({
+      ...base, SEARCH_PROVIDER: "router",
+      BRAVE_SEARCH_API_KEY: "bs", BRAVE_ANSWER_API_KEY: "ba", ANYSEARCH_API_KEY: "as",
+    });
+    expect(c.search).toMatchObject({
+      provider: "router", braveSearchKey: "bs", braveAnswerKey: "ba", anysearchKey: "as",
+    });
+  });
+  it("router 需要 BRAVE_SEARCH_API_KEY", () => {
+    expect(() => loadConfig({ ...base, SEARCH_PROVIDER: "router" })).toThrow(/BRAVE_SEARCH_API_KEY/);
+  });
+  it("router 的 answer/anysearch key 可缺省（降级链容忍）", () => {
+    const c = loadConfig({ ...base, SEARCH_PROVIDER: "router", BRAVE_SEARCH_API_KEY: "bs" });
+    expect(c.search.braveAnswerKey).toBe("");
+    expect(c.search.anysearchKey).toBe("");
+  });
 });
