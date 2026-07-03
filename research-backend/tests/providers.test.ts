@@ -87,4 +87,8 @@ describe("router", () => {
     expect(router!.name).toBe("router");
     expect(() => buildSearch({ provider: "router", apiKey: "" })).toThrow(/BRAVE_SEARCH_API_KEY/);
   });
+  it("buildSearch router：v2b 直连权威源（edgar/cninfo）无需额外 key，name 仍为 router", () => {
+    const router = buildSearch({ provider: "router", apiKey: "", braveSearchKey: "bs" });
+    expect(router!.name).toBe("router");
+  });
 });

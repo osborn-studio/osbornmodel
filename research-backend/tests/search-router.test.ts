@@ -108,4 +108,61 @@ describe("SearchRouter 链路", () => {
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
+
+  // v2b：authoritative 链首步改为直连权威源（EDGAR/cninfo），按查询语言选择；下游仍保留 webHinted/web 兜底。
+  const fakeDirect = (name: string, results: SearchResult[], calls: string[], fail = false): SearchProvider => ({
+    name,
+    async search() { calls.push(name); if (fail) throw new Error("down"); return results; },
+  });
+
+  it("CJK authoritative 查询：cninfo 优先于 webHinted/web", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    const cninfo = fakeDirect("cninfo", [r("https://static.cninfo.com.cn/x.pdf", { sourceType: "authoritative", provider: "cninfo" })], calls);
+    const edgar = fakeDirect("edgar", [r("https://sec.gov/never")], calls);
+    const out = await new SearchRouter({ brave, edgar, cninfo }).search("宁德时代 公告");
+    expect(calls).toEqual(["cninfo"]);
+    expect(out[0].provider).toBe("cninfo");
+  });
+
+  it("EN authoritative 查询：edgar 优先于 webHinted/web", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    const edgar = fakeDirect("edgar", [r("https://sec.gov/tsla-10k", { sourceType: "authoritative", provider: "edgar" })], calls);
+    const cninfo = fakeDirect("cninfo", [r("https://static.cninfo.com.cn/never")], calls);
+    const out = await new SearchRouter({ brave, edgar, cninfo }).search("Tesla 10-K filing");
+    expect(calls).toEqual(["edgar"]);
+    expect(out[0].provider).toBe("edgar");
+  });
+
+  it("直连源抛错 → 落到 webHinted → web", async () => {
+    const seen: string[] = [];
+    const calls: string[] = [];
+    const b = Object.create(BraveSearchProvider.prototype) as BraveSearchProvider;
+    (b as unknown as { searchWeb: unknown }).searchWeb = async (q: string) => { seen.push(q); calls.push("web"); return seen.length === 1 ? [] : [r("https://x.com/1")]; };
+    (b as unknown as { searchNews: unknown }).searchNews = async () => [];
+    (b as unknown as { searchContext: unknown }).searchContext = async () => [];
+    const edgar = fakeDirect("edgar", [], calls, true);
+    const out = await new SearchRouter({ brave: b, edgar }).search("Apple 10-K filing");
+    expect(calls).toEqual(["edgar", "web", "web"]); // edgar 抛错 → webHinted(空) → web(回退原查询)
+    expect(out).toHaveLength(1);
+  });
+
+  it("直连源返回空 → 落到 webHinted → web", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [r("https://x.com/1")] }, calls);
+    const cninfo = fakeDirect("cninfo", [], calls);
+    const out = await new SearchRouter({ brave, cninfo }).search("宁德时代 财报");
+    expect(calls[0]).toBe("cninfo");
+    expect(calls).toContain("web");
+    expect(out).toHaveLength(1);
+  });
+
+  it("未注入 edgar/cninfo 时（可选依赖）：authoritative 链直接走 webHinted/web，行为与 v2a 一致", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [r("https://blog.com/a"), r("https://sec.gov/10k")] }, calls);
+    const out = await new SearchRouter({ brave }).search("Apple 10-K filing");
+    expect(calls).toEqual(["web"]);
+    expect(out[0].domain).toBe("sec.gov");
+  });
 });

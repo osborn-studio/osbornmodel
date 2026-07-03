@@ -4,6 +4,8 @@ import { MockLlm, MockSearch } from "./mock";
 import { OpenAICompatProvider } from "./openai-compat";
 import { AnySearchProvider } from "./search/anysearch";
 import { BraveSearchProvider } from "./search/brave";
+import { CninfoProvider } from "./search/cninfo";
+import { EdgarProvider } from "./search/edgar";
 import { SearchRouter } from "./search/router";
 import { TavilyProvider } from "./tavily";
 import type { LlmProvider, SearchProvider } from "./types";
@@ -36,7 +38,10 @@ export function buildSearch(s: {
       if (!s.braveSearchKey) throw new Error("SEARCH_PROVIDER=router 需要 BRAVE_SEARCH_API_KEY");
       const brave = new BraveSearchProvider(s.braveSearchKey, s.braveAnswerKey ?? "");
       const anysearch = s.anysearchKey ? new AnySearchProvider(s.anysearchKey) : undefined;
-      return new SearchRouter({ brave, anysearch });
+      // 直连权威源无需 key（免费公开接口），始终构建并接入权威链。
+      const edgar = new EdgarProvider();
+      const cninfo = new CninfoProvider();
+      return new SearchRouter({ brave, anysearch, edgar, cninfo });
     }
     default:
       throw new Error(`未知搜索 provider: ${s.provider}`);
