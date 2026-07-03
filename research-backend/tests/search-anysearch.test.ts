@@ -78,4 +78,13 @@ describe("AnySearchProvider.search", () => {
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
+  it("max_results 超过 AnySearch 上限 10 时被钳制", async () => {
+    const fetchFn = (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init!.body));
+      expect(body.params.arguments.max_results).toBe(10);
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: "" }] } }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof globalThis.fetch;
+    const p = new AnySearchProvider("ak", fetchFn);
+    await p.search("q", { maxResults: 25 });
+  });
 });

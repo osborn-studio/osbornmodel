@@ -62,7 +62,8 @@ export class AnySearchProvider implements SearchProvider {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "search", arguments: { query, max_results: opts?.maxResults ?? 5 } },
+        // AnySearch API 上限 10，超出需钳制，否则请求会被拒绝
+        params: { name: "search", arguments: { query, max_results: Math.min(opts?.maxResults ?? 5, 10) } },
       }),
       signal: AbortSignal.timeout(30_000),
     });

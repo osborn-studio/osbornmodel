@@ -35,14 +35,19 @@ export class SearchRouter implements SearchProvider {
   async search(query: string, opts?: SearchOpts): Promise<SearchResult[]> {
     const intent = opts?.intent ?? classifyIntent(query);
     const max = opts?.maxResults ?? 6;
+    const steps = this.chains(intent);
     let results: SearchResult[] = [];
-    for (const step of this.chains(intent)) {
+    for (const step of steps) {
       try {
         results = await step.run(query, max);
         if (results.length > 0) break;
       } catch {
         // provider 故障 → 静默落到下一级（spec §4 失败语义）
       }
+    }
+    if (results.length === 0) {
+      // 全链无结果：仅此情况输出一次告警（单步降级保持静默）
+      console.warn(`[router] 全链无结果 intent=${intent} steps=${steps.map((s) => s.label).join(">")}`);
     }
     // context 摘要固定置顶：重排只作用于非 context 结果
     const pinned = results.filter((r) => r.sourceType === "context");

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SearchRouter } from "../src/providers/search/router";
 import type { SearchProvider, SearchResult } from "../src/providers/types";
 import { BraveSearchProvider } from "../src/providers/search/brave";
@@ -83,5 +83,14 @@ describe("SearchRouter 链路", () => {
     const brave = fakeBrave({}, calls);
     const router = new SearchRouter({ brave, anysearch: fakeAny([], calls, true) });
     expect(await router.search("nothing")).toEqual([]);
+  });
+
+  it("全链无结果时输出一次 console.warn（含 intent 与链路）", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    await new SearchRouter({ brave }).search("nothing at all");
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });
