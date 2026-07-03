@@ -23,10 +23,15 @@ export class SearchRouter implements SearchProvider {
     const web: Step = { label: "brave-web", run: (q, n) => brave.searchWeb(q, n) };
     const news: Step = { label: "brave-news", run: (q, n) => brave.searchNews(q, n) };
     const context: Step = { label: "brave-context", run: (q, n) => brave.searchContext(q, n) };
+    // 权威链首步做查询加权（追加披露类关键词），空结果回退原查询。
+    const webHinted: Step = {
+      label: "brave-web-hinted",
+      run: (q, n) => brave.searchWeb(`${q} (年报 OR 公告 OR "annual report" OR filing)`, n),
+    };
     const any: Step[] = anysearch ? [{ label: "anysearch", run: (q, n) => anysearch.search(q, { maxResults: n }) }] : [];
     switch (intent) {
       case "news": return [news, web, ...any];
-      case "authoritative": return [web, ...any];
+      case "authoritative": return [webHinted, web, ...any];
       case "context": return [context, web];
       default: return [web, ...any];
     }

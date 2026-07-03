@@ -85,6 +85,21 @@ describe("SearchRouter 链路", () => {
     expect(await router.search("nothing")).toEqual([]);
   });
 
+  it("authoritative 链第一步使用加权提示查询，回退步保留原查询", async () => {
+    const seen: string[] = [];
+    const b = Object.create(BraveSearchProvider.prototype) as BraveSearchProvider;
+    (b as unknown as { searchWeb: unknown }).searchWeb = async (q: string) => { seen.push(q); return seen.length === 1 ? [] : [r("https://x.com/1")]; };
+    (b as unknown as { searchNews: unknown }).searchNews = async () => [];
+    (b as unknown as { searchContext: unknown }).searchContext = async () => [];
+    const out = await new SearchRouter({ brave: b }).search("Apple 10-K filing");
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toContain("Apple 10-K filing");
+    expect(seen[0]).toMatch(/年报|公告|annual report|filing/);
+    expect(seen[0].length).toBeGreaterThan("Apple 10-K filing".length); // 确有追加
+    expect(seen[1]).toBe("Apple 10-K filing");                          // 回退用原查询
+    expect(out).toHaveLength(1);
+  });
+
   it("全链无结果时输出一次 console.warn（含 intent 与链路）", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const calls: string[] = [];
