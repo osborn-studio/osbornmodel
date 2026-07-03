@@ -80,4 +80,11 @@ describe("router", () => {
     const p = buildLlm({ provider: "openai-compat", apiKey: "k", model: "m" });
     expect(p.generateWithSearch).toBeUndefined();
   });
+  it("buildSearch router：需要 braveSearchKey，anysearch 可选", () => {
+    const router = buildSearch({
+      provider: "router", apiKey: "", braveSearchKey: "bs", braveAnswerKey: "", anysearchKey: "",
+    });
+    expect(router!.name).toBe("router");
+    expect(() => buildSearch({ provider: "router", apiKey: "" })).toThrow(/BRAVE_SEARCH_API_KEY/);
+  });
 });
