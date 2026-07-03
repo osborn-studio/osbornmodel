@@ -5,6 +5,8 @@ import { hostnameOf } from "./authoritative";
 
 type FetchFn = typeof globalThis.fetch;
 const BASE = "https://api.search.brave.com/res/v1";
+const BRAVE_MAX_COUNT = 20;
+const clampCount = (count: number): string => String(Math.min(count, BRAVE_MAX_COUNT));
 
 interface BraveWebItem { title?: string; url: string; description?: string; page_age?: string; age?: string }
 
@@ -41,14 +43,14 @@ export class BraveSearchProvider implements SearchProvider {
   }
 
   async searchWeb(query: string, count: number): Promise<SearchResult[]> {
-    const data = (await this.get("/web/search", { q: query, count: String(count) }, this.searchKey, "brave-web")) as {
+    const data = (await this.get("/web/search", { q: query, count: clampCount(count) }, this.searchKey, "brave-web")) as {
       web?: { results?: BraveWebItem[] };
     };
     return this.mapItems(data.web?.results ?? [], "brave-web", "web");
   }
 
   async searchNews(query: string, count: number): Promise<SearchResult[]> {
-    const data = (await this.get("/news/search", { q: query, count: String(count) }, this.searchKey, "brave-news")) as {
+    const data = (await this.get("/news/search", { q: query, count: clampCount(count) }, this.searchKey, "brave-news")) as {
       results?: BraveWebItem[];
     };
     return this.mapItems(data.results ?? [], "brave-news", "news");
@@ -58,7 +60,7 @@ export class BraveSearchProvider implements SearchProvider {
   async searchContext(query: string, count: number): Promise<SearchResult[]> {
     const data = (await this.get(
       "/web/search",
-      { q: query, count: String(count), summary: "1" },
+      { q: query, count: clampCount(count), summary: "1" },
       this.searchKey,
       "brave-web",
     )) as { summarizer?: { key?: string }; web?: { results?: BraveWebItem[] } };

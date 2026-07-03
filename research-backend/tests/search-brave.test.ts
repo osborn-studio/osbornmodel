@@ -30,6 +30,14 @@ describe("BraveSearchProvider.searchWeb", () => {
     const p = new BraveSearchProvider("sk", "", async () => new Response("nope", { status: 429 }));
     await expect(p.searchWeb("q", 3)).rejects.toThrow(/brave-web 429/);
   });
+  it("count 超过 Brave 上限 20 时被钳制", async () => {
+    const fetchFn = (async (url: unknown) => {
+      expect(String(url)).toContain("count=20");
+      return jsonRes({ web: { results: [] } });
+    }) as typeof globalThis.fetch;
+    const p = new BraveSearchProvider("sk", "", fetchFn);
+    await p.searchWeb("q", 25);
+  });
 });
 
 describe("BraveSearchProvider.searchNews", () => {
@@ -56,8 +64,6 @@ describe("SearchProvider 合同", () => {
 });
 
 describe("BraveSearchProvider.searchContext", () => {
-  const jsonRes2 = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
-
   it("summary=1 握手 → summarizer/search（answer key）→ 汇总为 context 结果 + 附 web 结果", async () => {
     const calls: string[] = [];
     const fetchFn = (async (url: unknown, init?: RequestInit) => {
@@ -66,12 +72,12 @@ describe("BraveSearchProvider.searchContext", () => {
       if (u.includes("/web/search")) {
         expect(u).toContain("summary=1");
         expect((init!.headers as Record<string, string>)["X-Subscription-Token"]).toBe("sk");
-        return jsonRes2({ summarizer: { key: "SKEY" }, web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } });
+        return jsonRes({ summarizer: { key: "SKEY" }, web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } });
       }
       expect(u).toContain("/summarizer/search");
       expect(u).toContain("key=SKEY");
       expect((init!.headers as Record<string, string>)["X-Subscription-Token"]).toBe("ak");
-      return jsonRes2({ summary: [{ type: "token", data: "AI 摘要正文。" }] });
+      return jsonRes({ summary: [{ type: "token", data: "AI 摘要正文。" }] });
     }) as typeof globalThis.fetch;
 
     const p = new BraveSearchProvider("sk", "ak", fetchFn);
@@ -83,11 +89,31 @@ describe("BraveSearchProvider.searchContext", () => {
   });
 
   it("无 summarizer key（或无 answer key）→ 降级为纯 web 结果", async () => {
-    const fetchFn = (async () =>
-      jsonRes2({ web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } })) as typeof globalThis.fetch;
+    let calls = 0;
+    const fetchFn = (async () => {
+      calls++;
+      return jsonRes({ web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } });
+    }) as typeof globalThis.fetch;
     const p = new BraveSearchProvider("sk", "", fetchFn);
     const out = await p.searchContext("q", 4);
     expect(out).toHaveLength(1);
     expect(out[0].provider).toBe("brave-web");
+    expect(calls).toBe(1);
+  });
+
+  it("summarizer 请求 500 → 捕获并降级为纯 web 结果（不抛错）", async () => {
+    let calls = 0;
+    const fetchFn = (async (url: unknown) => {
+      calls++;
+      if (String(url).includes("/web/search")) {
+        return jsonRes({ summarizer: { key: "SKEY" }, web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } });
+      }
+      return new Response("boom", { status: 500 });
+    }) as typeof globalThis.fetch;
+    const p = new BraveSearchProvider("sk", "ak", fetchFn);
+    const out = await p.searchContext("q", 4);
+    expect(out).toHaveLength(1);
+    expect(out[0].provider).toBe("brave-web");
+    expect(calls).toBe(2);
   });
 });
