@@ -32,6 +32,11 @@ export interface SectionRow {
 export class Db {
   private d: Database.Database;
 
+  /** 暴露底层 better-sqlite3 句柄，供 ResearchStore 等复用同一连接（避免重复打开文件）。 */
+  get raw(): Database.Database {
+    return this.d;
+  }
+
   constructor(path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     this.d = new Database(path);
