@@ -1,0 +1,52 @@
+// 搜索路由器（spec §4）：意图 → 优先级链（出错/空结果则下一个）→ 去重 → 权威重排 → 截断。
+// context 意图下 AI 摘要（sourceType:"context"）固定置顶，权威重排只作用于其余结果。
+import type { SearchIntent, SearchOpts, SearchProvider, SearchResult } from "../types";
+import { dedupe, rerank } from "./authoritative";
+import type { BraveSearchProvider } from "./brave";
+import { classifyIntent } from "./intent";
+
+export interface SearchRouterDeps {
+  brave: BraveSearchProvider;
+  anysearch?: SearchProvider;
+  lightrag?: SearchProvider; // v1 未入链；预留
+}
+
+type Step = { label: string; run: (q: string, n: number) => Promise<SearchResult[]> };
+
+export class SearchRouter implements SearchProvider {
+  name = "router";
+
+  constructor(private deps: SearchRouterDeps) {}
+
+  private chains(intent: SearchIntent): Step[] {
+    const { brave, anysearch } = this.deps;
+    const web: Step = { label: "brave-web", run: (q, n) => brave.searchWeb(q, n) };
+    const news: Step = { label: "brave-news", run: (q, n) => brave.searchNews(q, n) };
+    const context: Step = { label: "brave-context", run: (q, n) => brave.searchContext(q, n) };
+    const any: Step[] = anysearch ? [{ label: "anysearch", run: (q, n) => anysearch.search(q, { maxResults: n }) }] : [];
+    switch (intent) {
+      case "news": return [news, web, ...any];
+      case "authoritative": return [web, ...any];
+      case "context": return [context, web];
+      default: return [web, ...any];
+    }
+  }
+
+  async search(query: string, opts?: SearchOpts): Promise<SearchResult[]> {
+    const intent = opts?.intent ?? classifyIntent(query);
+    const max = opts?.maxResults ?? 6;
+    let results: SearchResult[] = [];
+    for (const step of this.chains(intent)) {
+      try {
+        results = await step.run(query, max);
+        if (results.length > 0) break;
+      } catch {
+        // provider 故障 → 静默落到下一级（spec §4 失败语义）
+      }
+    }
+    // context 摘要固定置顶：重排只作用于非 context 结果
+    const pinned = results.filter((r) => r.sourceType === "context");
+    const rest = results.filter((r) => r.sourceType !== "context");
+    return [...pinned, ...rerank(dedupe(rest))].slice(0, max);
+  }
+}

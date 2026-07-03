@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { SearchRouter } from "../src/providers/search/router";
+import type { SearchProvider, SearchResult } from "../src/providers/types";
+import { BraveSearchProvider } from "../src/providers/search/brave";
+
+const r = (url: string, extra: Partial<SearchResult> = {}): SearchResult => ({ title: url, url, snippet: "", ...extra });
+
+/** 造一个可编程的 Brave 假体：按模式记录调用并返回预设。 */
+function fakeBrave(impl: Partial<Record<"web" | "news" | "context", () => Promise<SearchResult[]>>>, calls: string[]) {
+  const b = Object.create(BraveSearchProvider.prototype) as BraveSearchProvider;
+  (b as unknown as { searchWeb: unknown }).searchWeb = async () => { calls.push("web"); return impl.web ? impl.web() : []; };
+  (b as unknown as { searchNews: unknown }).searchNews = async () => { calls.push("news"); return impl.news ? impl.news() : []; };
+  (b as unknown as { searchContext: unknown }).searchContext = async () => { calls.push("context"); return impl.context ? impl.context() : []; };
+  return b;
+}
+const fakeAny = (results: SearchResult[], calls: string[], fail = false): SearchProvider => ({
+  name: "anysearch",
+  async search() { calls.push("anysearch"); if (fail) throw new Error("down"); return results; },
+});
+
+describe("SearchRouter 链路", () => {
+  it("news intent：Brave News 优先", async () => {
+    const calls: string[] = [];
+    const router = new SearchRouter({ brave: fakeBrave({ news: async () => [r("https://n.com/1", { sourceType: "news" })] }, calls) });
+    const out = await router.search("宁德时代 最新新闻");
+    expect(calls).toEqual(["news"]);
+    expect(out[0].sourceType).toBe("news");
+  });
+
+  it("news 为空 → 落到 web；web 抛错 → 落到 anysearch", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ news: async () => [], web: async () => { throw new Error("brave down"); } }, calls);
+    const router = new SearchRouter({ brave, anysearch: fakeAny([r("https://a.com/1")], calls) });
+    const out = await router.search("特斯拉 最新动态");
+    expect(calls).toEqual(["news", "web", "anysearch"]);
+    expect(out).toHaveLength(1);
+  });
+
+  it("authoritative intent：结果过权威重排（sec.gov 浮顶）", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [r("https://blog.com/a"), r("https://sec.gov/10k")] }, calls);
+    const router = new SearchRouter({ brave });
+    const out = await router.search("Apple 10-K filing");
+    expect(calls).toEqual(["web"]);
+    expect(out[0].domain).toBe("sec.gov");
+    expect(out[0].sourceType).toBe("authoritative");
+  });
+
+  it("显式 intent 覆盖自动分类；context 走 searchContext", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ context: async () => [r("https://search.brave.com/", { sourceType: "context" })] }, calls);
+    const router = new SearchRouter({ brave });
+    const out = await router.search("随便什么", { intent: "context" });
+    expect(calls).toEqual(["context"]);
+    expect(out[0].sourceType).toBe("context");
+  });
+
+  it("context intent：AI 摘要固定置顶，不被权威重排挤下", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({
+      context: async () => [
+        r("https://search.brave.com/", { sourceType: "context", provider: "brave-context" }),
+        r("https://sec.gov/10k"),
+        r("https://blog.com/a"),
+      ],
+    }, calls);
+    const out = await new SearchRouter({ brave }).search("q", { intent: "context" });
+    expect(out[0].sourceType).toBe("context");           // 摘要仍在第一位
+    expect(out[1].domain).toBe("sec.gov");               // 其余部分正常权威浮顶
+    expect(out[1].sourceType).toBe("authoritative");
+  });
+
+  it("去重 + maxResults 截断（默认 6）", async () => {
+    const calls: string[] = [];
+    const many = Array.from({ length: 10 }, (_, i) => r(`https://x.com/${i % 8}`)); // 8 唯一
+    const brave = fakeBrave({ web: async () => many }, calls);
+    const out = await new SearchRouter({ brave }).search("宏观 经济");
+    expect(out).toHaveLength(6);
+  });
+
+  it("全链空 → []（不抛错，skill 降级为 LLM-only）", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    const router = new SearchRouter({ brave, anysearch: fakeAny([], calls, true) });
+    expect(await router.search("nothing")).toEqual([]);
+  });
+});
