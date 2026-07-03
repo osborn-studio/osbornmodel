@@ -64,7 +64,7 @@ Skills that want control later pass `{intent:"news"}`; nobody is required to.
 | Intent (hint, else auto-classified) | Chain |
 |---|---|
 | `news` — query matches 最新/新闻/公告/动态/近期/this week/latest/breaking | Brave News → Brave Web → AnySearch |
-| `authoritative` — 财报/年报/10-K/SEC/招股书/公告/IR/annual report/filing | Brave Web (authoritative domains appended to query context) → AnySearch; re-ranker **must** run |
+| `authoritative` — 财报/年报/10-K/SEC/招股书/公告/IR/annual report/filing | Brave Web → AnySearch; re-ranker **must** run（**实现偏差·有意**：v1 未做「向查询追加权威域名提示」，实测重排已足以让 sec.gov 浮顶；查询改写留 v2） |
 | `context` — caller explicitly wants model-ready context | Brave context mode (summary handshake) → fall back to Brave Web rich snippets |
 | `general` (default) — macro/company/everything else | Brave Web → AnySearch |
 
@@ -72,8 +72,7 @@ Auto-classification is a small deterministic keyword/regex classifier (CN+EN), u
 queries fall to `general`. Every chain's merged output passes:
 1. **Authority re-ranker** — results whose domain ∈ authority list float to the top and get
    `sourceType:"authoritative"`. List (v1): `sec.gov, cninfo.com.cn, hkexnews.hk, sse.com.cn,
-   szse.cn, hkex.com.hk, nasdaq.com, nyse.com` (fixed, config-extendable list; per-query company-IR
-   domain detection is v2).
+   szse.cn, hkex.com.hk, nasdaq.com, nyse.com` (fixed list; “config-extendable”= 编辑 `AUTHORITY_DOMAINS` 常量即可，非运行时配置; per-query company-IR domain detection is v2).
 2. **Dedupe** — by normalized URL (strip tracking params), keep highest-ranked instance.
 3. **Truncate** to `maxResults` (default 6, matching current callers).
 
