@@ -21,4 +21,10 @@ describe("classifyIntent", () => {
   it("永不自动判 context（仅显式）", () => {
     expect(classifyIntent("给模型的研究上下文")).not.toBe("context");
   });
+  it("filing 需词边界：profiling 不误判权威", () => {
+    expect(classifyIntent("customer profiling techniques")).toBe("general");
+  });
+  it("filings 复数仍命中权威", () => {
+    expect(classifyIntent("Tesla SEC filings")).toBe("authoritative");
+  });
 });

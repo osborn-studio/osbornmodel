@@ -35,6 +35,7 @@ function normalizeUrl(url: string): string {
   try {
     const u = new URL(url);
     u.hash = "";
+    u.hostname = u.hostname.replace(/^www\./, "");
     for (const k of [...u.searchParams.keys()]) if (k.startsWith("utm_")) u.searchParams.delete(k);
     return u.toString();
   } catch {

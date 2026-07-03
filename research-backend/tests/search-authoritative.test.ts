@@ -41,4 +41,9 @@ describe("dedupe", () => {
     ]);
     expect(out.map((x) => x.title)).toEqual(["first", "other"]);
   });
+
+  it("www 与裸域视为同一 URL", () => {
+    const out = dedupe([r("https://www.sec.gov/x", "first"), r("https://sec.gov/x", "dup")]);
+    expect(out.map((x) => x.title)).toEqual(["first"]);
+  });
 });
