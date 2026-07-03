@@ -8,7 +8,7 @@ import { CninfoProvider } from "./search/cninfo";
 import { EdgarProvider } from "./search/edgar";
 import { SearchRouter } from "./search/router";
 import { TavilyProvider } from "./tavily";
-import type { LlmProvider, SearchProvider } from "./types";
+import type { LlmProvider, SearchProvider, SearchResult } from "./types";
 
 export function buildLlm(p: ProviderConfig): LlmProvider {
   switch (p.provider) {
@@ -23,10 +23,13 @@ export function buildLlm(p: ProviderConfig): LlmProvider {
   }
 }
 
-export function buildSearch(s: {
-  provider: string; apiKey: string;
-  braveSearchKey?: string; braveAnswerKey?: string; anysearchKey?: string;
-}): SearchProvider | undefined {
+export function buildSearch(
+  s: {
+    provider: string; apiKey: string;
+    braveSearchKey?: string; braveAnswerKey?: string; anysearchKey?: string;
+  },
+  extras?: { store?: SearchProvider; sink?: (q: string, r: SearchResult[]) => void },
+): SearchProvider | undefined {
   switch (s.provider) {
     case "none":
       return undefined;
@@ -41,7 +44,8 @@ export function buildSearch(s: {
       // 直连权威源无需 key（免费公开接口），始终构建并接入权威链。
       const edgar = new EdgarProvider();
       const cninfo = new CninfoProvider();
-      return new SearchRouter({ brave, anysearch, edgar, cninfo });
+      // v2c：本地研究沉淀库作为最后一道兜底 + 实时源写入回调（extras 缺省时行为与 v2b 一致）。
+      return new SearchRouter({ brave, anysearch, edgar, cninfo, store: extras?.store, sink: extras?.sink });
     }
     default:
       throw new Error(`未知搜索 provider: ${s.provider}`);

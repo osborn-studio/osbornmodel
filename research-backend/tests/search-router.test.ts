@@ -165,4 +165,38 @@ describe("SearchRouter 链路", () => {
     expect(calls).toEqual(["web"]);
     expect(out[0].domain).toBe("sec.gov");
   });
+
+  // v2c：本地研究沉淀库作为最后一道兜底 + 实时源写入回调
+  it("所有实时源皆空 → store 步兜底出结果（不触发全链无结果告警）", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    const store = fakeDirect("research-store", [r("https://cached.com/1", { provider: "research-store" })], calls);
+    const out = await new SearchRouter({ brave, store }).search("宁德时代 财报");
+    expect(calls).toContain("research-store");
+    expect(out).toHaveLength(1);
+    expect(out[0].provider).toBe("research-store");
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("实时源命中 → sink 被调用一次（携带 query 与最终结果）；store 不被查询", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [r("https://x.com/1")] }, calls);
+    const store = fakeDirect("research-store", [r("https://cached.com/1")], calls);
+    const sink = vi.fn();
+    const out = await new SearchRouter({ brave, store, sink }).search("宏观 经济");
+    expect(calls).not.toContain("research-store");
+    expect(sink).toHaveBeenCalledOnce();
+    expect(sink).toHaveBeenCalledWith("宏观 经济", out);
+  });
+
+  it("store 兜底命中的结果不触发 sink（避免自我摄入循环）", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({}, calls);
+    const store = fakeDirect("research-store", [r("https://cached.com/1", { provider: "research-store" })], calls);
+    const sink = vi.fn();
+    await new SearchRouter({ brave, store, sink }).search("宁德时代 财报");
+    expect(sink).not.toHaveBeenCalled();
+  });
 });

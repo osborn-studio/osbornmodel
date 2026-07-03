@@ -91,4 +91,13 @@ describe("router", () => {
     const router = buildSearch({ provider: "router", apiKey: "", braveSearchKey: "bs" });
     expect(router!.name).toBe("router");
   });
+  it("buildSearch router：v2c extras（store/sink）可选注入，不传也照常工作", () => {
+    const withExtras = buildSearch(
+      { provider: "router", apiKey: "", braveSearchKey: "bs" },
+      { store: { name: "research-store", search: async () => [] }, sink: () => {} },
+    );
+    expect(withExtras!.name).toBe("router");
+    const withoutExtras = buildSearch({ provider: "router", apiKey: "", braveSearchKey: "bs" });
+    expect(withoutExtras!.name).toBe("router");
+  });
 });
