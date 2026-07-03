@@ -54,3 +54,40 @@ describe("SearchProvider 合同", () => {
     expect(await p.search("q")).toEqual([]);
   });
 });
+
+describe("BraveSearchProvider.searchContext", () => {
+  const jsonRes2 = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+
+  it("summary=1 握手 → summarizer/search（answer key）→ 汇总为 context 结果 + 附 web 结果", async () => {
+    const calls: string[] = [];
+    const fetchFn = (async (url: unknown, init?: RequestInit) => {
+      const u = String(url);
+      calls.push(u);
+      if (u.includes("/web/search")) {
+        expect(u).toContain("summary=1");
+        expect((init!.headers as Record<string, string>)["X-Subscription-Token"]).toBe("sk");
+        return jsonRes2({ summarizer: { key: "SKEY" }, web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } });
+      }
+      expect(u).toContain("/summarizer/search");
+      expect(u).toContain("key=SKEY");
+      expect((init!.headers as Record<string, string>)["X-Subscription-Token"]).toBe("ak");
+      return jsonRes2({ summary: [{ type: "token", data: "AI 摘要正文。" }] });
+    }) as typeof globalThis.fetch;
+
+    const p = new BraveSearchProvider("sk", "ak", fetchFn);
+    const out = await p.searchContext("宁德时代 研究", 4);
+    expect(out[0]).toMatchObject({ sourceType: "context", provider: "brave-context" });
+    expect(out[0].snippet).toContain("AI 摘要正文");
+    expect(out[1]).toMatchObject({ title: "W", provider: "brave-web" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("无 summarizer key（或无 answer key）→ 降级为纯 web 结果", async () => {
+    const fetchFn = (async () =>
+      jsonRes2({ web: { results: [{ title: "W", url: "https://w.com/1", description: "wd" }] } })) as typeof globalThis.fetch;
+    const p = new BraveSearchProvider("sk", "", fetchFn);
+    const out = await p.searchContext("q", 4);
+    expect(out).toHaveLength(1);
+    expect(out[0].provider).toBe("brave-web");
+  });
+});
