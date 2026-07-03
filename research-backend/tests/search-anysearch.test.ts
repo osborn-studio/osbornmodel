@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AnySearchProvider, parseAnySearchText } from "../src/providers/search/anysearch";
 
 const MD = `## Search Results (2 results, 1789ms)
@@ -58,5 +58,24 @@ describe("AnySearchProvider.search", () => {
     const p = new AnySearchProvider("ak", (async () => new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } })) as typeof globalThis.fetch);
     const out = await p.search("q");
     expect(out).toHaveLength(2);
+  });
+  it("SSE 多事件：跳过 progress 通知，取最后含 result 的事件", async () => {
+    const progress = JSON.stringify({ jsonrpc: "2.0", method: "notifications/progress", params: { p: 1 } });
+    const final = JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: MD }] } });
+    const sse = `event: message\ndata: ${progress}\n\n: keepalive\n\nevent: message\ndata: ${final}\n\n`;
+    const p = new AnySearchProvider("ak", (async () => new Response(sse, { status: 200, headers: { "Content-Type": "text/event-stream" } })) as typeof globalThis.fetch);
+    const out = await p.search("q");
+    expect(out).toHaveLength(2);
+  });
+  it("JSON-RPC error 对象 → 抛错（可诊断，而非静默空结果）", async () => {
+    const body = JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32001, message: "invalid api key" } });
+    const p = new AnySearchProvider("ak", (async () => new Response(body, { status: 200, headers: { "Content-Type": "application/json" } })) as typeof globalThis.fetch);
+    await expect(p.search("q")).rejects.toThrow(/anysearch rpc/);
+  });
+  it("格式漂移：非空文本但无匹配块 → [] 且 console.warn", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(parseAnySearchText("## Totally different format\nsome text")).toEqual([]);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });

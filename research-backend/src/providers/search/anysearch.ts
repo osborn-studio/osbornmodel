@@ -20,7 +20,25 @@ export function parseAnySearchText(text: string): SearchResult[] {
       provider: "anysearch",
     });
   }
+  if (text.trim().length > 0 && out.length === 0) {
+    console.warn("[anysearch] 响应格式未匹配，可能已变更 markdown 结构");
+  }
   return out;
+}
+
+type RpcMessage = { result?: { content?: Array<{ text?: string }> }; error?: unknown };
+
+function selectRpcMessage(messages: RpcMessage[]): RpcMessage | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].result !== undefined) return messages[i];
+  }
+  return messages.at(-1);
+}
+
+function throwIfRpcError(data: RpcMessage | undefined): void {
+  if (data?.error !== undefined) {
+    throw new Error(`anysearch rpc: ${JSON.stringify(data.error).slice(0, 300)}`);
+  }
 }
 
 export class AnySearchProvider implements SearchProvider {
@@ -50,11 +68,27 @@ export class AnySearchProvider implements SearchProvider {
     });
     if (!res.ok) throw new Error(`anysearch ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const raw = await res.text();
-    // 服务端可能按 SSE 返回（data: 行）；两种都容忍。
-    const jsonText = raw.trimStart().startsWith("data:")
-      ? raw.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("")
-      : raw;
-    const data = JSON.parse(jsonText) as { result?: { content?: Array<{ text?: string }> } };
-    return parseAnySearchText(data.result?.content?.[0]?.text ?? "");
+    const isSse = res.headers.get("content-type")?.includes("text/event-stream") ?? false;
+    let data: RpcMessage | undefined;
+    if (isSse) {
+      // SSE：按空行切分事件，每个事件的 data: 行以 "\n" 拼接后独立 JSON.parse；
+      // 跳过解析失败的事件（如 event:/:comment 元数据），取最后一个含 result 的事件
+      // （MCP 服务端可能先发 progress 通知）。
+      const messages: RpcMessage[] = [];
+      for (const block of raw.split(/\n\n+/)) {
+        const dataLines = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim());
+        if (dataLines.length === 0) continue;
+        try {
+          messages.push(JSON.parse(dataLines.join("\n")) as RpcMessage);
+        } catch {
+          // 跳过无法解析的事件
+        }
+      }
+      data = selectRpcMessage(messages);
+    } else {
+      data = JSON.parse(raw) as RpcMessage;
+    }
+    throwIfRpcError(data);
+    return parseAnySearchText(data?.result?.content?.[0]?.text ?? "");
   }
 }
