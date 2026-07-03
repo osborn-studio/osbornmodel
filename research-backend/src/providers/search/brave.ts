@@ -10,6 +10,19 @@ const clampCount = (count: number): string => String(Math.min(count, BRAVE_MAX_C
 
 interface BraveWebItem { title?: string; url: string; description?: string; page_age?: string; age?: string }
 
+// Brave 摘要里混着 <strong>/<em> 等高亮标签和 HTML 实体，直接吃进 LLM prompt 是噪声。
+// 先去标签、再解码实体（&amp; 放最后解码，避免 "&amp;lt;" 之类的双重转义被过早还原成尖括号）。
+function stripHtml(s: string): string {
+  return s
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
 export class BraveSearchProvider implements SearchProvider {
   name = "brave";
 
@@ -31,9 +44,9 @@ export class BraveSearchProvider implements SearchProvider {
 
   private mapItems(items: BraveWebItem[], provider: string, sourceType: SearchResult["sourceType"]): SearchResult[] {
     return items.map((r) => ({
-      title: r.title ?? r.url,
+      title: stripHtml(r.title ?? r.url),
       url: r.url,
-      snippet: r.description ?? "",
+      snippet: stripHtml(r.description ?? ""),
       sourceType,
       // date 原样透传：Brave 混用 ISO 时间戳与相对时间（"2 days ago"），下游勿按格式解析
       date: r.page_age ?? r.age,

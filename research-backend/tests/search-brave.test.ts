@@ -63,6 +63,18 @@ describe("SearchProvider 合同", () => {
   });
 });
 
+describe("BraveSearchProvider HTML 清洗", () => {
+  it("snippet/title 中的 HTML 标签与实体被清洗为纯文本", async () => {
+    const fetchFn = (async () => new Response(JSON.stringify({ web: { results: [
+      { title: "NVIDIA <strong>Corp</strong> &amp; Partners", url: "https://a.com/x", description: "Revenue &#39;up&#39; <em>85%</em> &quot;record&quot; &lt;beat&gt;" },
+    ] } }), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof globalThis.fetch;
+    const p = new BraveSearchProvider("sk", "", fetchFn);
+    const out = await p.searchWeb("q", 3);
+    expect(out[0].title).toBe("NVIDIA Corp & Partners");
+    expect(out[0].snippet).toBe(`Revenue 'up' 85% "record" <beat>`);
+  });
+});
+
 describe("BraveSearchProvider.searchContext", () => {
   it("summary=1 握手 → summarizer/search（answer key）→ 汇总为 context 结果 + 附 web 结果", async () => {
     const calls: string[] = [];
