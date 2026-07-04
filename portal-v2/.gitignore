@@ -10,3 +10,4 @@ next-env.d.ts
 # EdgeOne Pages build/link artifacts
 /.edgeone
 .env
+.vercel
