@@ -1,11 +1,8 @@
-import { cookies } from "next/headers";
-import { SESSION_COOKIE } from "@/lib/auth";
-
+import { supabaseServer } from "@/lib/supabase/server";
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
-
 export async function POST() {
-  const c = await cookies();
-  c.delete(SESSION_COOKIE);
+  const supabase = await supabaseServer();
+  await supabase.auth.signOut();
   return Response.json({ ok: true });
 }
