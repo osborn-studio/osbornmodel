@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { safeReturnTo } from "@/lib/access/safe-redirect";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -20,7 +21,7 @@ export default function LoginPage() {
       if (res.ok) {
         const from = new URLSearchParams(window.location.search).get("from");
         // 仅允许同源相对路径，拒绝协议绝对 URL 与 //evil.com 开放重定向（Codex 审阅 · 中）
-        const safe = from && /^\/(?!\/)/.test(from) ? from : "/";
+        const safe = safeReturnTo(from);
         window.location.href = safe;
       } else {
         const data = await res.json().catch(() => ({}));
