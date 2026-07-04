@@ -18,7 +18,7 @@ export default async function ModelPage({
   const { modelId } = await params;
   // 页面级权限校验：未登录跳登录；登录但无权限渲染 upsell。
   const access = await pageAccess("model", modelId);
-  if (!access.ok) return <Upsell need="model" tier={access.tier} />;
+  if (!access.ok) return <Upsell tier={access.tier} />;
   const model = getModel(modelId);
   if (!model) notFound();
 

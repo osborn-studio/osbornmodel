@@ -62,7 +62,7 @@ const HL: Record<string, Highlight> = {
 };
 
 export default async function PortalHome() {
-  // 页面级会话校验（运行时读 AUTH_SECRET，拒绝伪造会话）。
+  // 页面级会话校验（Supabase 会话，拒绝未登录访问）。
   if (!(await isAuthenticated())) redirect("/login");
   const user = await sessionUser();
   const models = listModels();

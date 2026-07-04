@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function GroupEffectLedgerPage() {
   const access = await pageAccess("model", "signals");
-  if (!access.ok) return <Upsell need="model" tier={access.tier} />;
+  if (!access.ok) return <Upsell tier={access.tier} />;
   return (
     <>
       <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>

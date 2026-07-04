@@ -1,4 +1,4 @@
-export function Upsell({ tier }: { need: string; tier: string }) {
+export function Upsell({ tier }: { tier: string }) {
   return (
     <main style={{ maxWidth: 480, margin: "12vh auto", textAlign: "center", fontFamily: "system-ui" }}>
       <h2>该模型需要更高套餐</h2>
