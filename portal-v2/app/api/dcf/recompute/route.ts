@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { isAuthenticated } from "@/lib/auth-server";
+import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { proxyBackend } from "@/lib/backend-proxy";
 
 export const runtime = "edge";
@@ -12,7 +12,13 @@ export const dynamic = "force-dynamic";
  * 与 /api/dcf 一致：edge 运行、登录守卫、原样透传 body 至后端。
  */
 export async function POST(request: NextRequest | Request) {
-  if (!(await isAuthenticated())) return Response.json({ error: "未授权，请先登录" }, { status: 401 });
+  try {
+    await assertEntitled("model", "dcf");
+  } catch (e) {
+    const r = accessErrorResponse(e);
+    if (r) return r;
+    throw e;
+  }
   const body = await request.text();
   return proxyBackend("/dcf/recompute", { method: "POST", body });
 }

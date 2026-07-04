@@ -7,15 +7,30 @@ function stubEnv() {
   vi.stubEnv("BACKEND_API_KEY", "sk");
 }
 
+// research/jobs 路由已迁移到 requireUser()。这里 mock requireUser 而非 isAuthenticated：
+// 拒绝时用真实的 AccessError + accessErrorResponse 走 401 分支，授权时 resolve 一个假用户。
+function mockRequireUser(user: { id: string; tier: string; role: string } | null) {
+  vi.doMock("@/lib/auth-server", async (orig) => {
+    const actual = await orig<any>();
+    return {
+      ...actual,
+      requireUser: async () => {
+        if (!user) throw new actual.AccessError(401, "未授权，请先登录");
+        return user;
+      },
+    };
+  });
+}
+
 describe("research jobs proxy", () => {
   it("未登录 GET → 401", async () => {
-    vi.doMock("@/lib/auth-server", () => ({ isAuthenticated: async () => false }));
+    mockRequireUser(null);
     const { GET } = await import("@/app/api/research/jobs/route");
     expect((await GET(new Request("http://x/api/research/jobs"))).status).toBe(401);
   });
   it("已登录 GET 透传 taskType 查询", async () => {
     stubEnv();
-    vi.doMock("@/lib/auth-server", () => ({ isAuthenticated: async () => true }));
+    mockRequireUser({ id: "u1", tier: "pro", role: "user" });
     const fetchMock = vi.fn(async (url: string) => { expect(url).toBe("https://backend.example.com/jobs?taskType=ma-scan"); return Response.json({ jobs: [] }); });
     vi.stubGlobal("fetch", fetchMock);
     const { GET } = await import("@/app/api/research/jobs/route");
@@ -25,7 +40,7 @@ describe("research jobs proxy", () => {
   });
   it("已登录 POST 透传 body", async () => {
     stubEnv();
-    vi.doMock("@/lib/auth-server", () => ({ isAuthenticated: async () => true }));
+    mockRequireUser({ id: "u1", tier: "pro", role: "user" });
     const fetchMock = vi.fn(async (_u: string, init: RequestInit) => { expect(init.method).toBe("POST"); expect(String(init.body)).toContain("ma-scan"); return Response.json({ jobId: "1" }, { status: 201 }); });
     vi.stubGlobal("fetch", fetchMock);
     const { POST } = await import("@/app/api/research/jobs/route");
@@ -33,7 +48,7 @@ describe("research jobs proxy", () => {
     expect(res.status).toBe(201);
   });
   it("未登录 POST → 401", async () => {
-    vi.doMock("@/lib/auth-server", () => ({ isAuthenticated: async () => false }));
+    mockRequireUser(null);
     const { POST } = await import("@/app/api/research/jobs/route");
     expect((await POST(new Request("http://x/api/research/jobs", { method: "POST", body: "{}" }))).status).toBe(401);
   });

@@ -1,5 +1,5 @@
 import { getModel } from "@/lib/engine/registry";
-import { isAuthenticated } from "@/lib/auth-server";
+import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -8,8 +8,12 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ modelId: string }> },
 ) {
-  if (!(await isAuthenticated())) {
-    return Response.json({ error: "未授权，请先登录" }, { status: 401 });
+  try {
+    await requireUser();
+  } catch (e) {
+    const r = accessErrorResponse(e);
+    if (r) return r;
+    throw e;
   }
   const { modelId } = await params;
   const model = getModel(modelId);
