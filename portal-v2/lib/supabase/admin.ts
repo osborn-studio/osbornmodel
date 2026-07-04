@@ -1,3 +1,4 @@
+import "server-only";
 // 服务角色客户端（仅服务端、nodejs runtime；绕过 RLS，只用于 admin 操作）。切勿用于用户请求路径。
 import { createClient } from "@supabase/supabase-js";
 import { readSupabaseEnv } from "./env";

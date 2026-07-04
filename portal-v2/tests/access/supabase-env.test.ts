@@ -11,6 +11,6 @@ describe("readSupabaseEnv", () => {
   });
   it("serviceRole 可缺省（仅 anon 客户端场景）", () => {
     const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "a" };
-    expect(readSupabaseEnv(env, { requireServiceRole: false }).serviceRoleKey).toBeUndefined();
+    expect(readSupabaseEnv(env).serviceRoleKey).toBeUndefined();
   });
 });
