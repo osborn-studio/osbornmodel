@@ -1,24 +1,64 @@
-/**
- * 服务端鉴权助手：在「拥有运行时环境变量」的执行环境（SSR 页面、路由处理函数）里
- * 完成真正的 HMAC 会话校验。
- *
- * 为何不放在中间件里：EdgeOne Pages 把运行时环境变量注入给 SSR/路由函数，但不注入给
- * OpenNext 的中间件边缘函数，导致中间件中读不到 AUTH_SECRET。因此把密码学校验下沉到
- * 路由/页面（它们能读到 AUTH_SECRET），中间件只做 cookie 存在性的粗粒度门禁。
- */
-import { cookies } from "next/headers";
-import { verifyToken, userFromToken, SESSION_COOKIE } from "./auth";
+// 服务端鉴权守卫（Supabase）。纯逻辑走 *With(client, ...) 变体便于单测；
+// 导出的无参包装在请求作用域内构造真实 supabaseServer() 客户端。
+import { supabaseServer } from "./supabase/server";
+import { isEntitled, type EntitlementRow } from "./access/entitlements";
 
-/** 读取会话 Cookie 并校验签名，返回是否为有效登录会话。 */
-export async function isAuthenticated(): Promise<boolean> {
-  const c = await cookies();
-  return verifyToken(c.get(SESSION_COOKIE)?.value);
+export interface AccessUser { id: string; tier: string; role: string }
+
+export class AccessError extends Error {
+  constructor(public status: 401 | 403, message: string) { super(message); }
 }
 
-/** 校验签名后取出当前会话的用户标签（如 用户A）；无效会话返回 null。 */
+// —— 可注入核心（单测用假 client）——
+export async function resolveUserWith(client: any): Promise<AccessUser | null> {
+  const { data } = await client.auth.getUser();
+  const id = data?.user?.id;
+  if (!id) return null;
+  const { data: profile } = await client.from("profiles").select("tier,role").eq("id", id).single();
+  return { id, tier: profile?.tier ?? "free", role: profile?.role ?? "user" };
+}
+
+export async function assertEntitledWith(
+  client: any, rows: EntitlementRow[], kind: string, id: string,
+): Promise<AccessUser> {
+  const user = await resolveUserWith(client);
+  if (!user) throw new AccessError(401, "未授权，请先登录");
+  if (!isEntitled(rows, user.tier, kind, id)) throw new AccessError(403, `该资源需要更高权限（${kind}:${id}）`);
+  return user;
+}
+
+// —— 请求作用域包装 ——
+async function fetchEntitlements(client: any): Promise<EntitlementRow[]> {
+  const { data } = await client.from("entitlements").select("tier,resource_kind,resource_id");
+  return (data ?? []) as EntitlementRow[];
+}
+
+export async function currentUser(): Promise<AccessUser | null> {
+  return resolveUserWith(await supabaseServer());
+}
+
+export async function requireUser(): Promise<AccessUser> {
+  const user = await currentUser();
+  if (!user) throw new AccessError(401, "未授权，请先登录");
+  return user;
+}
+
+export async function assertEntitled(kind: string, id: string): Promise<AccessUser> {
+  const client = await supabaseServer();
+  return assertEntitledWith(client, await fetchEntitlements(client), kind, id);
+}
+
+// —— 过渡别名：让路由可逐个迁移，旧调用点先保持工作 ——
+export async function isAuthenticated(): Promise<boolean> {
+  return (await currentUser()) !== null;
+}
 export async function sessionUser(): Promise<string | null> {
-  const c = await cookies();
-  const token = c.get(SESSION_COOKIE)?.value;
-  if (!(await verifyToken(token))) return null;
-  return userFromToken(token);
+  const u = await currentUser();
+  return u?.id ?? null;
+}
+
+/** 把 AccessError 转成 Response（路由 catch 用）。 */
+export function accessErrorResponse(e: unknown): Response | null {
+  if (e instanceof AccessError) return Response.json({ error: e.message }, { status: e.status });
+  return null;
 }
