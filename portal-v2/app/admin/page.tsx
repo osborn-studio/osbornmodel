@@ -9,6 +9,7 @@ async function setTier(formData: FormData) {
   const me = await currentUser();
   if (me?.role !== "admin") throw new Error("forbidden");
   const id = String(formData.get("id")); const tier = String(formData.get("tier"));
+  if (!["free", "pro", "admin"].includes(tier)) throw new Error("invalid tier");
   await supabaseAdmin().from("profiles").update({ tier }).eq("id", id);
 }
 
