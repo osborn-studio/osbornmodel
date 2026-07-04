@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getModel } from "@/lib/engine/registry";
-import { isAuthenticated } from "@/lib/auth-server";
+import { pageAccess } from "@/lib/access/page-guard";
+import { Upsell } from "@/components/Upsell";
 import type { ModelMeta } from "@/lib/engine/types";
 import ModelWorkbench from "@/components/ModelWorkbench";
 import LogoutButton from "@/components/LogoutButton";
@@ -14,9 +15,10 @@ export default async function ModelPage({
 }: {
   params: Promise<{ modelId: string }>;
 }) {
-  // 页面级会话校验（运行时读 AUTH_SECRET，拒绝伪造会话）。
-  if (!(await isAuthenticated())) redirect("/login");
   const { modelId } = await params;
+  // 页面级权限校验：未登录跳登录；登录但无权限渲染 upsell。
+  const access = await pageAccess("model", modelId);
+  if (!access.ok) return <Upsell need="model" tier={access.tier} />;
   const model = getModel(modelId);
   if (!model) notFound();
 

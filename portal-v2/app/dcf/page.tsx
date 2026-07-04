@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { isAuthenticated } from "@/lib/auth-server";
+import { pageAccess } from "@/lib/access/page-guard";
+import { Upsell } from "@/components/Upsell";
 import LogoutButton from "@/components/LogoutButton";
 import DcfStudio from "@/components/DcfStudio";
 import { BrandMark } from "@/components/icons";
@@ -8,7 +8,8 @@ import { BrandMark } from "@/components/icons";
 export const dynamic = "force-dynamic";
 
 export default async function DcfPage() {
-  if (!(await isAuthenticated())) redirect("/login");
+  const access = await pageAccess("model", "dcf");
+  if (!access.ok) return <Upsell need="model" tier={access.tier} />;
   return (
     <>
       <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>

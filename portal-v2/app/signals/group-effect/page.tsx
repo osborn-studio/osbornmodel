@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { isAuthenticated } from "@/lib/auth-server";
+import { pageAccess } from "@/lib/access/page-guard";
+import { Upsell } from "@/components/Upsell";
 import GroupEffectLedger from "@/components/GroupEffectLedger";
 import LogoutButton from "@/components/LogoutButton";
 import { BrandMark } from "@/components/icons";
@@ -8,7 +8,8 @@ import { BrandMark } from "@/components/icons";
 export const dynamic = "force-dynamic";
 
 export default async function GroupEffectLedgerPage() {
-  if (!(await isAuthenticated())) redirect("/login");
+  const access = await pageAccess("model", "signals");
+  if (!access.ok) return <Upsell need="model" tier={access.tier} />;
   return (
     <>
       <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>
