@@ -6,7 +6,7 @@ import { computeComposite } from "./dcf/engine";
 import { extractAssumptions, coerceAssumptions } from "./dcf/extract";
 import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
-import type { LlmProvider, SearchProvider } from "./providers/types";
+import type { LlmProvider, SearchOpts, SearchProvider } from "./providers/types";
 import { getTask } from "./tasks/registry";
 
 function summary(j: JobRow) {
@@ -51,6 +51,20 @@ export function createApp(opts: {
       fields: Array.isArray(body.fields) ? body.fields.map(String) : [],
     });
     return c.json(fd);
+  });
+
+  // 通用搜索端点（generic-dcf §C task 6）：直接透传 router 搜索结果，供前端 /api/search 代理调用。
+  // 未配置 search 或搜索抛错时非致命，返回空结果。
+  app.post("/search", async (c) => {
+    const b = (await c.req.json().catch(() => ({}))) as { query?: unknown; intent?: unknown };
+    const intent =
+      typeof b.intent === "string" && ["news", "authoritative", "context", "general"].includes(b.intent)
+        ? (b.intent as SearchOpts["intent"])
+        : undefined;
+    const results = opts.search
+      ? await opts.search.search(String(b.query ?? ""), { intent }).catch(() => [])
+      : [];
+    return c.json({ results });
   });
 
   app.post("/pitch", async (c) => {
