@@ -4,6 +4,7 @@
 
 import { parseJsonLoose } from "../pipeline/json";
 import type { LlmProvider, SearchProvider } from "../providers/types";
+import { buildFreshData, freshFactsToContext } from "../fresh-data";
 import type { DcfAssumptions, RevenueLine } from "./engine";
 
 const SYSTEM =
@@ -143,6 +144,22 @@ async function gatherContext(search: SearchProvider | undefined, company: string
 }
 
 /**
+ * §C task 4 最新数据注入（非致命）：用 authoritative 意图查「最新股价/最新财报/近期公告」，
+ * 整理为带引用的文本块拼进 prompt，让模型看到最新数据并能引用来源。
+ * buildFreshData 内部已把搜索失败收敛为空 facts；此处额外做 undefined 兜底与顶层 try/catch 双保险，
+ * 确保 DCF 主流程绝不因该注入而中断。
+ */
+async function gatherFreshData(search: SearchProvider | undefined, company: string): Promise<string> {
+  if (!search) return "";
+  try {
+    const fd = await buildFreshData(search, { entity: company, fields: ["最新股价", "最新财报", "近期公告"] });
+    return freshFactsToContext(fd.asOf, fd.facts);
+  } catch {
+    return "";
+  }
+}
+
+/**
  * §C 抽取 DCF 假设：可选 search 补上下文 → primary.generate(JSON-only) → parseJsonLoose → 校验兜底。
  * 永不因 LLM 坏输出抛错（坏 JSON / 调用失败 → 全行业默认）。
  */
@@ -152,7 +169,8 @@ export async function extractAssumptions(
   company: string,
 ): Promise<DcfAssumptions> {
   const context = await gatherContext(search, company);
-  const prompt = [context, context ? "" : undefined, buildSchemaHint(company)]
+  const freshContext = await gatherFreshData(search, company);
+  const prompt = [context, freshContext, context || freshContext ? "" : undefined, buildSchemaHint(company)]
     .filter((x) => x !== undefined)
     .join("\n");
 
