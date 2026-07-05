@@ -1,18 +1,30 @@
 import { NextRequest } from "next/server";
-import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
+import { assertEntitled, accessErrorResponse, type AccessUser } from "@/lib/auth-server";
 import { proxyBackend } from "@/lib/backend-proxy";
+import { buildMemoryItem } from "@/lib/memory/build";
+import { saveMemory } from "@/lib/memory/store";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest | Request) {
+  let user: AccessUser;
   try {
-    await assertEntitled("model", "dcf");
+    user = await assertEntitled("model", "dcf");
   } catch (e) {
     const r = accessErrorResponse(e);
     if (r) return r;
     throw e;
   }
   const body = await request.text();
-  return proxyBackend("/dcf", { method: "POST", body });
+  const res = await proxyBackend("/dcf", { method: "POST", body });
+  if (res.ok) {
+    // 命中成功才写记忆；不阻塞响应（fire-and-forget），saveMemory 内部已吞掉异常，永不影响用户结果。
+    let company = "";
+    try {
+      company = String(JSON.parse(body)?.company ?? "");
+    } catch { /* 请求体非 JSON 或无 company 字段，忽略 */ }
+    void saveMemory(user.id, buildMemoryItem("model_run", { model: "dcf", company, summary: "DCF 估值", ref: undefined }));
+  }
+  return res;
 }

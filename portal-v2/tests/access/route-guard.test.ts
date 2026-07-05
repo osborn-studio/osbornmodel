@@ -7,6 +7,7 @@ vi.mock("@/lib/auth-server", async (orig) => {
   return { ...actual, assertEntitled: vi.fn(), requireUser: vi.fn(), accessErrorResponse: actual.accessErrorResponse };
 });
 vi.mock("@/lib/backend-proxy", () => ({ proxyBackend: vi.fn(async () => Response.json({ ok: true })) }));
+vi.mock("@/lib/memory/store", () => ({ saveMemory: vi.fn(async () => undefined) }));
 
 import { assertEntitled, AccessError } from "@/lib/auth-server";
 import { POST } from "@/app/api/dcf/route";

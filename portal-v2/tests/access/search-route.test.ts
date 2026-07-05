@@ -6,9 +6,11 @@ vi.mock("@/lib/auth-server", async (o) => {
 });
 vi.mock("@/lib/access/consume", () => ({ consumeSearch: vi.fn() }));
 vi.mock("@/lib/backend-proxy", () => ({ proxyBackend: vi.fn(async () => Response.json({ results: [] })) }));
+vi.mock("@/lib/memory/store", () => ({ saveMemory: vi.fn(async () => undefined) }));
 
 import { requireUser, AccessError } from "@/lib/auth-server";
 import { consumeSearch } from "@/lib/access/consume";
+import { saveMemory } from "@/lib/memory/store";
 import { POST } from "@/app/api/search/route";
 
 describe("POST /api/search", () => {
@@ -27,9 +29,18 @@ describe("POST /api/search", () => {
     expect(res.status).toBe(429);
   });
 
-  it("正常 → 透传后端 200", async () => {
+  it("正常 → 透传后端 200，并写入记忆", async () => {
     (requireUser as any).mockResolvedValueOnce({ id: "u", tier: "pro", role: "user" });
     (consumeSearch as any).mockResolvedValueOnce({ ok: true });
+    const res = await POST(new Request("http://x/api/search", { method: "POST", body: JSON.stringify({ query: "a" }) }));
+    expect(res.status).toBe(200);
+    expect(saveMemory).toHaveBeenCalledWith("u", expect.objectContaining({ kind: "search" }));
+  });
+
+  it("saveMemory 抛错 → 仍返回代理后的 200（非致命）", async () => {
+    (requireUser as any).mockResolvedValueOnce({ id: "u", tier: "pro", role: "user" });
+    (consumeSearch as any).mockResolvedValueOnce({ ok: true });
+    (saveMemory as any).mockRejectedValueOnce(new Error("db down"));
     const res = await POST(new Request("http://x/api/search", { method: "POST", body: JSON.stringify({ query: "a" }) }));
     expect(res.status).toBe(200);
   });
