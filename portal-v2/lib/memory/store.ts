@@ -16,9 +16,12 @@ export async function saveMemoryWith(client: any, userId: string, item: NewMemor
 
 export async function searchMemoryWith(client: any, userId: string, query: string, k = 20): Promise<MemoryRow[]> {
   try {
+    // 用 title 子串 ILIKE 匹配：Postgres 的 simple/默认 FTS 不切分中文（"隆基绿能" 是单 token，
+    // 搜 "隆基" 匹配不到），子串匹配对中文公司名友好。转义 ILIKE 通配符避免注入。
+    const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
     const { data } = await client.from("memory_items")
       .select("id,kind,title,source_ref,created_at")
-      .textSearch("fts", query, { type: "websearch", config: "simple" })
+      .ilike("title", like)
       .order("created_at", { ascending: false })
       .limit(k);
     return (data ?? []) as MemoryRow[];

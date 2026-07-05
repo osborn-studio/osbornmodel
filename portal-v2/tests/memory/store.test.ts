@@ -8,7 +8,7 @@ function fakeClient(rows: any[] = []) {
     from() {
       return {
         insert: (row: any) => { inserted.push(row); return { error: null }; },
-        select: () => ({ textSearch: () => ({ order: () => ({ limit: async () => ({ data: rows, error: null }) }) }) }),
+        select: () => ({ ilike: () => ({ order: () => ({ limit: async () => ({ data: rows, error: null }) }) }) }),
       };
     },
   } as any;
