@@ -39,6 +39,20 @@ export function createApp(opts: {
   app.use("/dcf", guard);
   app.use("/dcf/*", guard);
 
+  // 最新数据端点（generic-dcf §C task 3）：用权威搜索整理带引用的 facts，供前端/模型注入使用。
+  // 未配置 search 时非致命，直接返回空 facts。
+  app.post("/fresh-data", async (c) => {
+    const search = opts.search;
+    if (!search) return c.json({ entity: "", asOf: new Date().toISOString().slice(0, 10), facts: [] });
+    const body = (await c.req.json().catch(() => ({}))) as { entity?: unknown; fields?: unknown };
+    const { buildFreshData } = await import("./fresh-data");
+    const fd = await buildFreshData(search, {
+      entity: typeof body.entity === "string" ? body.entity : "",
+      fields: Array.isArray(body.fields) ? body.fields.map(String) : [],
+    });
+    return c.json(fd);
+  });
+
   app.post("/pitch", async (c) => {
     if (!opts.primary) return c.json({ error: "pitch 未配置" }, 503);
     const body = (await c.req.json().catch(() => null)) as
