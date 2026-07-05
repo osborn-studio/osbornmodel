@@ -4,6 +4,7 @@ import { consumeSearch } from "@/lib/access/consume";
 import { proxyBackend } from "@/lib/backend-proxy";
 import { buildMemoryItem } from "@/lib/memory/build";
 import { saveMemory } from "@/lib/memory/store";
+import { afterResponse } from "@/lib/after-response";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest | Request) {
     try {
       query = String(JSON.parse(body)?.query ?? "");
     } catch { /* 请求体非 JSON 或无 query 字段，忽略 */ }
-    void saveMemory(user.id, buildMemoryItem("search", { query, ref: undefined }));
+    afterResponse(() => saveMemory(user.id, buildMemoryItem("search", { query, ref: undefined })));
   }
   return res;
 }

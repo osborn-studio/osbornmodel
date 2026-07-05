@@ -3,6 +3,7 @@ import { assertEntitled, accessErrorResponse, type AccessUser } from "@/lib/auth
 import { proxyBackend } from "@/lib/backend-proxy";
 import { buildMemoryItem } from "@/lib/memory/build";
 import { saveMemory } from "@/lib/memory/store";
+import { afterResponse } from "@/lib/after-response";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest | Request) {
     try {
       company = String(JSON.parse(body)?.company ?? "");
     } catch { /* 请求体非 JSON 或无 company 字段，忽略 */ }
-    void saveMemory(user.id, buildMemoryItem("model_run", { model: "dcf", company, summary: "DCF 估值", ref: undefined }));
+    afterResponse(() => saveMemory(user.id, buildMemoryItem("model_run", { model: "dcf", company, summary: "DCF 估值", ref: undefined })));
   }
   return res;
 }
