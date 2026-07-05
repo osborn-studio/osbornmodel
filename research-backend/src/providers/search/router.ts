@@ -11,6 +11,7 @@ export interface SearchRouterDeps {
   lightrag?: SearchProvider; // v1 未入链；预留
   edgar?: SearchProvider; // v2b：EN/US 直连权威源（SEC EDGAR 全文检索）
   cninfo?: SearchProvider; // v2b：CJK 直连权威源（巨潮资讯公告查询）
+  ddg?: SearchProvider; // Sub-project C：DuckDuckGo 免密钥兜底源，位于 anysearch 之后、store 之前
   store?: SearchProvider; // v2c：本地研究沉淀库，作为每条链的最后一道兜底
   sink?: (query: string, results: SearchResult[]) => void; // v2c：实时源命中结果的写入回调（沉淀），从不影响返回
 }
@@ -28,7 +29,7 @@ export class SearchRouter implements SearchProvider {
   constructor(private deps: SearchRouterDeps) {}
 
   private chains(intent: SearchIntent, query: string): Step[] {
-    const { brave, anysearch, edgar, cninfo, store } = this.deps;
+    const { brave, anysearch, edgar, cninfo, ddg, store } = this.deps;
     const web: Step = { label: "brave-web", run: (q, n) => brave.searchWeb(q, n) };
     const news: Step = { label: "brave-news", run: (q, n) => brave.searchNews(q, n) };
     const context: Step = { label: "brave-context", run: (q, n) => brave.searchContext(q, n) };
@@ -38,19 +39,21 @@ export class SearchRouter implements SearchProvider {
       run: (q, n) => brave.searchWeb(`${q} (年报 OR 公告 OR "annual report" OR filing)`, n),
     };
     const any: Step[] = anysearch ? [{ label: "anysearch", run: (q, n) => anysearch.search(q, { maxResults: n }) }] : [];
+    // Sub-project C：DuckDuckGo 免密钥兜底，接在 anysearch 之后、store 之前，作为每条链倒数第二道防线。
+    const ddgStep: Step[] = ddg ? [{ label: "duckduckgo", run: (q, n) => ddg.search(q, { maxResults: n }) }] : [];
     // v2c：本地研究沉淀库作为每条链的最后一道兜底，永远不抢占实时源，只在实时源全落空时兜底。
     const storeStep: Step[] = store ? [{ label: STORE_LABEL, run: (q, n) => store.search(q, { maxResults: n }) }] : [];
     switch (intent) {
-      case "news": return [news, web, ...any, ...storeStep];
+      case "news": return [news, web, ...any, ...ddgStep, ...storeStep];
       case "authoritative": {
         // 直连权威源按查询语言选择：CJK → 巨潮；否则 → EDGAR。两者均可选（未配置时跳过，行为退化为 v2a）。
         const direct: Step[] = CJK_RE.test(query)
           ? (cninfo ? [{ label: "cninfo", run: (q, n) => cninfo.search(q, { maxResults: n }) }] : [])
           : (edgar ? [{ label: "edgar", run: (q, n) => edgar.search(q, { maxResults: n }) }] : []);
-        return [...direct, webHinted, web, ...any, ...storeStep];
+        return [...direct, webHinted, web, ...any, ...ddgStep, ...storeStep];
       }
-      case "context": return [context, web, ...storeStep];
-      default: return [web, ...any, ...storeStep];
+      case "context": return [context, web, ...ddgStep, ...storeStep];
+      default: return [web, ...any, ...ddgStep, ...storeStep];
     }
   }
 

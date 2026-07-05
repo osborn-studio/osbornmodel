@@ -199,4 +199,45 @@ describe("SearchRouter 链路", () => {
     await new SearchRouter({ brave, store, sink }).search("宁德时代 财报");
     expect(sink).not.toHaveBeenCalled();
   });
+
+  // Sub-project C Task 2：DuckDuckGo 作为每条链的最后兜底（anysearch 之后、store 之前）
+  it("DDG 作为每条链的最后兜底（在 anysearch 之后、store 之前）", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [] }, calls);
+    const ddg = fakeDirect("duckduckgo", [r("https://d.com/1")], calls);
+    const out = await new SearchRouter({ brave, ddg }).search("宏观 经济");
+    expect(calls).toContain("duckduckgo");
+    expect(out).toHaveLength(1);
+  });
+
+  it("DDG 排在 anysearch 之后：anysearch 有结果时不调用 ddg", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [] }, calls);
+    const anysearch = fakeAny([r("https://a.com/1")], calls);
+    const ddg = fakeDirect("duckduckgo", [r("https://d.com/1")], calls);
+    const out = await new SearchRouter({ brave, anysearch, ddg }).search("宏观 经济");
+    expect(calls).not.toContain("duckduckgo");
+    expect(out[0].url).toBe("https://a.com/1");
+  });
+
+  it("DDG 排在 store 之前：DDG 有结果时不查询 store", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ web: async () => [] }, calls);
+    const ddg = fakeDirect("duckduckgo", [r("https://d.com/1")], calls);
+    const store = fakeDirect("research-store", [r("https://cached.com/1")], calls);
+    const out = await new SearchRouter({ brave, ddg, store }).search("宏观 经济");
+    expect(calls).toContain("duckduckgo");
+    expect(calls).not.toContain("research-store");
+    expect(out[0].url).toBe("https://d.com/1");
+  });
+
+  it("news/authoritative/context 链均以 DDG 兜底", async () => {
+    const calls: string[] = [];
+    const brave = fakeBrave({ news: async () => [], web: async () => [], context: async () => [] }, calls);
+    const ddg = fakeDirect("duckduckgo", [r("https://d.com/1")], calls);
+    await new SearchRouter({ brave, ddg }).search("q", { intent: "news" });
+    await new SearchRouter({ brave, ddg }).search("q", { intent: "authoritative" });
+    await new SearchRouter({ brave, ddg }).search("q", { intent: "context" });
+    expect(calls.filter((c) => c === "duckduckgo")).toHaveLength(3);
+  });
 });
