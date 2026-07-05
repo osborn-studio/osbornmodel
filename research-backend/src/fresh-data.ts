@@ -33,3 +33,13 @@ export async function buildFreshData(
   }));
   return { entity: req.entity, asOf, facts };
 }
+
+/**
+ * 把 facts 渲染为可直接拼进 LLM prompt 的「最新数据」文本块，附带引用来源（供模型据实引用）。
+ * facts 为空 → 返回空字符串（不注入无意义的空 block），保证纯函数、非致命。
+ */
+export function freshFactsToContext(asOf: string, facts: FreshFact[]): string {
+  if (!facts.length) return "";
+  const lines = facts.map((f) => `- ${f.value} [来源: ${f.source.title} ${f.source.url}]`);
+  return [`最新数据（截至 ${asOf}）：`, ...lines].join("\n");
+}
