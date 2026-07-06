@@ -2,22 +2,17 @@
 
 // 右侧输出半区：从 components/GroupEffectLedger.tsx 逐字迁移的总览（指标带 + 强/中/弱分布 + 来源分布）
 // + tab 栏 + tab 内容（StrongZone/ReentryMonitor/BlindSpots/AllTargets/DailyLog）。
-// GroupEffectViz 编排组件渲染与原主体总览+tabs 区完全相同的 JSX。
+// 原主体渲染顺序是 总览 → 数据/阈值卡片(Form) → tabs，因此本文件拆成 GroupEffectOverview +
+// GroupEffectTabs 两个编排导出，供瘦编排器在两者之间插入 <GroupEffectForm/>，渲染结果与原文件逐字相同。
 
 import { computeLedger, type Target } from "@/lib/signals/groupEffectLedger";
 import { ACCENT, pct, fmtDate, num, levelColor } from "@/lib/models/signals/format";
 
-type TabKey = "strong" | "reentry" | "blind" | "all" | "daily";
+export type TabKey = "strong" | "reentry" | "blind" | "all" | "daily";
 
-/* ════════════════════════ 编排组件 ════════════════════════ */
-export function GroupEffectViz({
-  ledger, tab, setTab, reentryPct,
-}: {
-  ledger: ReturnType<typeof computeLedger>;
-  tab: TabKey;
-  setTab: (t: TabKey) => void;
-  reentryPct: number;
-}) {
+/* ════════════════════════ 编排组件（总览：指标带 + 强/中/弱分布 + 来源分布） ════════════════════════ */
+// 对应原主体渲染顺序中「数据/阈值」卡片之前的部分；拆出以便编排器能在总览与 tabs 之间插入 GroupEffectForm。
+export function GroupEffectOverview({ ledger }: { ledger: ReturnType<typeof computeLedger> }) {
   const d = ledger.dashboard;
 
   // 来源分布（按数量降序，取前 8）。
@@ -76,7 +71,22 @@ export function GroupEffectViz({
           )}
         </section>
       </div>
+    </>
+  );
+}
 
+/* ════════════════════════ 编排组件（tab 栏 + 当前 tab 内容） ════════════════════════ */
+// 对应原主体渲染顺序中「数据/阈值」卡片之后的部分。
+export function GroupEffectTabs({
+  ledger, tab, setTab, reentryPct,
+}: {
+  ledger: ReturnType<typeof computeLedger>;
+  tab: TabKey;
+  setTab: (t: TabKey) => void;
+  reentryPct: number;
+}) {
+  return (
+    <>
       {/* ── tabs ── */}
       <div className="ge-tabs">
         <Tab id="strong" tab={tab} setTab={setTab}>强信号专区 ({ledger.strongZone.length})</Tab>
