@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { loadJSON, saveJSON, clearJSON } from "@/lib/dashboard-store";
+import { num, opsDerived } from "@/lib/models/dashboard/derive";
+import { card, input, addBtn, tbl, thr, th, trow, td, cellInput, Field, H, Metric, DelBtn, PrintStyles } from "@/components/dashboard/primitives";
 
 const KEY = "rf_dash_ops";
 
@@ -49,21 +51,6 @@ const DEFAULTS: OpsState = {
   ],
 };
 
-const card = {
-  background: "var(--surface)",
-  border: "1px solid var(--border)",
-  boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)",
-} as const;
-const input = {
-  width: "100%", padding: "8px 11px", borderRadius: 9, fontSize: 13.5,
-  border: "1px solid var(--border)", background: "var(--surface)",
-} as const;
-
-function num(v: string): number {
-  const n = parseFloat(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
 export default function OpsDashboard() {
   const [st, setSt] = useState<OpsState>(DEFAULTS);
   const [ready, setReady] = useState(false);
@@ -83,8 +70,7 @@ export default function OpsDashboard() {
     patch({ ramp: st.ramp.map((r, k) => (k === i ? { ...r, ...p } : r)) });
   }
 
-  const noi = st.revenue - st.opex;
-  const margin = st.revenue > 0 ? (noi / st.revenue) * 100 : 0;
+  const { noi, margin } = opsDerived(st);
 
   return (
     <div style={{ marginTop: 28 }} className="dash-print-root">
@@ -186,33 +172,6 @@ export default function OpsDashboard() {
 
 /* ---------- 复用小组件 ---------- */
 
-const addBtn = { fontSize: 12, color: "var(--navy)", background: "#eaf1fb", border: "1px solid #d8e6f7", borderRadius: 8, padding: "4px 10px", cursor: "pointer" } as const;
-const tbl = { width: "100%", borderCollapse: "collapse" as const, fontSize: 13 };
-const thr = { background: "#f4f6fb", color: "var(--muted)", fontSize: 11.5, textAlign: "left" as const };
-const th = { padding: "7px 10px", fontWeight: 500 };
-const trow = { borderTop: "1px solid var(--border)" };
-const td = { padding: "5px 8px" };
-const cellInput = { width: "100%", padding: "5px 8px", borderRadius: 7, fontSize: 13, border: "1px solid var(--border)", background: "var(--surface)" } as const;
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (<label className="block"><span className="block mb-1.5" style={{ fontSize: 11.5, color: "var(--muted)" }}>{label}</span>{children}</label>);
-}
-function H({ children }: { children: React.ReactNode }) {
-  return <div className="font-semibold tracking-tight mb-3" style={{ fontSize: 15 }}>{children}</div>;
-}
-function Metric({ label, value, sub, pos, neg }: { label: string; value: string; sub?: string; pos?: boolean; neg?: boolean }) {
-  return (
-    <div className="rounded-[14px] p-4" style={card}>
-      <small className="block mb-1.5" style={{ fontSize: 10.5, letterSpacing: ".06em", textTransform: "uppercase", color: "var(--muted)" }}>{label}</small>
-      <b className="num" style={{ fontSize: 20, fontWeight: 600, color: pos ? "var(--positive)" : neg ? "#a13030" : undefined }}>{value}</b>
-      {sub && <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>{sub}</div>}
-    </div>
-  );
-}
-function DelBtn({ onClick }: { onClick: () => void }) {
-  return <button onClick={onClick} className="no-print" style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--muted)", fontSize: 13 }} title="删除">✕</button>;
-}
-
 /** 上架率 / 出租率双折线爬坡（SVG）。 */
 function RampChart({ series }: { series: RampPoint[] }) {
   if (series.length === 0) return <p style={{ color: "var(--muted)", fontSize: 13 }}>暂无数据。</p>;
@@ -275,16 +234,5 @@ function AssetReport({ st, noi, margin }: { st: OpsState; noi: number; margin: n
         </p>
       </div>
     </section>
-  );
-}
-
-function PrintStyles() {
-  return (
-    <style>{`@media print {
-      .no-print { display: none !important; }
-      header { display: none !important; }
-      .dash-print-root { margin-top: 0 !important; }
-      input { border: none !important; background: transparent !important; padding: 0 !important; }
-    }`}</style>
   );
 }
