@@ -19,6 +19,8 @@
 
 The first production increment will add **model versioning plus reproducible run history** to the five registry-based underwriting models. Every successful calculation will bind an immutable model version to canonicalized inputs, outputs, effective configuration, data snapshots, and provenance. An authenticated user will be able to inspect a private run and replay it against the same immutable version.
 
+**Owner correction, 2026-07-12:** production authentication is not currently usable for the three real users. Registration is not exposed, and the existing password path cannot be treated as working. Authentication recovery, approval-gated open registration, bootstrap roles, and Model/App/Skill-category administration are a blocking Production Readiness Increment before model versioning can reach real users. This corrects any earlier wording that framed the immediate problem as entitlement-only.
+
 This increment is additive. It does not change formulas, promote the Mac mini to a durable production architecture, deploy production, start OsbornPA, or rename the repository. The repository rename is planned only after this increment reaches production and its retro is accepted.
 
 The production promise is:
@@ -62,12 +64,27 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 ### 3.3 Existing data and authorization
 
 - Supabase migrations define `profiles`, `entitlements`, `usage`, and `memory_items`, with RLS enabled.
-- Supabase email/password sessions authenticate users. Server routes use `requireUser` or `assertEntitled`; middleware only performs a coarse session-presence gate.
+- The code contains Supabase email/password and Google OAuth login paths, but the owner reports that none of the three real users can currently log in. The production authentication journey is therefore **unverified/broken**, regardless of route existence.
+- The login page exposes no registration action. Local Supabase configuration permits email signup, but that does not prove production signup is enabled or usable.
+- Server routes use `requireUser` or `assertEntitled`; middleware only performs a coarse session-presence gate.
+- The persisted role schema supports only `user|admin`; tiers support only `free|pro|admin`. It does not represent the owner-required hierarchy of one bootstrap root administrator plus two lower `owner` users.
+- The existing `/admin` page lets an `admin` change a user's tier. It cannot grant per-model-category permissions, accept natural-language administration, preview a change plan, or provide a complete administrative audit trail.
 - `memory_items` is user-private under RLS and supports `model_run`, `report`, and `search`, but stores generic JSON content and an optional source reference.
 - Free-tier seed access is `dcf`, while pro/admin model access is wildcard. This differs from the five registry IDs and must be reconciled explicitly before rollout rather than assumed.
 - No committed secrets were found; examples use environment placeholders.
 
-### 3.4 Testing, CI, and observability
+### 3.4 Owner authentication and administration decisions (2026-07-12)
+
+- OsbornModel is in internal beta. Registration is open, but only three users are currently approved to use the product; expanding the approved cohort is a separate Admin decision.
+- New registrations default to account `status=pending` with no Model, App, or Skill grants. Registration never implies activation or product access.
+- The product owner's existing registered identity is the single bootstrap `admin` (displayed as **Admin / Root**). Bootstrap is by immutable Supabase user ID configured through an owner-approved migration/secret process, never by matching a display name or trusting a request field.
+- The other two approved real users receive the lower `owner` role. In this product vocabulary, `owner` is an ordinary internal-beta user below `admin`; it is not equivalent to repository/product owner authority.
+- Admin approves or rejects registrations and configures each Owner's visible/usable Models, Apps, and Skills.
+- Owner data is fully visible to Admin by explicit owner policy: registration/profile data, authentication/account status, permission state, usage events, model runs, inputs, outputs, history, and other product-private records. This access is still authenticated, purpose-labeled, and audited. Owners cannot see each other's data.
+- A management surface must support natural-language administration of model-category access. CLI is the recommended first surface because commands, diffs, confirmations, and audit evidence are easier to constrain; a website may follow using the same server-side policy service.
+- Natural language is an intent input, never the authorization mechanism. Every mutation is parsed into an allowlisted structured policy change, validated, previewed as a diff, explicitly confirmed by `admin`, applied transactionally, and recorded in an append-only audit log.
+
+### 3.5 Testing, CI, and observability
 
 - The documented CI-equivalent gate is `cd portal-v2 && npm run build && npm test`. At the audited baseline, the test suite declares 165 tests.
 - `npm run lint` is not a valid gate because no ESLint flat configuration is present.
@@ -75,10 +92,10 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 - Current operational signals are limited to platform/process logs, a research-backend `/health` endpoint, and local supervision. There is no structured `run_id` tracing, version adoption metric, persistence SLO, replay metric, or alert.
 - The research backend persists jobs in SQLite but queues them in memory. Restart marks queued/running jobs failed. It has no cancellation or idempotency contract. These facts are adjacent risks, not scope for this increment.
 
-### 3.5 GitHub and osstack state
+### 3.6 GitHub and osstack state
 
 - Issue #2 is the only open non-PR issue and is the audit handoff for this spec.
-- Merged PRs are #1 (osstack onboarding), #3 (deployment truth), and #4 (Vercel approval-boundary correction).
+- Merged PRs are #1 (osstack onboarding), #3 (deployment truth), #4 (Vercel approval-boundary correction), #5 (this Product Upgrade Spec plus CTO amendments), #6 (versioning architecture), and #7 (Increment 0-1 Execution Contracts). None authorizes access implementation from this docs-only amendment.
 - `.osstack/repo.yaml` names OsbornModel, `main`, the build/test gate, Vercel previews, and Vercel production.
 - `.osstack/policy.yaml` is `mode: propose`, `auto_apply: false`; database migrations, CI, product scope, dependencies, and production deploy require approval. Secrets, destructive Git, and unreviewed external actions are forbidden.
 
@@ -86,15 +103,22 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 
 ### 4.1 Goals
 
-1. Assign every available registry model an immutable, human-readable semantic version and content digest.
-2. Persist every successful entitled registry computation exactly once as a private, inspectable run.
-3. Preserve the complete effective execution envelope needed for offline replay.
-4. Let the user list, inspect, and replay their own runs without exposing formulas or another user's data.
-5. Detect and report output drift rather than silently replacing historical truth.
-6. Introduce measurable rollout, rollback, and production verification gates.
+1. Restore verified signup/login/session recovery for the three real users before exposing model-run features.
+2. Establish one `admin` (Admin / Root), two approved lower `owner` users, and approval-gated open registration.
+3. Provide safe, auditable natural-language administration of model-category permissions.
+4. Assign every available registry model an immutable, human-readable semantic version and content digest.
+5. Persist every successful entitled registry computation exactly once as a private, inspectable run.
+6. Preserve the complete effective execution envelope needed for offline replay.
+7. Let the user list, inspect, and replay their own runs without exposing formulas or another user's data.
+8. Detect and report output drift rather than silently replacing historical truth.
+9. Introduce measurable rollout, rollback, and production verification gates.
 
 ### 4.2 Product outcomes
 
+- All three approved real users can complete production login; exactly one resolves to `admin` and exactly two resolve to the lower `owner` role.
+- 100% of new public registrations begin pending with zero Model/App/Skill category or resource access.
+- 100% of administrative mutations have a confirmed structured plan and immutable audit event; natural-language parsing produces zero direct writes.
+- Admin can retrieve complete Owner registration, permission, usage, and private run data; every administrative read is audited. Owner-to-Owner data access remains zero.
 - At least 99.9% of successful compute responses in the enabled cohort have a durable run record within the request transaction boundary.
 - At least 99% of eligible deterministic replay attempts complete, excluding explicitly classified unavailable-artifact cases.
 - 100% of saved runs expose version, timestamps, status, hashes, and provenance completeness.
@@ -112,6 +136,19 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 - Renaming `re-fund-ai`; rename planning begins only after the production increment and retro.
 
 ## 5. Core User Journeys
+
+### 5.0 Register, recover access, and administer model access
+
+1. A new user registers with email/password or an owner-approved OAuth provider and completes required verification.
+2. The account is created as `pending`, can reach only account-status/logout/recovery surfaces, and has no Model/App/Skill category or resource grants.
+3. The bootstrap `admin` logs in with a verified identity and sees the three known accounts plus pending registrations.
+4. Admin approves the two verified existing users as `owner` and grants explicit Model, App, and Skill categories/resources. Rejection leaves the account unable to use the product.
+5. For natural-language administration, Admin enters a command such as “allow Alice to use underwriting models except BLTH DCF.” The system returns a structured interpretation, affected identities/resources, before/after diff, risk warnings, and an idempotency key.
+6. Nothing changes until Admin explicitly confirms the exact plan. The system applies it transactionally and returns an audit event ID.
+7. Ambiguous user identity, unknown category, privilege escalation, bulk change, self-demotion, or root-account mutation is rejected or requires a separately defined break-glass flow.
+8. Admin may inspect an Owner's registration data, permission state, usage records, and private run detail. The system records actor, target user, purpose, record classes, time, and correlation ID for every such read.
+
+Password reset, email confirmation, expired-link handling, duplicate signup, OAuth callback failure, and disabled-account messaging are part of this journey; “permission denied” must not be shown when authentication itself failed.
 
 ### 5.1 Run and save
 
@@ -147,6 +184,23 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 
 ## 6. Functional Requirements
 
+### 6.0 Authentication, roles, and natural-language administration
+
+- **FR-A1:** Production MUST expose a tested registration journey and password recovery. Login errors distinguish invalid credentials, unverified account, disabled account, expired recovery, and service failure without leaking account existence to anonymous attackers.
+- **FR-A2:** New registrations default atomically to `status=pending`, no effective product role, and zero Model/App/Skill category or resource grants. Only Admin approval may transition them to `active` and assign `owner`.
+- **FR-A3:** Exactly one immutable bootstrap identity is `admin` at launch and is displayed as Admin / Root. Neither signup metadata nor natural language can create, transfer, delete, or demote it.
+- **FR-A4:** The two other approved real users are assigned `owner`, which is lower than `admin`. Owner may use only explicitly granted resources and cannot manage identities, roles, grants, production, secrets, or the Admin account unless a later owner-approved capability matrix says otherwise.
+- **FR-A5:** Permissions are grants over stable `resource_kind` and `resource_id`, including `model_category`, `model`, `app_category`, `app`, `skill_category`, and `skill`. Deny precedence, inheritance, wildcard semantics, and category membership are deterministic and testable.
+- **FR-A6:** A model belongs to one or more versioned categories. Category changes do not silently rewrite historical authorization evidence.
+- **FR-A7:** The natural-language management surface is accessible only to `admin`, uses the same authorization service as deterministic UI/CLI commands, and permits only an allowlisted intent grammar.
+- **FR-A8:** Every natural-language request follows `parse -> resolve identities/resources -> validate -> preview diff -> explicit confirm -> transactional apply -> audit`. Parsing never performs writes.
+- **FR-A9:** Confirmation binds actor, normalized plan hash, current policy revision, expiry, and idempotency key. Stale plans fail with `409 POLICY_REVISION_CHANGED`.
+- **FR-A10:** Bulk grants, wildcard grants, Admin-account changes, deletion, and self-affecting changes are high risk. Initial release permits natural-language approval/rejection and explicit per-user Model/App/Skill category/resource grants and revocations; it forbids Admin transfer/demotion and destructive user deletion.
+- **FR-A11:** CLI is the first recommended delivery surface; a website may use the same typed policy API later. Surface choice does not change authorization, confirmation, audit, or acceptance requirements.
+- **FR-A12:** Every signup, login/recovery outcome, role/grant change, failed admin attempt, preview, confirmation, and rollback produces a safe audit/security event without passwords, tokens, or raw prompts containing unnecessary personal data.
+- **FR-A13:** Admin can list and inspect all approved/pending accounts and read each Owner's complete product data, including private model inputs/outputs and usage history. Every administrative read requires a purpose code and creates an audit event. Owner can read only their own data.
+- **FR-A14:** Authorization is policy-driven rather than hard-coded to three users. Environment policy `access_stage=internal_beta` enables open registration plus Admin approval; future stages may change approval, privacy visibility, roles, and grant defaults through versioned policy/migrations without changing model/run ownership keys.
+
 ### 6.1 Version registry
 
 - **FR-V1:** Each registry entry MUST expose `modelId`, SemVer `version`, `inputSchemaVersion`, `outputSchemaVersion`, `engineArtifactDigest`, `releasedAt`, and `status` (`draft`, `active`, `retired`, `blocked`).
@@ -168,7 +222,7 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 
 ### 6.3 History and replay
 
-- **FR-H1:** Users can list and read only their own runs; admins do not receive implicit payload access merely from `role=admin`.
+- **FR-H1:** Owner users can list and read only their own runs. The sole Admin may read all Owner runs under the explicit internal-beta privacy policy, and every administrative read is purpose-labeled and audited.
 - **FR-H2:** History defaults to newest first and uses cursor pagination; it never depends on `memory_items` search success.
 - **FR-H3:** Run details include provenance completeness: `complete`, `partial`, or `not_applicable`, with missing components named.
 - **FR-H4:** Replay always creates a distinct run linked to the original and uses the original immutable execution envelope.
@@ -188,6 +242,12 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 | Invalid or non-JSON body | Reject before execution | `400 INVALID_REQUEST` | request outcome count |
 | Input schema failure | No completed run | `422 INPUT_INVALID` with safe field errors | validation failure by version |
 | Unauthenticated / not entitled | No run payload created | `401` / `403` | access-denied count, no input values |
+| Signup succeeds but profile bootstrap fails | Roll back or quarantine identity with no grants | account pending; operator-visible repair state | signup/profile invariant |
+| Login provider/session exchange fails | Do not describe as model permission failure | typed authentication recovery message | auth outcome by stage/provider |
+| Natural language is ambiguous or names multiple users | No mutation; require clarification | preview rejected with candidates, no sensitive data | parse rejection audit |
+| Prompt attempts privilege escalation/root mutation | Reject before preview | `403 ADMIN_INTENT_FORBIDDEN` | high-severity security event |
+| Policy changed after preview | Reject stale confirmation | `409 POLICY_REVISION_CHANGED` | concurrency test/audit |
+| Policy transaction partially fails | Roll back all grant/role changes | safe retriable failure + audit ID | transaction invariant |
 | Unknown/retired/blocked version request | Never substitute another version | `404`, `409`, or `423` typed error | version resolution event |
 | Duplicate idempotency key, same body | Return original run | `200`/`201` with same `runId` | dedupe count |
 | Duplicate key, different body | Reject | `409 IDEMPOTENCY_CONFLICT` | conflict alert threshold |
@@ -204,6 +264,16 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 ## 8. Data Model
 
 The implementation may use equivalent PostgreSQL names, but must preserve these contracts. All timestamps are UTC `timestamptz`; identifiers are UUIDv7 or UUID with sortable creation cursor. JSON uses RFC 8785 JSON Canonicalization Scheme (JCS) before SHA-256 hashing. Non-finite numbers are rejected; dates, currency, percentages, and decimal rounding rules are schema-defined.
+
+### 8.0 Identity and access policy records
+
+- `profiles` adds a lifecycle status (`pending|active|rejected|disabled`) and a nullable role constrained to `admin|owner`. Pending/rejected accounts have no effective role or grants. The migration maps existing records explicitly and fails if the three approved immutable IDs cannot be reconciled.
+- `model_categories` stores stable category IDs, names, status, and policy revision. `model_category_memberships` links stable model IDs to categories with effective timestamps; it does not rewrite historical policy evidence.
+- `access_grants` stores subject user ID, resource kind/ID, effect, grant origin, policy revision, effective/expiry timestamps, granting actor, and audit event ID. Initial release prefers explicit grants and forbids natural-language wildcards.
+- `policy_change_plans` stores normalized allowlisted operations, plan hash, actor, base policy revision, status, expiry, idempotency key, and confirmation metadata. Raw natural-language prompts are excluded or separately redacted under an approved retention policy.
+- `admin_audit_events` is append-only and records signup/profile invariants, login/recovery security outcomes, previews, confirmations, grant mutations, rejections, and rollback references using safe metadata.
+- `access_stage_policies` versions the internal-beta settings: signup open, Admin approval required, default grants none, Admin-to-Owner data visibility full/audited, Owner-to-Owner visibility denied. This is the extension point for later public-beta/open-stage policies.
+- Database constraints enforce one bootstrap `admin` for the initial release. A later Admin transfer requires a separate owner-approved break-glass design and migration.
 
 ### 8.1 `model_versions`
 
@@ -224,7 +294,9 @@ The implementation may use equivalent PostgreSQL names, but must preserve these 
 
 Database constraints prevent mutation of released identity/hash fields and prevent multiple active versions per `model_id` and environment.
 
-**Artifact retention strategy (Amendment A1).** Released model versions are retained as versioned source modules inside the repository: `portal-v2/lib/engine/models/<modelId>/<version>/` (definition, defaults, compute). The registry maps `(modelId, version)` to the module; `engine_artifact_digest` is the SHA-256 over the version directory's canonicalized source files, and `source_commit_sha` records the releasing commit. Every deployment ships all released versions — five small pure-TypeScript models make the bundle cost negligible and git history is the immutable store — so replay executes the original module with no external artifact infrastructure, and CI recomputes digests to prove immutability (AC-02). An external compiled-artifact store was considered and rejected as disproportionate for this product's size; revisit only if model count or artifact size makes in-repo retention impractical.
+**Artifact retention strategy (Amendment A1).** Released model versions are retained as versioned source modules inside the repository: `portal-v2/lib/engine/models/<modelId>/<version>/` (definition, defaults, compute). The registry maps `(modelId, version)` to the module; `engine_artifact_digest` is the SHA-256 over the version directory's canonicalized source files, and `source_commit_sha` records the releasing commit.
+
+Every deployment ships all released versions. Five small pure-TypeScript models make the bundle cost negligible and git history is the immutable store, so replay executes the original module with no external artifact infrastructure. CI recomputes digests to prove immutability (AC-02). An external compiled-artifact store was considered and rejected as disproportionate for this product's size; revisit only if model count or artifact size makes in-repo retention impractical.
 
 ### 8.2 `model_runs`
 
@@ -263,7 +335,9 @@ Database constraints prevent mutation of released identity/hash fields and preve
 
 ### 8.6 Data snapshots — contract binding now, tables deferred (Amendment A2)
 
-The five registry models are deterministic and local-data-only, so a first-increment run records an empty snapshot set: `snapshot_set_hash` is the fixed canonical hash of the empty set and `provenance_status=not_applicable`. The `data_snapshots` / `model_run_snapshots` tables — together with their ingestion size/schema/content-type/URL rules and license/retention classification — are **deferred to the first data-dependent-model increment**; building them now would be speculative. The following contracts bind that future work:
+The five registry models are deterministic and local-data-only, so a first-increment run records an empty snapshot set: `snapshot_set_hash` is the fixed canonical hash of the empty set and `provenance_status=not_applicable`.
+
+The `data_snapshots` / `model_run_snapshots` tables — together with their ingestion size/schema/content-type/URL rules and license/retention classification — are **deferred to the first data-dependent-model increment**; building them now would be speculative. The following contracts bind that future work:
 
 - A snapshot contains immutable canonical payload, schema, `observed_at`, `effective_at/as_of`, source reference, source content hash, ingestion method, and license/retention classification.
 - Identical snapshots may be content-addressed and deduplicated; run links preserve ordered role/purpose.
@@ -306,9 +380,13 @@ Retention must cover the model artifact, schemas/adapters, input/output/config p
 ## 10. Permissions, Privacy, and Security
 
 - Supabase Auth remains the identity provider. Browser-supplied `user_id`, model version status, hashes, timestamps, and provenance identity are untrusted.
-- Server authorization requires both an authenticated user and current model entitlement for new runs. Reading/replaying an existing run requires ownership plus a separately specified support/legal access workflow.
+- The authorization hierarchy for this increment is singleton `admin` (Admin / Root) above `owner`; `pending|rejected|disabled` are account lifecycle states, not roles.
+- Public signup creates identity, not authorization. Email verification, rate limiting, bot/abuse protection, recovery, disabled-user handling, pending-account isolation, and explicit Admin approval are mandatory before an account receives product access.
+- Natural-language prompts are untrusted input. They cannot invoke shell commands, SQL, arbitrary tools, service-role clients, secrets, production deploys, or non-allowlisted policy operations.
+- The service-role key remains server-only. Natural-language parsing and preview run without service-role mutation authority; only the confirmed transactional apply step may call the narrow policy service.
+- Server authorization requires an active authenticated user and a current Model/App/Skill grant. Owners read/replay their own runs; Admin may inspect all Owner product data under the explicit internal-beta privacy policy.
 - RLS is mandatory on every run payload/link table. Policies use `auth.uid() = user_id`; service-role access is restricted to server-only maintenance and is audited.
-- Admin UI status does not automatically grant access to user financial payloads. Break-glass access, if later required, needs owner-approved purpose, expiry, and audit logging.
+- Admin's full Owner-data visibility is an intentional product requirement, not break-glass access. It is enforced only through Admin-authorized server paths and every read is purpose-labeled and audited. Direct browser use of a service-role key remains prohibited.
 - Run IDs are opaque and not authorization tokens. List/detail endpoints use bounded pagination and rate limits.
 - Raw inputs/outputs/snapshots are classified confidential. They are encrypted in transit and at rest by managed services; logs, analytics, error trackers, and PR evidence contain only IDs, hashes, synthetic fixtures, or explicitly redacted samples.
 - API responses use `Cache-Control: private, no-store`. Public/CDN caching of run payloads is prohibited.
@@ -322,6 +400,11 @@ Retention must cover the model artifact, schemas/adapters, input/output/config p
 
 Proposed additive contracts (exact paths may be adjusted during implementation review):
 
+- `POST /api/auth/register`, verification callback, and recovery endpoints provide the tested public identity journey; successful registration remains pending/no-access.
+- `GET /api/admin/access/users`, Owner data/usage inspection endpoints, and deterministic typed policy endpoints are `admin` only.
+- `POST /api/admin/access/interpret` returns a no-write structured plan and policy diff.
+- `POST /api/admin/access/plans/{planId}/confirm` applies an unchanged, unexpired plan transactionally.
+- CLI and website clients call these same typed endpoints; neither receives the Supabase service-role key.
 - `GET /api/models` and `GET /api/models/{modelId}` add `activeVersion` and schema identifiers.
 - `POST /api/models/{modelId}/runs` creates and computes a durable run.
 - `GET /api/runs?modelId=&cursor=&from=&to=` lists the caller's runs.
@@ -335,11 +418,13 @@ All error responses use stable codes plus a correlation ID. Payload schemas are 
 
 ### 12.1 Database migration
 
-1. Add new tables, constraints, indexes, RLS policies, and grants without modifying existing rows.
-2. Seed one baseline version for each of the five registry models, with digests generated from the exact reviewed artifact and baseline commit.
-3. Verify RLS with authenticated user A, user B, anonymous, and maintenance-role cases before any traffic enablement.
-4. Do not rewrite `memory_items`. Add nullable projection linkage only if required and safe.
-5. Every migration has a forward-only recovery script or compensating migration tested on a production-like clone. No destructive down migration runs in production.
+1. Inventory the three production identities by immutable Supabase user ID and back up/redact current profile, auth-provider, and grant state.
+2. Add lifecycle/role/category/grant/stage-policy/plan/audit structures, migrate exactly one approved ID to `admin` and two approved IDs to active `owner`, and leave every other/new identity pending with zero grants.
+3. Add run tables, constraints, indexes, RLS policies, and grants without destructive history rewrites.
+4. Seed one baseline version for each of the five registry models, with digests generated from the exact reviewed artifact and baseline commit.
+5. Verify RLS and Admin server-mediated visibility with Admin, each Owner, pending user, anonymous, and maintenance-role cases before any traffic enablement.
+6. Do not rewrite `memory_items`. Add nullable projection linkage only if required and safe.
+7. Every migration has a forward-only recovery script or compensating migration tested on a production-like clone. No destructive down migration runs in production.
 
 ### 12.2 Legacy history
 
@@ -355,6 +440,16 @@ All error responses use stable codes plus a correlation ID. Payload schemas are 
 - New active versions cannot change old replay behavior. Schema adapters are version-to-version, explicit, tested, and never used to replay against a different engine version.
 
 ## 13. Increment Plan and Dependencies
+
+### Production Readiness Increment: authentication recovery and access administration (blocking)
+
+- Reproduce and classify login failures for all three real users using synthetic/redacted evidence; verify production Supabase URL, redirect URLs, email provider, OAuth provider, cookies, and profile trigger state.
+- Add approval-gated open registration, email verification/recovery, pending-by-default accounts, and the one-Admin/two-Owner bootstrap migration.
+- Replace tier-only administration with a typed Model/App/Skill category/resource grant service, Admin Owner-data inspection, and complete mutation/read audit log.
+- Deliver the constrained CLI natural-language admin workflow first, or document an owner-approved website-first exception using the same API.
+- Verify all three known users can authenticate and receive exactly their approved access before model versioning rollout.
+- Dependencies: owner supplies the three immutable Supabase user IDs through a secure channel, approves the role/capability matrix and category taxonomy, and separately approves migrations/runtime/production deployment.
+- This readiness increment may be implemented in separate PRs. It does not authorize implementation from this docs-only PR.
 
 ### Increment 0: Approval and baseline evidence (docs/fixtures only)
 
@@ -430,7 +525,9 @@ Structured telemetry is mandatory from the first increment. Every run and replay
 - Database errors, RLS denials, storage growth, artifact availability, and migration version.
 - Mac mini/tunnel health remains a separately labeled transitional research signal; it must not be included in the deterministic run-path SLO.
 
-At the product's current traffic (single-digit daily active users), time-window SLO paging is noise: real-time alerting infrastructure is NOT part of this increment and lands with the owner-approved transitional-architecture increment (Owner Decision 2: tunnel/backend monitoring), into which these run-path counters plug directly. Until then the following ZERO-TOLERANCE invariants are enforced where they can actually fail — in CI, preview, and internal-shadow probes, plus a daily counters review surfaced through `osstack daily`:
+At the product's current traffic (single-digit daily active users), time-window SLO paging is noise. Real-time alerting infrastructure is NOT part of this increment and lands with the owner-approved transitional-architecture increment (Owner Decision 2: tunnel/backend monitoring), into which these run-path counters plug directly.
+
+Until then the following ZERO-TOLERANCE invariants are enforced where they can actually fail: in CI, preview, and internal-shadow probes, plus a daily counters review surfaced through `osstack daily`:
 
 - any successful compute response without a committed run (AC-05/AC-07);
 - any cross-user run access (AC-10);
@@ -453,6 +550,19 @@ Each criterion must produce machine-readable output attached or linked in the im
 | ID | Acceptance criterion | Automated proof |
 |---|---|---|
 | AC-01 | All five registry models expose valid unique SemVer, schema versions, and immutable digest | registry contract test + manifest JSON |
+| AC-A01 | Registration, verification, login, logout, password reset, expired link, and session refresh pass in preview and production probes | browser/API auth matrix with synthetic accounts |
+| AC-A02 | The three approved real identities can log in; exactly one is `admin` (Admin / Root) and exactly two are lower `owner` users | redacted production verification signed by owner/evaluator |
+| AC-A03 | A new public registration is `pending` with zero Model/App/Skill category or resource access | database/RLS/API integration test |
+| AC-A04 | Owner cannot list users, inspect another Owner, change roles/grants, use Admin APIs, access Admin data, or exceed explicit Model/App/Skill grants | role/capability matrix tests |
+| AC-A05 | Admin bootstrap cannot be created/transferred/demoted/deleted by signup, profile metadata, UI, CLI, natural language, or ordinary Admin API | negative security suite |
+| AC-A06 | Each Model/App/Skill has stable category membership and effective grants resolve deterministically with documented precedence | policy property/fixture tests |
+| AC-A07 | Natural-language parse and preview perform zero writes; ambiguous/forbidden intents are rejected | database snapshot + adversarial prompt suite |
+| AC-A08 | Confirmed plan is bound to actor, plan hash, revision, expiry, and idempotency key; stale/double confirmation is safe | concurrency/idempotency integration tests |
+| AC-A09 | Grant/revoke applies transactionally and creates an immutable audit event containing before/after policy without secrets | fault-injection + audit schema test |
+| AC-A10 | Authentication failures never render entitlement/upgrade messaging, and pending users see a distinct status path | browser journey assertions |
+| AC-A11 | Admin can read both Owners' complete registration, permission, usage, input/output, and run-history records through Admin-only APIs | Admin visibility integration tests |
+| AC-A12 | Every Admin read of Owner-private data records actor, target, purpose, record classes, timestamp, and correlation ID; Owner-to-Owner reads remain denied | audit/RLS/API tests |
+| AC-A13 | Switching a fixture from `internal_beta` to a future stage changes approval/privacy defaults through policy without rewriting identity or run ownership | policy migration/compatibility test |
 | AC-02 | Changing compute/default/schema content without changing version fails CI | mutation/fixture test |
 | AC-03 | All five models, including `income-hold`, pass approved golden cases | golden test report, 5/5 coverage |
 | AC-04 | Compute response preserves existing `result` and adds run/version metadata | API contract snapshot |
@@ -501,6 +611,11 @@ Evidence lives in the implementation/release PR or a linked immutable artifact w
 Production deployment is forbidden until every mandatory item is checked by the named authority:
 
 - [ ] Owner approves product scope, user-visible promise, rollout cohort, retention default, admin/support access, and non-goals.
+- [ ] Owner securely identifies the one Admin account and two Owner accounts by immutable user ID; no email addresses or credentials are committed to GitHub.
+- [ ] Owner approves the `admin > owner` capability matrix, account lifecycle, Model/App/Skill category taxonomy, grant precedence, signup approval/abuse controls, and recovery policy.
+- [ ] Owner confirms the internal-beta privacy policy: Admin has full audited visibility into Owner registration, usage, and private product data; Owners remain mutually isolated.
+- [ ] All three real users pass production login verification and exactly match approved roles/grants before model-run rollout.
+- [ ] Natural-language admin adversarial review, confirmation binding, transaction rollback, and audit evidence pass independently.
 - [ ] Claude CTO review approves version/artifact strategy, canonicalization, schema/RLS, replay isolation, migration safety, and rollback design.
 - [ ] Builder provides implementation evidence and declares all deviations from this spec.
 - [ ] Independent evaluator (not the code-writing agent) reviews diff, runs gates, challenges tenant isolation/reproducibility, and records verdict.
@@ -539,6 +654,11 @@ The draft PR must request Claude review of this document only, with no business 
 - [ ] Replay cannot fetch network data or silently fall forward to another version.
 - [ ] Data model supports atomic success, idempotency, immutable payloads, provenance, and audit events.
 - [ ] RLS and admin/support boundaries prevent cross-tenant payload access.
+- [ ] Authentication is correctly described as currently broken/unverified for all three real users, not merely an entitlement problem.
+- [ ] Open registration remains pending/no-access until Admin approval and cannot bootstrap privileged roles.
+- [ ] Admin/Owner semantics and the two-Owner capability ceiling are explicit and enforceable.
+- [ ] Admin full Owner-data visibility is explicit, server-mediated, audited, and does not weaken Owner-to-Owner isolation.
+- [ ] Natural-language administration is constrained to structured preview/confirm/apply, with CLI/website sharing one typed policy service.
 - [ ] Legacy `memory_items` behavior is honest and backward compatible.
 - [ ] Migration and compensation plan avoid destructive rollback.
 - [ ] Rollout flags, telemetry counters, zero-tolerance invariants, shadow-phase criteria, and rollback are operationally actionable.
@@ -548,7 +668,7 @@ The draft PR must request Claude review of this document only, with no business 
 
 ## 20. Open Questions Requiring Owner Decision
 
-These six questions are **blocking owner decisions**. None is decided by this spec or by any agent. Each entry states the options, the joint Codex/CTO recommendation, the main risks and trade-offs, and the latest stage at which the decision must exist.
+This section tracks six decision areas. Q2 and the role portion of Q3 are now decided by the owner; the remaining questions and the category/grant portion of Q3 are blocking. Each entry records current decision state, options where applicable, recommendation, risks/trade-offs, and the latest required stage.
 
 ### Q1 — Retention period
 - **Question:** Retention for run payloads, artifacts, audit events, and idempotency keys.
@@ -557,18 +677,18 @@ These six questions are **blocking owner decisions**. None is decided by this sp
 - **Risks / trade-offs:** (b) accumulates unbounded confidential data with no deletion story; (c) silently breaks the reproducibility promise when artifacts outlive payloads or vice versa — retention must be co-extensive across artifact, schema, payload (Section 9).
 - **Latest decision stage:** before Increment 2 migration seeding (retention defaults are encoded in schema comments and ops policy); GA additionally requires the formal policy.
 
-### Q2 — Admin/support access to raw run payloads
-- **Options:** (a) no implicit admin access; add time-bounded, audited break-glass only after a demonstrated support need; (b) admins can read payloads from day one.
-- **Recommendation:** (a).
-- **Risks / trade-offs:** (b) contradicts the RLS design (FR-H1) and the owner's recorded Decision on privacy boundaries; (a) may slow a future support case by the time it takes to approve break-glass — acceptable at current scale.
-- **Latest decision stage:** before Increment 3 exposes history/replay UI (the access matrix test AC-11 must encode the decision).
+### Q2 — Admin visibility into Owner-private data
+- **Decided:** during internal beta, the sole Admin can view all Owner registration/profile data, permissions, usage records, model inputs/outputs, runs, and other product-private information. Owners cannot view one another.
+- **Control requirement:** every Admin read is server-mediated, purpose-labeled, and audited; the service-role credential is never exposed to the client.
+- **Future-stage reservation:** public-beta/open-stage privacy may narrow Admin visibility through a versioned `access_stage_policy`, migration, updated consent/notice, and owner approval. Existing audit history is preserved.
+- **Latest decision stage:** decided for internal beta; any change requires a later explicit privacy-policy decision before the affected stage launches.
 
-### Q3 — Entitlement matrix (tier × model)
-- **Question:** Which tiers may run/replay each registry model? Current seed grants free tier `model:dcf` while the five registry IDs are `msm`, `income-hold`, `logistics-dev-core`, `dc-idc`, `blth-dcf` — the seed and the registry do not match today.
-- **Options:** (a) pro/admin = all five registry models, free = none, with the legacy `dcf` grant handled as an explicit alias/migration decision; (b) free keeps some subset; (c) leave the mismatch as-is.
-- **Recommendation:** (a) — CTO addition: make the `dcf` alias resolution explicit in the migration rather than inferred at runtime.
-- **Risks / trade-offs:** (c) ships an incoherent paywall and makes AC-11 untestable; (b) needs a product-pricing rationale that does not exist yet.
-- **Latest decision stage:** before Increment 2 migration seeding (the matrix is seeded data).
+### Q3 — Owner capability and Model/App/Skill category matrix
+- **Decided:** the product owner's account is the only `admin`; the other two approved real users are lower `owner` users; public registrations remain pending/no-access until Admin approval.
+- **Still required:** which Model/App/Skill categories exist, which resources belong to each category, and which categories/resources each Owner may see and use. The legacy tier seed grants `model:dcf`, which does not match the five registry IDs and must be explicitly retired or mapped.
+- **Recommendation:** use explicit per-user category/resource grants for the three-user launch; do not carry `free|pro|admin` wildcard tiers into the new authorization decision path.
+- **Risks / trade-offs:** broad owner wildcards undermine the request for category management; leaving the legacy tier path active creates two conflicting policy engines.
+- **Latest decision stage:** before the Production Readiness Increment migration rehearsal and production bootstrap.
 
 ### Q4 — Persistence-failure UX (fail-open vs fail-closed)
 - **Options:** (a) fail closed on the new run endpoint once the saved-history promise is enabled (503, retriable, never claim saved); optionally retain a separately labeled legacy compute fallback that explicitly does NOT save; (b) fail open (compute anyway, warn).
@@ -620,9 +740,10 @@ Rename approval is independent of the retro outcome, implementation merge, and p
 
 ## 22. Fact Verification Record
 
-Verified on 2026-07-12 against GitHub and the worktree created from `origin/main`:
+Originally verified on 2026-07-12 against GitHub and the worktree created from `origin/main`; access-policy amendment state refreshed later the same day:
 
-- `main`: `88c946b` (merged PR #4); PR #3 merge commit `a93a7ff`; PR #1 merge commit `1619fb3`.
+- Original audit baseline: `88c946b` (merged PR #4); PR #3 merge commit `a93a7ff`; PR #1 merge commit `1619fb3`.
+- Current amendment baseline: `main` `da2a779`, including merged PR #5 at head `b924e2d`, PR #6, and PR #7.
 - Open Issue: #2, OsbornModel read-only audit.
 - Merged deployment corrections: PR #3 and PR #4.
 - GitHub Actions on `main`: no workflow runs; repository contains no `.github/workflows` files.
@@ -646,3 +767,32 @@ Applied by Fable 5 (CTO) directly to this document under explicit owner authoriz
 | A6 | 15 (AC-20, AC-21) | Annotated that adding CI (`ci` category) and introducing Playwright (`dependencies` category) each ride an explicit owner approval inside their increment per `.osstack/policy.yaml` | Prevents the acceptance criteria from being read as pre-authorization for owner-gated changes |
 
 Additionally, Section 20 was restructured (owner authorization item 6): each open question now states options, the joint recommendation, risks/trade-offs, and the latest stage at which the decision must exist. All six remain **blocking owner decisions** — none is decided by this document.
+
+## 24. Owner Authentication and Administration Amendment (2026-07-12)
+
+This amendment records the owner's correction after the first draft and CTO amendments:
+
+- production registration is not open and the existing password login is not usable by the three real users;
+- the immediate state must not be summarized as an entitlement-only problem;
+- registration should open, but identity creation does not imply model authorization;
+- the product owner's existing account is the sole bootstrap Admin / Root;
+- the other two verified users are lower `owner` users;
+- a natural-language website or CLI must manage per-Model/App/Skill-category access;
+- Admin has full audited visibility into Owner registration, usage, and private product data, while Owners remain mutually isolated.
+
+The spec resolves the security-sensitive implementation defaults as pending/no-access signup, immutable-ID bootstrap, CLI-first administration, structured preview plus explicit confirmation, transactional apply, and append-only audit. These defaults remain subject to owner approval at the production gate and do not authorize runtime work in this docs-only PR.
+
+## 25. Internal-beta Access and Privacy Clarification (2026-07-12)
+
+The owner clarified the final internal-beta policy after Section 24:
+
+- registration is open, but every new account remains pending and cannot use the product until Admin approval;
+- the approved product cohort currently remains exactly three people;
+- the product owner's account is the sole `admin`, displayed as Admin / Root;
+- the other two approved accounts are `owner` and receive explicit Model/App/Skill category or resource grants;
+- Admin can view all Owner registration, permission, usage, input/output, run-history, and other private product data;
+- Owners cannot view one another's data;
+- Admin approval, permission mutations, and Admin reads of Owner-private data are audited;
+- future public-beta/open-stage behavior is reserved through versioned access-stage policy, not hard-coded user identities.
+
+This clarification supersedes any recommendation in the PR history that registration should be closed or that Admin requires break-glass access to Owner data. It does not authorize implementation, migrations, production configuration, deployment, or expansion beyond the three approved internal-beta users.
