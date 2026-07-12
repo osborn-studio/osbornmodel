@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { supabaseServer } from "@/lib/supabase/server";
+import { autoPromoteEarlyOwner } from "@/lib/access/policy-service";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,14 @@ export async function POST(request: NextRequest) {
         );
       }
       return Response.json({ error: "邮箱或密码错误", code: "INVALID_CREDENTIALS" }, { status: 401 });
+    }
+    // 首批席位自动 Owner（owner 决策 2026-07-12）：登录成功即尝试提升；内部 fail-safe，绝不影响登录。
+    if (data.user?.id) {
+      try {
+        await autoPromoteEarlyOwner(data.user.id);
+      } catch {
+        /* 提升失败不阻断登录 */
+      }
     }
     return Response.json({ ok: true, user: data.user?.email });
   } catch {

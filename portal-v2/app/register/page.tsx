@@ -20,10 +20,10 @@ export default function RegisterPage() {
   return (
     <main style={{ maxWidth: 360, margin: "12vh auto", fontFamily: "system-ui" }}>
       <h1>注册 OSBORN Model</h1>
-      <p style={{ fontSize: 13, color: "#666" }}>注册后需管理员审批，账号默认待激活。</p>
+      <p style={{ fontSize: 13, color: "#666" }}>首批用户登录后自动激活；名额用完后注册需管理员审批。</p>
       <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
         <input placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        <input placeholder="密码（至少 6 位）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+        <input placeholder="密码（留空＝默认密码 12345678）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
         <button type="submit">注册</button>
         <div style={{ color: "#080", minHeight: 18, fontSize: 13 }}>{msg}</div>
         <div style={{ color: "#c00", minHeight: 18, fontSize: 13 }}>{err}</div>
