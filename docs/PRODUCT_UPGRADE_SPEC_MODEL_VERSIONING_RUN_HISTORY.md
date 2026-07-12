@@ -2,6 +2,8 @@
 
 **Status:** Proposed for owner approval; implementation is not authorized by this document
 
+**Amended:** 2026-07-12 by Fable 5 (CTO) under explicit owner authorization — six technical amendments; see Section 23 (Amendment Log). Product goals, journeys, and the acceptance promise are unchanged.
+
 **Spec date:** 2026-07-12
 
 **Audited baseline:** GitHub `main` at `88c946b556e8eab879a8eb5ce0bcc93f48f8b20a`
@@ -193,7 +195,7 @@ Existing `memory_items` can label a record `model_run`, but its write path is be
 | Database unavailable before compute | Do not compute | `503 RUN_STORE_UNAVAILABLE`, retriable | persistence availability |
 | Commit fails after compute | Do not return result; retry with same key is safe | `503 RUN_COMMIT_FAILED` | orphan/commit failure count |
 | Memory projection fails | Run remains valid; schedule repair | success plus projection pending | projection lag/dead letters |
-| Snapshot incomplete for data-dependent execution | Do not claim reproducibility | reject, or save as `partial` only if owner-approved policy permits | provenance completeness |
+| Snapshot incomplete for data-dependent execution *(future data-dependent models; unreachable in the first increment — Amendment A2)* | Do not claim reproducibility | reject, or save as `partial` only if owner-approved policy permits | provenance completeness |
 | Replay tries network access | Abort replay | `500 REPLAY_NETWORK_FORBIDDEN` | invariant violation alert |
 | Artifact missing | Preserve original; do not use active version | `409 ARTIFACT_UNAVAILABLE` | replay unavailable count |
 | Canonical output differs | Preserve both runs and diff | `drifted`, never silently overwrite | replay drift alert |
@@ -221,6 +223,8 @@ The implementation may use equivalent PostgreSQL names, but must preserve these 
 | `changelog` | user/reviewer-readable reason and compatibility statement |
 
 Database constraints prevent mutation of released identity/hash fields and prevent multiple active versions per `model_id` and environment.
+
+**Artifact retention strategy (Amendment A1).** Released model versions are retained as versioned source modules inside the repository: `portal-v2/lib/engine/models/<modelId>/<version>/` (definition, defaults, compute). The registry maps `(modelId, version)` to the module; `engine_artifact_digest` is the SHA-256 over the version directory's canonicalized source files, and `source_commit_sha` records the releasing commit. Every deployment ships all released versions — five small pure-TypeScript models make the bundle cost negligible and git history is the immutable store — so replay executes the original module with no external artifact infrastructure, and CI recomputes digests to prove immutability (AC-02). An external compiled-artifact store was considered and rejected as disproportionate for this product's size; revisit only if model count or artifact size makes in-repo retention impractical.
 
 ### 8.2 `model_runs`
 
@@ -257,16 +261,17 @@ Database constraints prevent mutation of released identity/hash fields and preve
 - Stores only calculation-affecting effective configuration: rounding policy, locale-independent units, feature flags that affect results, and dependency/provider identifiers where applicable.
 - Secret values are never stored. A secret that affects deterministic output must be represented by a non-secret version identifier or digest approved for disclosure.
 
-### 8.6 `data_snapshots` and `model_run_snapshots`
+### 8.6 Data snapshots — contract binding now, tables deferred (Amendment A2)
+
+The five registry models are deterministic and local-data-only, so a first-increment run records an empty snapshot set: `snapshot_set_hash` is the fixed canonical hash of the empty set and `provenance_status=not_applicable`. The `data_snapshots` / `model_run_snapshots` tables — together with their ingestion size/schema/content-type/URL rules and license/retention classification — are **deferred to the first data-dependent-model increment**; building them now would be speculative. The following contracts bind that future work:
 
 - A snapshot contains immutable canonical payload, schema, `observed_at`, `effective_at/as_of`, source reference, source content hash, ingestion method, and license/retention classification.
 - Identical snapshots may be content-addressed and deduplicated; run links preserve ordered role/purpose.
-- The five registry models currently appear deterministic and local-data-only. Their initial runs therefore record an empty snapshot set with `provenance_status=not_applicable`, not a fabricated source.
 - Future data-dependent models must persist the exact values consumed. A URL alone is insufficient.
 
-### 8.7 `provenance_records`
+### 8.7 Provenance records — contract binding now, table deferred (Amendment A2)
 
-Each run binds zero or more immutable records containing:
+For first-increment runs, provenance is fully expressed by run-level fields: `provenance_status` (`not_applicable` for the deterministic local-data models), `model_run_inputs.defaults_applied` (accounting for `user_input` vs `default`), and the component hashes. The dedicated `provenance_records` table is **deferred to the first data-dependent-model increment** alongside 8.6. When built, each run binds zero or more immutable records containing:
 
 - `kind`: `user_input`, `default`, `uploaded_file`, `external_source`, `derived`, or `system_config`;
 - source identity and URI where permitted;
@@ -279,7 +284,7 @@ Each run binds zero or more immutable records containing:
 ### 8.8 `run_events` and audit trail
 
 - Append-only lifecycle and administrative events: created, execution started, succeeded/failed, replayed, version activated/retired/blocked, payload exported/deleted under policy.
-- Events include actor type/ID, run/version ID, timestamp, correlation ID, safe metadata, and previous-event hash where feasible.
+- Events include actor type/ID, run/version ID, timestamp, correlation ID, and safe metadata. Previous-event hash-chaining is deferred until an external audit consumer exists (Amendment A2); until then events are plain append-only rows protected by database grants.
 - Operational logs reference IDs and hashes, never raw financial inputs or outputs by default.
 
 ## 9. Reproducibility Contract
@@ -370,7 +375,7 @@ All error responses use stable codes plus a correlation ID. Payload schemas are 
 - Apply additive Supabase schema/RLS after approved migration rehearsal.
 - Implement canonicalization, hashing, idempotency, atomic persistence, typed errors, and structured safe telemetry.
 - Keep history UI disabled; shadow or internal-only write rollout first.
-- Dependency: production-like migration, security review, and monitoring dashboards.
+- Dependency: production-like migration rehearsal, security review, and the structured telemetry counters of Section 14.3 (Amendment A3).
 
 ### Increment 3: Private history and replay
 
@@ -380,7 +385,7 @@ All error responses use stable codes plus a correlation ID. Payload schemas are 
 
 ### Increment 4: Production rollout and stabilization
 
-- Preview verification, owner approval, canary cohort, staged expansion, rollback rehearsal, general availability decision.
+- Preview verification, owner approval, internal-allowlist shadow phase, rollback rehearsal, general availability decision (Amendment A4).
 - Run the production verification matrix and preserve evidence in GitHub.
 - Dependency: all gates in Sections 15-17.
 
@@ -393,13 +398,13 @@ All error responses use stable codes plus a correlation ID. Payload schemas are 
 
 ## 14. Rollout, Rollback, Monitoring, and Deployment Verification
 
-### 14.1 Rollout
+### 14.1 Rollout (right-sized — Amendment A4)
 
 1. **Preview:** synthetic data only; schema, RLS, API compatibility, replay, and browser journey.
-2. **Shadow/internal:** persist runs for owner-approved internal accounts; history hidden or internal. Compare old result with persisted result for 100% of runs.
-3. **Canary:** enable history/replay for at most 5% or a named allowlist for 48 hours.
-4. **Ramp:** 25%, 50%, then 100%, with at least one business day and minimum 100 successful runs per stage unless owner explicitly waives volume.
-5. **GA:** only after production gate approval and zero unresolved severity-1/2 findings.
+2. **Internal allowlist (shadow):** persist runs for owner-approved internal accounts; history hidden or internal-only. Compare the legacy compute result with the persisted result for 100% of runs.
+3. **GA:** owner decision, only after production gate approval (Section 17) and zero unresolved severity-1/2 findings.
+
+Percentage-based canary and ramp stages are intentionally omitted: at the current user count they cannot form statistically meaningful cohorts. Reinstate staged percentage ramps when the user base makes them observable.
 
 Feature controls separate `version_metadata`, `run_persistence`, `history_read`, and `replay`. Flags that affect calculation are captured in run configuration; rollout targeting metadata is not exposed to clients beyond necessary state.
 
@@ -411,19 +416,26 @@ Feature controls separate `version_metadata`, `run_persistence`, `history_read`,
 - If write correctness or tenant isolation is uncertain, stop the new run endpoint and preserve evidence. Privacy/security incidents take precedence over availability.
 - Rollback is complete only when probes pass, active version is verified, error rate returns to baseline, and an incident record references affected run/version/deployment IDs.
 
-### 14.3 Required monitoring
+### 14.3 Required monitoring (right-sized — Amendment A3)
+
+Structured telemetry is mandatory from the first increment. Every run and replay emits run/version/correlation IDs, outcome, latency, and typed error codes; counters cover:
 
 - Compute requests/success/failure and latency by model/version/deployment.
 - Durable run commit success and latency; successful computes without run records (target zero).
 - Idempotency dedupe/conflict counts.
-- Provenance completeness and snapshot capture failures.
+- Provenance completeness.
 - Replay attempts, identical/drifted/unavailable rates and latency.
 - History read latency/error rate and authorization denials.
 - Memory projection lag/failure.
 - Database errors, RLS denials, storage growth, artifact availability, and migration version.
 - Mac mini/tunnel health remains a separately labeled transitional research signal; it must not be included in the deterministic run-path SLO.
 
-Alerts page on: any cross-user access evidence, any replay drift for an unchanged artifact/runtime, any successful response without a committed run, run commit success below 99.9% over 15 minutes, or error rate/latency exceeding agreed baseline thresholds.
+At the product's current traffic (single-digit daily active users), time-window SLO paging is noise: real-time alerting infrastructure is NOT part of this increment and lands with the owner-approved transitional-architecture increment (Owner Decision 2: tunnel/backend monitoring), into which these run-path counters plug directly. Until then the following ZERO-TOLERANCE invariants are enforced where they can actually fail — in CI, preview, and internal-shadow probes, plus a daily counters review surfaced through `osstack daily`:
+
+- any successful compute response without a committed run (AC-05/AC-07);
+- any cross-user run access (AC-10);
+- any replay drift on an unchanged artifact/runtime (AC-13/AC-14);
+- run-commit failures visibly above baseline in the daily counters review.
 
 ### 14.4 Deployment verification
 
@@ -459,8 +471,8 @@ Each criterion must produce machine-readable output attached or linked in the im
 | AC-17 | Run payload responses are private/no-store and exclude formula source/secrets | header/schema/bundle inspection |
 | AC-18 | Migration applies twice safely where designed, RLS exists on every table, and rollback compensation is rehearsed | ephemeral database migration script |
 | AC-19 | Structured telemetry contains run/version/correlation IDs but no fixture input/output secrets | log capture/redaction test |
-| AC-20 | `npm run build && npm test` passes from `portal-v2`; implementation adds GitHub-required checks before merge | command transcript + GitHub check links |
-| AC-21 | Desktop/mobile browser journey covers run, history, detail, replay, drift/unavailable states without console/network errors | Playwright traces/screenshots |
+| AC-20 | `npm run build && npm test` passes from `portal-v2`; implementation adds GitHub-required checks before merge *(adding CI is a `ci`-category change — rides an explicit owner approval inside its increment per `.osstack/policy.yaml`; Amendment A6)* | command transcript + GitHub check links |
+| AC-21 | Desktop/mobile browser journey covers run, history, detail, replay, drift/unavailable states without console/network errors *(introducing Playwright is a new dev dependency — `dependencies` category, owner-approved inside its increment; Amendment A6)* | Playwright traces/screenshots |
 | AC-22 | Preview and production probes verify domain/deployment/source/migration/version match | signed deployment verification JSON |
 
 ## 16. Evidence and Proof Requirements
@@ -478,7 +490,7 @@ Required evidence bundle:
 - Synthetic replay fixtures with input/config/snapshot/output/manifest hashes.
 - RLS/authorization matrix and privacy log-redaction proof.
 - Preview browser traces and screenshots; production smoke JSON with timestamps and HTTP outcomes.
-- Monitoring dashboard/alert references and a captured canary observation window.
+- Telemetry counter references and a captured internal-shadow observation window (Amendment A3/A4).
 - Rollback rehearsal evidence showing prior version activation and preserved historical replay.
 - Explicit statements that no secrets or real customer payloads are included.
 
@@ -497,11 +509,11 @@ Production deployment is forbidden until every mandatory item is checked by the 
 - [ ] Migration rehearsal, backup/restore or compensation procedure, and storage estimate pass.
 - [ ] Security/privacy review finds no cross-user access, secret exposure, formula leakage, or replay network access.
 - [ ] Preview verification and rollback rehearsal pass with evidence.
-- [ ] Monitoring and paging are live before canary traffic.
+- [ ] Telemetry counters and zero-tolerance invariant probes are live before internal-shadow traffic; real-time paging arrives with the Decision-2 transitional-architecture increment (Amendment A3).
 - [ ] Vercel project/domain/source commit and Supabase migration target are independently verified.
 - [ ] Owner gives an explicit, time-bounded production approval referencing the exact commit/deployment plan.
 
-Approval to merge implementation is not approval to deploy. Approval to canary is not approval to ramp or GA. osstack remains in propose mode and cannot grant owner approval.
+Approval to merge implementation is not approval to deploy. Approval to the internal shadow phase is not approval to GA. osstack remains in propose mode and cannot grant owner approval.
 
 ## 18. Responsibility Boundaries
 
@@ -514,7 +526,7 @@ Approval to merge implementation is not approval to deploy. Approval to canary i
 | **osstack** | Track queue/status/evidence under repo policy; render contracts; propose work and run approved gates | Unattended code writing, auto-apply, production deploy, secrets, destructive Git, or approval substitution |
 | **GitHub** | Unique trusted state index for issues, PRs, commits, review decisions, checks, and evidence links | Serve as runtime telemetry or prove deployment merely from a merged PR |
 
-Role separation is mandatory: the implementation Builder cannot be the final Evaluator. On the Mac mini, the workspace rule assigns Claude Code as Builder and Codex as Evaluator; any exception requires an explicit owner decision and another independent evaluator.
+Role separation is mandatory: the implementation Builder cannot be the final Evaluator. Under the osstack execution directive the operative arrangement is: Opus sub-agents build under Execution Contracts; a different Opus instance cross-reviews; Fable 5 (Claude, CTO) is the final technical reviewer; Codex provides independent product-side evaluation (Amendment A5). Any exception requires an explicit owner decision and another independent evaluator.
 
 ## 19. Claude CTO Review Checklist
 
@@ -529,19 +541,52 @@ The draft PR must request Claude review of this document only, with no business 
 - [ ] RLS and admin/support boundaries prevent cross-tenant payload access.
 - [ ] Legacy `memory_items` behavior is honest and backward compatible.
 - [ ] Migration and compensation plan avoid destructive rollback.
-- [ ] Rollout flags, metrics, alerts, canary thresholds, and rollback are operationally actionable.
+- [ ] Rollout flags, telemetry counters, zero-tolerance invariants, shadow-phase criteria, and rollback are operationally actionable.
 - [ ] Acceptance criteria can be automated and evidence can be reviewed in GitHub.
 - [ ] Scope excludes formula changes, durable research hosting, runtime work in this PR, OsbornPA, and repo rename.
 - [ ] Implementation slices preserve Builder/Evaluator separation.
 
 ## 20. Open Questions Requiring Owner Decision
 
-1. **Retention:** What is the retention period for run payloads, snapshots, artifacts, audit events, and idempotency keys? Recommendation: start with an explicit internal-preview policy (for example 365 days for run payloads/artifacts, 30 days for idempotency records) and do not claim GA until legal/business retention is approved.
-2. **Admin/support access:** Should support ever inspect raw user run payloads? Recommendation: no implicit admin access; add time-bounded audited break-glass only after a demonstrated support need.
-3. **Entitlement semantics:** Which tiers may run/replay each of the five registry models, given the current seed uses free `dcf` while registry IDs differ? Recommendation: owner approves an explicit model-by-tier matrix before migration seeding.
-4. **Persistence failure UX:** Is compute availability allowed without durable history during an outage? Recommendation: once the feature promise is enabled, fail closed for the new run endpoint; retain a separately labeled legacy compute fallback only if the owner accepts that results are not saved.
-5. **Version numbering:** Are the audited formulas approved as `1.0.0` for all five models, or should pre-golden/known-deviation models begin at `0.x`? Recommendation: model owner approves per-model baseline after golden review; do not infer maturity from current code age.
-6. **Canonical runtime lifetime:** How long must an old engine artifact remain executable, and who owns artifact retention? Recommendation: retention equals or exceeds run retention, with quarterly restore/replay probes.
+These six questions are **blocking owner decisions**. None is decided by this spec or by any agent. Each entry states the options, the joint Codex/CTO recommendation, the main risks and trade-offs, and the latest stage at which the decision must exist.
+
+### Q1 — Retention period
+- **Question:** Retention for run payloads, artifacts, audit events, and idempotency keys.
+- **Options:** (a) explicit internal-preview policy now (e.g. 365 days for run payloads/artifacts, 30 days for idempotency records), formal legal/business policy before GA; (b) indefinite retention until a policy exists; (c) short uniform TTL.
+- **Recommendation:** (a).
+- **Risks / trade-offs:** (b) accumulates unbounded confidential data with no deletion story; (c) silently breaks the reproducibility promise when artifacts outlive payloads or vice versa — retention must be co-extensive across artifact, schema, payload (Section 9).
+- **Latest decision stage:** before Increment 2 migration seeding (retention defaults are encoded in schema comments and ops policy); GA additionally requires the formal policy.
+
+### Q2 — Admin/support access to raw run payloads
+- **Options:** (a) no implicit admin access; add time-bounded, audited break-glass only after a demonstrated support need; (b) admins can read payloads from day one.
+- **Recommendation:** (a).
+- **Risks / trade-offs:** (b) contradicts the RLS design (FR-H1) and the owner's recorded Decision on privacy boundaries; (a) may slow a future support case by the time it takes to approve break-glass — acceptable at current scale.
+- **Latest decision stage:** before Increment 3 exposes history/replay UI (the access matrix test AC-11 must encode the decision).
+
+### Q3 — Entitlement matrix (tier × model)
+- **Question:** Which tiers may run/replay each registry model? Current seed grants free tier `model:dcf` while the five registry IDs are `msm`, `income-hold`, `logistics-dev-core`, `dc-idc`, `blth-dcf` — the seed and the registry do not match today.
+- **Options:** (a) pro/admin = all five registry models, free = none, with the legacy `dcf` grant handled as an explicit alias/migration decision; (b) free keeps some subset; (c) leave the mismatch as-is.
+- **Recommendation:** (a) — CTO addition: make the `dcf` alias resolution explicit in the migration rather than inferred at runtime.
+- **Risks / trade-offs:** (c) ships an incoherent paywall and makes AC-11 untestable; (b) needs a product-pricing rationale that does not exist yet.
+- **Latest decision stage:** before Increment 2 migration seeding (the matrix is seeded data).
+
+### Q4 — Persistence-failure UX (fail-open vs fail-closed)
+- **Options:** (a) fail closed on the new run endpoint once the saved-history promise is enabled (503, retriable, never claim saved); optionally retain a separately labeled legacy compute fallback that explicitly does NOT save; (b) fail open (compute anyway, warn).
+- **Recommendation:** (a).
+- **Risks / trade-offs:** (b) silently breaks the core promise exactly when infrastructure is degraded — the failure users will remember; (a) trades availability for honesty, correct for a professional evidence tool.
+- **Latest decision stage:** before Increment 2 (the write-path error contract implements it; FR-R4 and the failure table already assume fail-closed).
+
+### Q5 — Baseline version numbering
+- **Options:** (a) `1.0.0` for the four golden-covered models (`msm`, `blth-dcf`, `dc-idc`, `logistics-dev-core`) and `0.9.0` for `income-hold` until its golden lands, after which it releases as `1.0.0` (AC-03 gates it); (b) `1.0.0` for all five; (c) `0.x` for all.
+- **Recommendation:** (a) — CTO refinement of the original per-model proposal.
+- **Risks / trade-offs:** (b) certifies an unverified model at parity with verified ones; (c) understates four models that reproduce Excel golden truth. (a) makes the coverage gap visible in the product itself.
+- **Latest decision stage:** before Increment 1 release-manifest creation (versions are stamped there).
+
+### Q6 — Canonical runtime / artifact executable lifetime
+- **Options:** (a) artifact retention ≥ run retention, with periodic (e.g. quarterly) restore/replay probes owned by the model owner; (b) best-effort.
+- **Recommendation:** (a). With Amendment A1 (versioned in-repo source modules) the artifact store is git itself, so the practical cost is running the replay probe suite on a schedule.
+- **Risks / trade-offs:** (b) lets replay silently rot — `unavailable` grows without anyone noticing until an audit needs it.
+- **Latest decision stage:** before GA (probe cadence is an ops commitment recorded in the runbook).
 
 ## 21. Retro and Independent Repository Rename Plan
 
@@ -586,3 +631,18 @@ Verified on 2026-07-12 against GitHub and the worktree created from `origin/main
 - Code audit locations: `portal-v2/lib/engine`, registry compute API, Supabase migrations `0001`-`0004`, auth/access helpers, memory store/API, research-backend queue/database/routes/fresh-data, and ops supervision/tunnel scripts.
 
 This record describes the audited baseline, not future production state. Any implementation must refresh GitHub, deployment, test-count, and operational facts before approval.
+
+## 23. CTO Amendment Log (2026-07-12)
+
+Applied by Fable 5 (CTO) directly to this document under explicit owner authorization (recorded in the owner's instruction of 2026-07-12 and in the PR #5 review thread). Scope of the authorization: technical clarifications, architecture constraints, acceptance-criteria precision, and risk controls only — no change to product goals, user journeys, or the acceptance promise; no owner decision pre-empted.
+
+| # | Sections touched | Change | Rationale |
+|---|---|---|---|
+| A1 | 8.1, (9 unchanged but now satisfiable) | Defined the artifact retention strategy: versioned in-repo source modules, digest over canonicalized sources, all released versions ship in every deployment | Replay requires executing the ORIGINAL version; the spec previously never said how old versions remain executable — this was the largest unresolved implementation risk |
+| A2 | 8.6, 8.7, 8.8, 7 (one row annotated) | Deferred `data_snapshots`/`model_run_snapshots`/`provenance_records` tables and event hash-chaining to the first data-dependent-model increment; kept all field-level contracts, empty-set hash semantics, and `provenance_status` | The five models are deterministic and local-data-only (the spec itself records empty snapshot sets); building three tables + ingestion/licensing rules for data that cannot exist yet is speculative generality |
+| A3 | 14.3, 16, 17, 19 | Replaced time-window SLO paging with mandatory structured telemetry + zero-tolerance invariants enforced in CI/preview/shadow probes + daily counters review; real-time alerting lands with the Owner-Decision-2 transitional-architecture increment | At single-digit daily users a 99.9%/15-min paging SLO is statistically meaningless noise; the invariants that matter are preserved where they can actually fail |
+| A4 | 14.1, 13 (Increment 4), 16, 17, 19 | Rollout simplified to preview → internal allowlist shadow (100% result comparison) → owner GA decision; percentage canary/ramp stages removed until the user base makes them observable | Percentage cohorts over a handful of users are fiction; the four feature flags remain the real rollback mechanism |
+| A5 | 18 | Corrected the role-separation sentence to the operative osstack arrangement: Opus builds under Execution Contracts, a different Opus cross-reviews, Fable 5 is final technical reviewer, Codex is independent product-side evaluator | The previous sentence named an arrangement that contradicts the merged execution directive; the invariant (Builder ≠ final Evaluator) is unchanged |
+| A6 | 15 (AC-20, AC-21) | Annotated that adding CI (`ci` category) and introducing Playwright (`dependencies` category) each ride an explicit owner approval inside their increment per `.osstack/policy.yaml` | Prevents the acceptance criteria from being read as pre-authorization for owner-gated changes |
+
+Additionally, Section 20 was restructured (owner authorization item 6): each open question now states options, the joint recommendation, risks/trade-offs, and the latest stage at which the decision must exist. All six remain **blocking owner decisions** — none is decided by this document.
