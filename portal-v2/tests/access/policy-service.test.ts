@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import { fakeAdminStore } from "./fake-supabase";
+import {
+  validatePlan,
+  approveRegistrationWith,
+  rejectRegistrationWith,
+  grantWith,
+  revokeWith,
+  inspectOwnerDataWith,
+  listUsersWith,
+  PolicyError,
+  OWNER_RECORD_CLASSES,
+  type PolicyContext,
+  type PolicyOp,
+} from "@/lib/access/policy-service";
+
+// 合成 ID（零真实用户）。actor = 一个持 access.manage 的 Owner（role 'owner'），
+// adminUserId = 不可变单例 admin。二者不同，便于把 DENY_ADMIN_TARGET 与 DENY_SELF 分离验证。
+const ADMIN = "admin-root";
+const OWNER_A = "owner-A";
+const OWNER_B = "owner-B";
+
+function mgrCtx(over: Partial<PolicyContext> = {}): PolicyContext {
+  return { actor: { userId: OWNER_A, role: "owner" }, adminUserId: ADMIN, correlationId: "corr-1", ...over };
+}
+function adminCtx(over: Partial<PolicyContext> = {}): PolicyContext {
+  return { actor: { userId: ADMIN, role: "admin" }, adminUserId: ADMIN, correlationId: "corr-1", ...over };
+}
+
+function seeded() {
+  return fakeAdminStore({
+    profiles: [
+      { id: ADMIN, role: "admin", status: "active", tier: "pro", created_at: "2026-01-01" },
+      { id: OWNER_A, role: "owner", status: "active", tier: "pro", created_at: "2026-02-01" },
+      { id: OWNER_B, role: "owner", status: "pending", tier: "free", created_at: "2026-03-01" },
+    ],
+    access_grants: [{ id: "g-existing", subject_user_id: OWNER_B, resource_kind: "model", resource_id: "msm", effect: "allow" }],
+    usage: [{ user_id: OWNER_B, period: "2026-07-12", searches: 3, computes: 1 }],
+    memory_items: [{ id: "m1", user_id: OWNER_B, kind: "model_run", title: "MSM run" }],
+  });
+}
+
+// ───────────────────────── AC-A07 partial: validatePlan denylist（逐条拒绝）─────────────────────────
+describe("AC-A07 validatePlan denylist — each rule rejects", () => {
+  it("(i) admin-singleton target → DENY_ADMIN_TARGET", () => {
+    const op: PolicyOp = { kind: "grant", targetUserId: ADMIN, resourceKind: "model", resourceId: "msm" };
+    expect(() => validatePlan(op, mgrCtx())).toThrow(PolicyError);
+    try { validatePlan(op, mgrCtx()); } catch (e) { expect((e as PolicyError).code).toBe("DENY_ADMIN_TARGET"); }
+  });
+
+  it("(ii) self-affecting → DENY_SELF", () => {
+    const op: PolicyOp = { kind: "approve", targetUserId: OWNER_A };
+    try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
+    catch (e) { expect((e as PolicyError).code).toBe("DENY_SELF"); }
+  });
+
+  it("(v) admin demote/transfer (op carries role=admin) → DENY_ADMIN_TRANSFER", () => {
+    const op = { kind: "grant", targetUserId: OWNER_B, resourceKind: "skill", resourceId: "model.run", role: "admin" } as unknown as PolicyOp;
+    try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
+    catch (e) { expect((e as PolicyError).code).toBe("DENY_ADMIN_TRANSFER"); }
+  });
+
+  it("(iv) bulk/wildcard resourceId '*' → DENY_WILDCARD", () => {
+    const op: PolicyOp = { kind: "grant", targetUserId: OWNER_B, resourceKind: "model", resourceId: "*" };
+    try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
+    catch (e) { expect((e as PolicyError).code).toBe("DENY_WILDCARD"); }
+  });
+
+  it("(iv) category-kind grant → DENY_WILDCARD", () => {
+    const op: PolicyOp = { kind: "grant", targetUserId: OWNER_B, resourceKind: "model_category", resourceId: "all-models" };
+    try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
+    catch (e) { expect((e as PolicyError).code).toBe("DENY_WILDCARD"); }
+  });
+
+  it.each(["access.manage", "audit.read", "run.read_all"])(
+    "(iii) privileged skill grant '%s' → DENY_PRIVILEGED_SKILL",
+    (cap) => {
+      const op: PolicyOp = { kind: "grant", targetUserId: OWNER_B, resourceKind: "skill", resourceId: cap };
+      try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
+      catch (e) { expect((e as PolicyError).code).toBe("DENY_PRIVILEGED_SKILL"); }
+    },
+  );
+
+  it("allows an ordinary model/skill grant (control)", () => {
+    expect(() => validatePlan({ kind: "grant", targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx())).not.toThrow();
+    expect(() => validatePlan({ kind: "grant", targetUserId: OWNER_B, resourceKind: "skill", resourceId: "model.run" }, mgrCtx())).not.toThrow();
+  });
+});
+
+// ───────────────────────── AC-A09 grant/revoke transactional + immutable audit ─────────────────────────
+describe("AC-A09 grant/revoke transactional + immutable audit", () => {
+  it("grant: 授权行 + 审计行同时落库，返回审计 id", async () => {
+    const s = seeded();
+    const id = await grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx());
+    expect(id).toMatch(/^evt-/);
+    const g = s.tables.access_grants.find((r) => r.subject_user_id === OWNER_B && r.resource_id === "blth-dcf");
+    expect(g).toBeTruthy();
+    expect(g!.origin).toBe("admin_api");
+    expect(g!.granted_by).toBe(OWNER_A);
+    const audit = s.tables.admin_audit_events.find((r) => r.id === id);
+    expect(audit).toMatchObject({ event_type: "grant_created", actor: OWNER_A, subject_user_id: OWNER_B });
+    expect(audit!.detail).toMatchObject({ resource_id: "blth-dcf", correlation_id: "corr-1" });
+  });
+
+  it("grant: 审计写失败 → 补偿（授权行不落库）+ 抛 AUDIT_WRITE_FAILED（原子性）", async () => {
+    const s = seeded();
+    s.breakAudit();
+    await expect(
+      grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()),
+    ).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    const g = s.tables.access_grants.find((r) => r.resource_id === "blth-dcf");
+    expect(g).toBeUndefined(); // 已补偿回滚
+    expect(s.tables.admin_audit_events.length).toBe(0);
+  });
+
+  it("revoke: 移除授权行 + 追加审计行", async () => {
+    const s = seeded();
+    const id = await revokeWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx());
+    expect(s.tables.access_grants.find((r) => r.subject_user_id === OWNER_B && r.resource_id === "msm")).toBeUndefined();
+    expect(s.tables.admin_audit_events.find((r) => r.id === id)?.event_type).toBe("grant_revoked");
+  });
+
+  it("revoke: 审计写失败 → 补偿（被撤销的授权行复原）", async () => {
+    const s = seeded();
+    s.breakAudit();
+    await expect(
+      revokeWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx()),
+    ).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    expect(s.tables.access_grants.find((r) => r.subject_user_id === OWNER_B && r.resource_id === "msm")).toBeTruthy();
+  });
+
+  it("审计只增不改：多次变更后审计行单调增长，从不被 update/delete", async () => {
+    const s = seeded();
+    await grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx());
+    const afterOne = s.tables.admin_audit_events.length;
+    await revokeWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx());
+    expect(s.tables.admin_audit_events.length).toBe(afterOne + 1);
+  });
+});
+
+// ───────────────────────── approve/reject transactional ─────────────────────────
+describe("approve/reject registration transactional + audited", () => {
+  it("approve: status→active + 审计", async () => {
+    const s = seeded();
+    const id = await approveRegistrationWith(s.client, OWNER_B, mgrCtx());
+    expect(s.tables.profiles.find((p) => p.id === OWNER_B)!.status).toBe("active");
+    expect(s.tables.admin_audit_events.find((r) => r.id === id)?.event_type).toBe("registration_approved");
+  });
+
+  it("reject: 审计失败 → 补偿（status 复原为 pending）", async () => {
+    const s = seeded();
+    s.breakAudit();
+    await expect(rejectRegistrationWith(s.client, OWNER_B, mgrCtx())).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    expect(s.tables.profiles.find((p) => p.id === OWNER_B)!.status).toBe("pending");
+  });
+});
+
+// ───────────────────────── AC-A11 admin reads all owner data ─────────────────────────
+describe("AC-A11 admin reads all owner data", () => {
+  it("inspectOwnerData（admin）→ 返回 registration/permissions/usage/runs 四类", async () => {
+    const s = seeded();
+    const res = await inspectOwnerDataWith(s.client, OWNER_B, "support_investigation", adminCtx());
+    expect(res.data.registration).toMatchObject({ id: OWNER_B, status: "pending" });
+    expect(res.data.permissions.length).toBe(1);
+    expect(res.data.usage.length).toBe(1);
+    expect(res.data.runs.length).toBe(1);
+    expect(res.recordClasses).toEqual([...OWNER_RECORD_CLASSES]);
+  });
+});
+
+// ───────────────────────── AC-A12 every read audited + owner-to-owner denied ─────────────────────────
+describe("AC-A12 every admin read audited + owner-to-owner denied", () => {
+  it("每次读取写一条审计行（actor/target/purpose/record_classes/correlation_id）", async () => {
+    const s = seeded();
+    const res = await inspectOwnerDataWith(s.client, OWNER_B, "support_investigation", adminCtx({ correlationId: "corr-xyz" }));
+    const audit = s.tables.admin_audit_events.find((r) => r.id === res.auditEventId)!;
+    expect(audit).toMatchObject({ event_type: "owner_data_inspected", actor: ADMIN, subject_user_id: OWNER_B, purpose_code: "support_investigation" });
+    expect(audit.detail).toMatchObject({ record_classes: [...OWNER_RECORD_CLASSES], correlation_id: "corr-xyz" });
+  });
+
+  it("owner-to-owner（actor role=owner）→ DENY_OWNER_TO_OWNER，且不写审计、不返回数据", async () => {
+    const s = seeded();
+    await expect(
+      inspectOwnerDataWith(s.client, OWNER_B, "curiosity", mgrCtx()),
+    ).rejects.toMatchObject({ code: "DENY_OWNER_TO_OWNER" });
+    expect(s.tables.admin_audit_events.length).toBe(0);
+  });
+
+  it("缺 purpose → PURPOSE_REQUIRED（不写审计）", async () => {
+    const s = seeded();
+    await expect(inspectOwnerDataWith(s.client, OWNER_B, "", adminCtx())).rejects.toMatchObject({ code: "PURPOSE_REQUIRED" });
+    expect(s.tables.admin_audit_events.length).toBe(0);
+  });
+
+  it("审计写失败 → 抛错，不把未审计的读交给调用方", async () => {
+    const s = seeded();
+    s.breakAudit();
+    await expect(inspectOwnerDataWith(s.client, OWNER_B, "support", adminCtx())).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+  });
+});
+
+describe("listUsersWith", () => {
+  it("返回全部 profiles，按 created_at 排序", async () => {
+    const s = seeded();
+    const users = await listUsersWith(s.client);
+    expect(users.map((u) => u.id)).toEqual([ADMIN, OWNER_A, OWNER_B]);
+  });
+});
