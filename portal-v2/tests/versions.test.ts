@@ -94,18 +94,17 @@ describe("fail-closed version resolution (ADR-002 / checker S2)", () => {
   });
 });
 
-describe("provisional labeling guard", () => {
-  it("provisional=true 时必须带非空 provisional_reason", () => {
-    if (isProvisional()) {
-      expect(typeof manifest.provisional_reason).toBe("string");
-      expect((manifest.provisional_reason ?? "").trim().length).toBeGreaterThan(0);
-    }
+describe("owner B1/Q5 version decision (2026-07-12, FINAL)", () => {
+  it("provisional 标注已随 owner 定稿移除，决策记录在 version_decision", () => {
+    expect(isProvisional()).toBe(false);
+    expect(typeof (manifest as { version_decision?: string }).version_decision).toBe("string");
+    expect(((manifest as { version_decision?: string }).version_decision ?? "")).toMatch(/B1\/Q5/);
   });
 
-  it("版本 VALUES 为 PROVISIONAL —— 断言标注存在（值本身待 owner B1 确认）", () => {
-    // 明确标注：以下版本号取值是临时的，等待 owner B1 复核后可能变化。
-    expect(isProvisional()).toBe(true);
-    expect(getActiveRelease("blth-dcf")!.version).toBe("1.0.0"); // PROVISIONAL
-    expect(getActiveRelease("income-hold")!.version).toBe("0.9.0"); // PROVISIONAL
+  it("版本值 = owner 决定：blth-dcf 1.0.0，其余四个 0.9.0", () => {
+    expect(getActiveRelease("blth-dcf")!.version).toBe("1.0.0");
+    for (const id of ["msm", "dc-idc", "logistics-dev-core", "income-hold"]) {
+      expect(getActiveRelease(id)!.version).toBe("0.9.0");
+    }
   });
 });

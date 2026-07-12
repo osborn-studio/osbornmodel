@@ -6,7 +6,7 @@
  * 属于测试/构建期不变量（见 tests/support/engineDigest.ts + tests/versions），
  * 不在运行路径内。
  *
- * 版本 VALUES 目前为 PROVISIONAL（`provisional: true`），等待 owner B1 复核；
+ * 版本 VALUES 已由 owner B1/Q5 定稿（2026-07-12，manifest.version_decision）；
  * 本加载器与所有机制对具体版本号取值无关（value-agnostic）。
  */
 import releasesData from "./releases.json";
@@ -35,8 +35,10 @@ export interface ReleaseRecord {
 
 export interface ReleasesManifest {
   schema: string;
-  provisional: boolean;
+  provisional?: boolean;
   provisional_reason?: string;
+  /** owner B1/Q5 定稿记录（取代 provisional 标注）。 */
+  version_decision?: string;
   sharedEngineFiles: string[];
   sourceCommitSha: string;
   releases: ReleaseRecord[];
