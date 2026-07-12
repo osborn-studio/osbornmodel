@@ -1,0 +1,387 @@
+{
+  "schema": "osbornmodel.baseline-manifest.v0",
+  "contract_id": "ct_769aa4e5bb41",
+  "baseline_commit": "da2a77901ad28a4921664deff0f4238586d5103a",
+  "generated_for": "OsbornModel Increment 0 baseline evidence (docs/fixtures only)",
+  "id": "income-hold",
+  "title": "收购持有型（Income & Hold）",
+  "currency": "CNY",
+  "field_count": 26,
+  "output_count": 10,
+  "field_inventory": [
+    {
+      "key": "leasable_area",
+      "label": "可租面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 8000
+    },
+    {
+      "key": "acquisition_price",
+      "label": "收购价",
+      "type": "currency",
+      "unit": null,
+      "group": "General 物业",
+      "default": 80000000
+    },
+    {
+      "key": "rent_psm_month",
+      "label": "月租金单价",
+      "type": "number",
+      "unit": "元/m²/月",
+      "group": "Income 租金",
+      "default": 100
+    },
+    {
+      "key": "occupancy",
+      "label": "出租率",
+      "type": "percent",
+      "unit": null,
+      "group": "Income 租金",
+      "default": 0.95
+    },
+    {
+      "key": "rent_growth",
+      "label": "年租金增长",
+      "type": "percent",
+      "unit": null,
+      "group": "Income 租金",
+      "default": 0.03
+    },
+    {
+      "key": "opex_ratio",
+      "label": "运营成本率",
+      "type": "percent",
+      "unit": null,
+      "group": "OpEx 运营成本",
+      "default": 0.25
+    },
+    {
+      "key": "property_tax",
+      "label": "物业税",
+      "type": "currency",
+      "unit": null,
+      "group": "OpEx 运营成本",
+      "default": 0
+    },
+    {
+      "key": "land_tax",
+      "label": "土地税",
+      "type": "currency",
+      "unit": null,
+      "group": "OpEx 运营成本",
+      "default": 0
+    },
+    {
+      "key": "pm_fee",
+      "label": "物管费",
+      "type": "currency",
+      "unit": null,
+      "group": "OpEx 运营成本",
+      "default": 0
+    },
+    {
+      "key": "stamp_duty",
+      "label": "印花/契税",
+      "type": "percent",
+      "unit": null,
+      "group": "Acquisition 收购费用",
+      "default": 0.05
+    },
+    {
+      "key": "acq_commission",
+      "label": "收购佣金",
+      "type": "percent",
+      "unit": null,
+      "group": "Acquisition 收购费用",
+      "default": 0.01
+    },
+    {
+      "key": "other_acq",
+      "label": "其他收购费用",
+      "type": "currency",
+      "unit": null,
+      "group": "Acquisition 收购费用",
+      "default": 200000
+    },
+    {
+      "key": "hold_years",
+      "label": "持有期",
+      "type": "integer",
+      "unit": "年",
+      "group": "Holding 持有期",
+      "default": 5
+    },
+    {
+      "key": "start_date",
+      "label": "起始日",
+      "type": "date",
+      "unit": null,
+      "group": "Holding 持有期",
+      "default": "2026-01-01"
+    },
+    {
+      "key": "loan_ltv",
+      "label": "LTV",
+      "type": "percent",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": 0.5
+    },
+    {
+      "key": "interest_rate",
+      "label": "利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": 0.06
+    },
+    {
+      "key": "facility_fee",
+      "label": "手续费",
+      "type": "percent",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": 0.01
+    },
+    {
+      "key": "loan_term_years",
+      "label": "贷款年限",
+      "type": "integer",
+      "unit": "年",
+      "group": "Financing 融资",
+      "default": 10
+    },
+    {
+      "key": "amortization",
+      "label": "还款方式",
+      "type": "select",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": "interest_only",
+      "options": [
+        "interest_only",
+        "amortizing"
+      ]
+    },
+    {
+      "key": "exit_method",
+      "label": "退出方式",
+      "type": "select",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": "cap_rate",
+      "options": [
+        "cap_rate",
+        "fixed_price"
+      ]
+    },
+    {
+      "key": "exit_cap_rate",
+      "label": "退出资本化率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.05,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "exit_price",
+      "label": "退出售价",
+      "type": "currency",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "price_growth",
+      "label": "年升值率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.03,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "selling_costs",
+      "label": "退出费用",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.02
+    },
+    {
+      "key": "cit",
+      "label": "经营所得税 CIT",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税",
+      "default": 0.25
+    },
+    {
+      "key": "withholding_tax",
+      "label": "预提税",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税",
+      "default": 0.1
+    }
+  ],
+  "output_inventory": [
+    {
+      "key": "going_in_yield",
+      "label": "入手毛收益率",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "net_yield",
+      "label": "净收益率",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "cash_on_cash",
+      "label": "首年现金回报率",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "equity_multiple",
+      "label": "股本倍数 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "noi_y1",
+      "label": "第1年 NOI",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "acq_total",
+      "label": "含费收购总额",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "equity_0",
+      "label": "初始股本",
+      "format": "currency",
+      "emphasis": false
+    }
+  ],
+  "golden_fixture_inventory": {
+    "files": [],
+    "note": "NO golden or characterization test file exists. Only reference in the test tree is entitlement gating (tests/access/entitlements.test.ts:23,26 — access control, not compute outputs). All outputs are uncovered. See income-hold-gap.md (ADR-004).",
+    "total_cases": 0
+  },
+  "per_output_verification_maturity": [
+    {
+      "key": "going_in_yield",
+      "label": "入手毛收益率",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "net_yield",
+      "label": "净收益率",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "cash_on_cash",
+      "label": "首年现金回报率",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "equity_multiple",
+      "label": "股本倍数 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "noi_y1",
+      "label": "第1年 NOI",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "acq_total",
+      "label": "含费收购总额",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    },
+    {
+      "key": "equity_0",
+      "label": "初始股本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no compute-output test exists for income-hold"
+    }
+  ],
+  "maturity_counts": {
+    "excel_verified": 0,
+    "characterization": 0,
+    "invariant_only": 0,
+    "uncovered": 10
+  }
+}

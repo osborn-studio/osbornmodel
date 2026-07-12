@@ -1,0 +1,331 @@
+{
+  "schema": "osbornmodel.baseline-manifest.v0",
+  "contract_id": "ct_769aa4e5bb41",
+  "baseline_commit": "da2a77901ad28a4921664deff0f4238586d5103a",
+  "generated_for": "OsbornModel Increment 0 baseline evidence (docs/fixtures only)",
+  "id": "dc-idc",
+  "title": "数据中心（IDC）开发持有",
+  "currency": "CNY",
+  "field_count": 18,
+  "output_count": 11,
+  "field_inventory": [
+    {
+      "key": "it_load_mw",
+      "label": "总 IT 负荷",
+      "type": "number",
+      "unit": "MW",
+      "group": "Scale 规模与能效",
+      "default": 10
+    },
+    {
+      "key": "pue",
+      "label": "电能使用效率 PUE",
+      "type": "number",
+      "unit": null,
+      "group": "Scale 规模与能效",
+      "default": 1.4
+    },
+    {
+      "key": "build_cost_per_mw",
+      "label": "单 MW 建设投资",
+      "type": "number",
+      "unit": "万元/MW",
+      "group": "CapEx 投资",
+      "default": 4000
+    },
+    {
+      "key": "it_capex_per_mw",
+      "label": "IT 设备投资",
+      "type": "number",
+      "unit": "万元/MW",
+      "group": "CapEx 投资",
+      "default": 0
+    },
+    {
+      "key": "land_cost",
+      "label": "土地+前期",
+      "type": "number",
+      "unit": "万元",
+      "group": "CapEx 投资",
+      "default": 5000
+    },
+    {
+      "key": "construction_years",
+      "label": "建设期",
+      "type": "integer",
+      "unit": "年",
+      "group": "Timing 工期",
+      "default": 1
+    },
+    {
+      "key": "hold_years",
+      "label": "运营持有期",
+      "type": "integer",
+      "unit": "年",
+      "group": "Timing 工期",
+      "default": 8
+    },
+    {
+      "key": "ramp_years",
+      "label": "上架率爬坡年数",
+      "type": "integer",
+      "unit": "年",
+      "group": "Timing 工期",
+      "default": 3
+    },
+    {
+      "key": "stable_occupancy",
+      "label": "稳定上架率",
+      "type": "percent",
+      "unit": null,
+      "group": "Timing 工期",
+      "default": 0.9
+    },
+    {
+      "key": "rent_per_kw_month",
+      "label": "机柜租金",
+      "type": "number",
+      "unit": "元/kW/月",
+      "group": "Revenue 收入与运营",
+      "default": 900
+    },
+    {
+      "key": "electricity_price",
+      "label": "电价",
+      "type": "number",
+      "unit": "元/kWh",
+      "group": "Revenue 收入与运营",
+      "default": 0.7
+    },
+    {
+      "key": "power_resale_margin",
+      "label": "转售电费毛利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Revenue 收入与运营",
+      "default": 0.05
+    },
+    {
+      "key": "opex_pct_of_revenue",
+      "label": "运维 OpEx 占收入比",
+      "type": "percent",
+      "unit": null,
+      "group": "Revenue 收入与运营",
+      "default": 0.12
+    },
+    {
+      "key": "ltv",
+      "label": "贷款比例 LTV",
+      "type": "percent",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": 0.5
+    },
+    {
+      "key": "loan_rate",
+      "label": "贷款年利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Financing 融资",
+      "default": 0.055
+    },
+    {
+      "key": "loan_term_years",
+      "label": "贷款期限",
+      "type": "integer",
+      "unit": "年",
+      "group": "Financing 融资",
+      "default": 8
+    },
+    {
+      "key": "tax_rate",
+      "label": "所得税率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit & Tax 退出与税",
+      "default": 0.25
+    },
+    {
+      "key": "exit_cap_rate",
+      "label": "退出资本化率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit & Tax 退出与税",
+      "default": 0.08
+    }
+  ],
+  "output_inventory": [
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "moic",
+      "label": "股本倍数 MOIC",
+      "format": "x",
+      "emphasis": true
+    },
+    {
+      "key": "yoc_stable",
+      "label": "稳定期 YoC",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "ebitda_margin",
+      "label": "EBITDA 利润率",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "payback_years",
+      "label": "回本年限",
+      "format": "number",
+      "emphasis": false
+    },
+    {
+      "key": "stable_noi",
+      "label": "稳定期 NOI",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "capex_total",
+      "label": "总投资",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "equity",
+      "label": "股本",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "loan",
+      "label": "贷款",
+      "format": "currency",
+      "emphasis": false
+    }
+  ],
+  "golden_fixture_inventory": {
+    "files": [
+      {
+        "file": "portal-v2/tests/dc-idc.golden.test.ts",
+        "cases": 12,
+        "note": "File header (:13-14) states 源真值 Excel 未提供 (source-of-truth Excel NOT provided). NO output is excel_verified; coverage is invariants (accounting identities, bounds, directionality) + engine-calibrated baseline only."
+      }
+    ],
+    "total_cases": 12
+  },
+  "per_output_verification_maturity": [
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:67 (finite), :71 (> unlevered_irr)"
+    },
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:66 (finite)"
+    },
+    {
+      "key": "moic",
+      "label": "股本倍数 MOIC",
+      "format": "x",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:74 (>1)"
+    },
+    {
+      "key": "yoc_stable",
+      "label": "稳定期 YoC",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:52-53 (in (0,1)), :70 (> loan_rate)"
+    },
+    {
+      "key": "ebitda_margin",
+      "label": "EBITDA 利润率",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:56-57 (in (0,1))"
+    },
+    {
+      "key": "payback_years",
+      "label": "回本年限",
+      "format": "number",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.payback_years (console-print only :30)"
+    },
+    {
+      "key": "stable_noi",
+      "label": "稳定期 NOI",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.stable_noi (console-print only :24)"
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:60 (>0)"
+    },
+    {
+      "key": "capex_total",
+      "label": "总投资",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:39 (>0), :43 & :46 (identity: equity+loan == capex_total)"
+    },
+    {
+      "key": "equity",
+      "label": "股本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:43 (identity: equity == capex_total*(1-ltv))"
+    },
+    {
+      "key": "loan",
+      "label": "贷款",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/dc-idc.golden.test.ts:46 (identity: loan+equity == capex_total)"
+    }
+  ],
+  "maturity_counts": {
+    "excel_verified": 0,
+    "characterization": 0,
+    "invariant_only": 9,
+    "uncovered": 2
+  }
+}
