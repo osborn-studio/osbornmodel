@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { readSupabaseEnv } from "@/lib/supabase/env";
-import { decideGate, type LifecycleStatus } from "@/lib/access/gate";
+import { decideGate, isPublicPath, lifecycleMessage, type LifecycleStatus } from "@/lib/access/gate";
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.svg).*)"],
@@ -24,10 +24,10 @@ export async function proxy(req: NextRequest) {
   const user = data?.user;
   const hasSession = Boolean(user);
 
-  // 生命周期状态：仅在有会话且目标非公共路径时才需要（省一次查询）。
+  // 生命周期状态：仅在有会话且目标非公共路径时才查询（兑现"省一次查询"，cross-review N1）。
   // RA-1 拥有 profiles.status 列与 pending 触发器；RA-2 只读，不改 resolveUserWith。
   let status: LifecycleStatus | null | undefined = undefined;
-  if (hasSession && user) {
+  if (hasSession && user && !isPublicPath(req.nextUrl.pathname)) {
     const { data: profile } = await supabase
       .from("profiles")
       .select("status")
@@ -43,10 +43,11 @@ export async function proxy(req: NextRequest) {
   }
   if (decision.action === "blocked_lifecycle") {
     if (decision.kind === "api") {
-      const message =
-        decision.code === "ACCOUNT_DISABLED" ? "账号已停用" : "账号待激活，等待管理员审批";
-      // 语义与「权限不足(entitlement 403)」严格区分：这里不含升级/权限文案。
-      return NextResponse.json({ error: message, code: decision.code }, { status: 403 });
+      // 唯一真源 lifecycleMessage（S1）——语义与「权限不足(entitlement 403)」严格区分，不含升级/权限文案。
+      return NextResponse.json(
+        { error: lifecycleMessage(decision.code), code: decision.code },
+        { status: 403 },
+      );
     }
     const pendingUrl = req.nextUrl.clone();
     pendingUrl.pathname = "/pending";

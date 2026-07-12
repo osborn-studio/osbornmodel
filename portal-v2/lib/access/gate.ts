@@ -32,7 +32,8 @@ const PUBLIC_PREFIXES = [
   "/api/auth/",
 ];
 
-function isPublic(pathname: string): boolean {
+// 导出：供 proxy 在「非公共路径」才查 status（省一次查询），保持单一真源。
+export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
 }
 
@@ -41,8 +42,15 @@ function lifecycleCode(status?: LifecycleStatus | null): LifecycleCode {
   return status === "disabled" || status === "rejected" ? "ACCOUNT_DISABLED" : "ACCOUNT_PENDING";
 }
 
+// 生命周期拦截的用户可见文案（唯一真源）。proxy 与测试都引用此函数，
+// 避免 proxy 内联副本与断言脱节（cross-review S1）。严格不含升级/权限文案，
+// 与 entitlement 403 语义区分。
+export function lifecycleMessage(code: LifecycleCode): string {
+  return code === "ACCOUNT_DISABLED" ? "账号已停用" : "账号待激活，等待管理员审批";
+}
+
 export function decideGate(pathname: string, ctx: GateContext): GateDecision {
-  if (isPublic(pathname)) return { action: "pass" };
+  if (isPublicPath(pathname)) return { action: "pass" };
 
   const isApi = pathname.startsWith("/api/");
   if (!ctx.hasSession) {

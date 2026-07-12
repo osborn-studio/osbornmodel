@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { fakeSupabase, type FakeClientOpts } from "./fake-supabase";
+import { lifecycleMessage } from "@/lib/access/gate";
 
 // 用一个可变 holder 注入每个测试各自的假 client；routes 全部经由 supabaseServer() 取 client。
 let nextClient: any = fakeSupabase();
@@ -133,9 +134,10 @@ describe("AC-A10 auth/lifecycle bodies carry NO entitlement messaging", () => {
     setClient({ updateUser: { data: {}, error: { status: 401, message: "session missing" } } });
     assertNoEntitlementLeak("reset-expired", await (await reset(jsonReq("http://x/api/auth/reset", { password: "newpass1" }))).text());
 
-    // 生命周期拦截文案（与 proxy 中一致）也纳入 denylist 断言。
-    assertNoEntitlementLeak("lifecycle-pending", "账号待激活，等待管理员审批");
-    assertNoEntitlementLeak("lifecycle-disabled", "账号已停用");
+    // 生命周期拦截文案：断言 proxy 实际使用的唯一真源 lifecycleMessage 的输出（cross-review S1），
+    // 而非硬编码副本——未来 proxy 文案回归会被此断言抓到。
+    assertNoEntitlementLeak("lifecycle-pending", lifecycleMessage("ACCOUNT_PENDING"));
+    assertNoEntitlementLeak("lifecycle-disabled", lifecycleMessage("ACCOUNT_DISABLED"));
     expect(collected.length).toBeGreaterThanOrEqual(5);
   });
 });
