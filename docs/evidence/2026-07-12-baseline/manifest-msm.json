@@ -1,0 +1,523 @@
+{
+  "schema": "osbornmodel.baseline-manifest.v0",
+  "contract_id": "ct_769aa4e5bb41",
+  "baseline_commit": "da2a77901ad28a4921664deff0f4238586d5103a",
+  "generated_for": "OsbornModel Increment 0 baseline evidence (docs/fixtures only)",
+  "id": "msm",
+  "title": "MSM 开发销售型项目（UW Model）",
+  "currency": "AUD",
+  "field_count": 38,
+  "output_count": 13,
+  "field_inventory": [
+    {
+      "key": "land_area",
+      "label": "地块面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 产品/地块",
+      "default": 488.5
+    },
+    {
+      "key": "gfa",
+      "label": "GFA 建筑面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 产品/地块",
+      "default": 1914
+    },
+    {
+      "key": "condo_area",
+      "label": "可售公寓面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 产品/地块",
+      "default": 960
+    },
+    {
+      "key": "retail_area",
+      "label": "零售面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 产品/地块",
+      "default": 154
+    },
+    {
+      "key": "land_cost",
+      "label": "土地价",
+      "type": "currency",
+      "unit": "AUD",
+      "group": "Cost 成本",
+      "default": 15596330
+    },
+    {
+      "key": "land_deposit_pct",
+      "label": "土地定金比例",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.1
+    },
+    {
+      "key": "acq_commission",
+      "label": "收购佣金",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.02
+    },
+    {
+      "key": "stamp_duty",
+      "label": "印花/契税",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.07
+    },
+    {
+      "key": "hard_cost",
+      "label": "建安硬成本",
+      "type": "currency",
+      "unit": "AUD",
+      "group": "Cost 成本",
+      "default": 7800000
+    },
+    {
+      "key": "soft_cost",
+      "label": "建安软成本",
+      "type": "currency",
+      "unit": "AUD",
+      "group": "Cost 成本",
+      "default": 600000
+    },
+    {
+      "key": "construction_profit",
+      "label": "施工利润率",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.15
+    },
+    {
+      "key": "dm_fee",
+      "label": "开发管理费",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.05
+    },
+    {
+      "key": "analysis_start",
+      "label": "分析起始",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2026-04-15"
+    },
+    {
+      "key": "land_deposit_date",
+      "label": "土地定金日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2026-04-15"
+    },
+    {
+      "key": "land_settle_date",
+      "label": "土地结算日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2026-07-15"
+    },
+    {
+      "key": "construction_start",
+      "label": "开工日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2026-09-01"
+    },
+    {
+      "key": "construction_months",
+      "label": "施工期",
+      "type": "integer",
+      "unit": "月",
+      "group": "Timing 时间",
+      "default": 18
+    },
+    {
+      "key": "completion_date",
+      "label": "完工日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2028-02-29"
+    },
+    {
+      "key": "exit_date",
+      "label": "退出完成日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2028-06-28"
+    },
+    {
+      "key": "delay_months",
+      "label": "整体顺延月数",
+      "type": "integer",
+      "unit": "月",
+      "group": "Timing 时间",
+      "default": 0
+    },
+    {
+      "key": "condo_price_psm",
+      "label": "公寓单价",
+      "type": "currency",
+      "unit": "AUD/m²",
+      "group": "Sale & Exit 销售/退出",
+      "default": 40000
+    },
+    {
+      "key": "condo_units",
+      "label": "公寓套数",
+      "type": "integer",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": 6
+    },
+    {
+      "key": "condo_unit_area",
+      "label": "单套公寓面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "Sale & Exit 销售/退出",
+      "default": 160
+    },
+    {
+      "key": "condo_sales_per_month",
+      "label": "每月去化套数",
+      "type": "integer",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": 2
+    },
+    {
+      "key": "retail_price_psm",
+      "label": "零售单价",
+      "type": "currency",
+      "unit": "AUD/m²",
+      "group": "Sale & Exit 销售/退出",
+      "default": 30000
+    },
+    {
+      "key": "retail_units",
+      "label": "零售套数",
+      "type": "integer",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": 1
+    },
+    {
+      "key": "sales_commission",
+      "label": "销售佣金",
+      "type": "percent",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": 0.02
+    },
+    {
+      "key": "gst",
+      "label": "GST 税率",
+      "type": "percent",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": 0.1
+    },
+    {
+      "key": "applyGST",
+      "label": "计提 GST",
+      "type": "select",
+      "unit": null,
+      "group": "Sale & Exit 销售/退出",
+      "default": "off",
+      "options": [
+        "off",
+        "on"
+      ]
+    },
+    {
+      "key": "loan_ltc",
+      "label": "贷款 LTC",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.6
+    },
+    {
+      "key": "interest_rate",
+      "label": "贷款利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.095
+    },
+    {
+      "key": "facility_fee",
+      "label": "贷款手续费",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.02
+    },
+    {
+      "key": "investor_equity",
+      "label": "投资人股本",
+      "type": "currency",
+      "unit": "AUD",
+      "group": "Capital 资本结构",
+      "default": 7200000
+    },
+    {
+      "key": "cit",
+      "label": "经营所得税 CIT",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税与分配",
+      "default": 0.3
+    },
+    {
+      "key": "withholding_tax",
+      "label": "预提税",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税与分配",
+      "default": 0.1
+    },
+    {
+      "key": "trading_tax",
+      "label": "交易税",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税与分配",
+      "default": 0.07
+    },
+    {
+      "key": "distributed_via_trading",
+      "label": "经贸易分配比例",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税与分配",
+      "default": 0.9
+    },
+    {
+      "key": "retained_onshore",
+      "label": "境内留存比例",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税与分配",
+      "default": 0.1
+    }
+  ],
+  "output_inventory": [
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "investor_irr",
+      "label": "投资人 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "unlevered_moic",
+      "label": "无杠杆 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "levered_moic",
+      "label": "杠杆 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "investor_moic",
+      "label": "投资人 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "developer_irr",
+      "label": "开发商 IRR",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "developer_moic",
+      "label": "开发商 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "total_cost",
+      "label": "总成本",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "exit_proceeds",
+      "label": "退出收入",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "loan_amount",
+      "label": "贷款额",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "total_equity_levered",
+      "label": "杠杆总股本",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "financing_costs",
+      "label": "财务费用",
+      "format": "currency",
+      "emphasis": false
+    }
+  ],
+  "golden_fixture_inventory": {
+    "files": [
+      {
+        "file": "portal-v2/tests/msm.golden.test.ts",
+        "cases": 12,
+        "note": "Source Excel (MSM Project UW Model.xlsx) NOT delivered; two-layer style — layer A strict replication of §5.7 cost scalars, layer B engine-calibrated baseline (toBeCloseTo) for headline returns."
+      }
+    ],
+    "total_cases": 12
+  },
+  "per_output_verification_maturity": [
+    {
+      "key": "unlevered_irr",
+      "label": "无杠杆 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "characterization",
+      "evidence": "tests/msm.golden.test.ts:72 (toBeCloseTo(0.32,2) engine baseline; spec §5.7 target 0.337 NOT asserted)"
+    },
+    {
+      "key": "levered_irr",
+      "label": "杠杆 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "characterization",
+      "evidence": "tests/msm.golden.test.ts:75 (toBeCloseTo(0.57,2) baseline); invariant :87-88 (finite, > unlevered_irr)"
+    },
+    {
+      "key": "investor_irr",
+      "label": "投资人 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "characterization",
+      "evidence": "tests/msm.golden.test.ts:81 (toBeCloseTo(0.58,1) baseline; spec target 0.506 NOT asserted)"
+    },
+    {
+      "key": "unlevered_moic",
+      "label": "无杠杆 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/msm.golden.test.ts:64-65 (|o - 1.50| <= 0.01 vs §5.7); invariant :89 (>1)"
+    },
+    {
+      "key": "levered_moic",
+      "label": "杠杆 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "characterization",
+      "evidence": "tests/msm.golden.test.ts:78 (toBeCloseTo(2.01,1) baseline; spec target 1.87 NOT asserted)"
+    },
+    {
+      "key": "investor_moic",
+      "label": "投资人 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "characterization",
+      "evidence": "tests/msm.golden.test.ts:84 (toBeCloseTo(2.2,1) baseline; spec target 1.71 NOT asserted)"
+    },
+    {
+      "key": "developer_irr",
+      "label": "开发商 IRR",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.developer_irr in tests/msm.golden.test.ts"
+    },
+    {
+      "key": "developer_moic",
+      "label": "开发商 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.developer_moic in tests/msm.golden.test.ts"
+    },
+    {
+      "key": "total_cost",
+      "label": "总成本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/msm.golden.test.ts:55-56 (|o - 27,080,000| <= 1 vs §5.7)"
+    },
+    {
+      "key": "exit_proceeds",
+      "label": "退出收入",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/msm.golden.test.ts:58-59 (|o - 43,020,000| <= 1 vs §5.7)"
+    },
+    {
+      "key": "loan_amount",
+      "label": "贷款额",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/msm.golden.test.ts:61-62 (|o - 16,248,000| <= 1 vs §5.7)"
+    },
+    {
+      "key": "total_equity_levered",
+      "label": "杠杆总股本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.total_equity_levered in tests/msm.golden.test.ts"
+    },
+    {
+      "key": "financing_costs",
+      "label": "财务费用",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.financing_costs in tests/msm.golden.test.ts"
+    }
+  ],
+  "maturity_counts": {
+    "excel_verified": 4,
+    "characterization": 5,
+    "invariant_only": 0,
+    "uncovered": 4
+  }
+}

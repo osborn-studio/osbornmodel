@@ -1,0 +1,363 @@
+{
+  "schema": "osbornmodel.baseline-manifest.v0",
+  "contract_id": "ct_769aa4e5bb41",
+  "baseline_commit": "da2a77901ad28a4921664deff0f4238586d5103a",
+  "generated_for": "OsbornModel Increment 0 baseline evidence (docs/fixtures only)",
+  "id": "blth-dcf",
+  "title": "百利天恒 综合 DCF 估值",
+  "currency": "CNY",
+  "field_count": 22,
+  "output_count": 11,
+  "field_inventory": [
+    {
+      "key": "wacc",
+      "label": "WACC",
+      "type": "percent",
+      "unit": null,
+      "group": "DCF 假设",
+      "default": 0.1
+    },
+    {
+      "key": "g",
+      "label": "永续增长率 g",
+      "type": "percent",
+      "unit": null,
+      "group": "DCF 假设",
+      "default": 0.03
+    },
+    {
+      "key": "shares",
+      "label": "总股本",
+      "type": "number",
+      "unit": "亿股",
+      "group": "DCF 假设",
+      "default": 4.13
+    },
+    {
+      "key": "tax_rate",
+      "label": "所得税率",
+      "type": "percent",
+      "unit": null,
+      "group": "DCF 假设",
+      "default": 0.15
+    },
+    {
+      "key": "net_debt_adj",
+      "label": "净负债调整",
+      "type": "number",
+      "unit": "亿元",
+      "group": "DCF 假设",
+      "default": -23.28
+    },
+    {
+      "key": "hk_ipo",
+      "label": "港股 IPO 增厚",
+      "type": "number",
+      "unit": "亿元",
+      "group": "DCF 假设",
+      "default": 30
+    },
+    {
+      "key": "gross_margin",
+      "label": "毛利率",
+      "type": "percent",
+      "unit": null,
+      "group": "经营假设",
+      "default": 0.73
+    },
+    {
+      "key": "sga_pct",
+      "label": "销售费用率",
+      "type": "percent",
+      "unit": null,
+      "group": "经营假设",
+      "default": 0.3
+    },
+    {
+      "key": "mgmt_pct",
+      "label": "管理费用率",
+      "type": "percent",
+      "unit": null,
+      "group": "经营假设",
+      "default": 0.1
+    },
+    {
+      "key": "rd_pct",
+      "label": "研发费用率(2029+)",
+      "type": "percent",
+      "unit": null,
+      "group": "经营假设",
+      "default": 0.15
+    },
+    {
+      "key": "exchange",
+      "label": "汇率 USD→CNY",
+      "type": "number",
+      "unit": null,
+      "group": "经营假设",
+      "default": 7.2
+    },
+    {
+      "key": "generics_base",
+      "label": "仿制药起始收入",
+      "type": "number",
+      "unit": "亿元",
+      "group": "经营假设",
+      "default": 2
+    },
+    {
+      "key": "cn_nsclc_ceiling",
+      "label": "CN肺癌 峰值市占率",
+      "type": "percent",
+      "unit": null,
+      "group": "CN 非小细胞肺癌",
+      "default": 0.85
+    },
+    {
+      "key": "cn_nsclc_launchPrice",
+      "label": "CN肺癌 年治疗费",
+      "type": "number",
+      "unit": "元",
+      "group": "CN 非小细胞肺癌",
+      "default": 150000
+    },
+    {
+      "key": "cn_breast_ceiling",
+      "label": "CN乳腺癌 峰值市占率",
+      "type": "percent",
+      "unit": null,
+      "group": "CN 乳腺癌",
+      "default": 0.85
+    },
+    {
+      "key": "cn_breast_launchPrice",
+      "label": "CN乳腺癌 年治疗费",
+      "type": "number",
+      "unit": "元",
+      "group": "CN 乳腺癌",
+      "default": 150000
+    },
+    {
+      "key": "cn_npc_ceiling",
+      "label": "CN鼻咽癌 峰值市占率",
+      "type": "percent",
+      "unit": null,
+      "group": "CN 鼻咽癌",
+      "default": 0.88
+    },
+    {
+      "key": "cn_npc_launchPrice",
+      "label": "CN鼻咽癌 年治疗费",
+      "type": "number",
+      "unit": "元",
+      "group": "CN 鼻咽癌",
+      "default": 120000
+    },
+    {
+      "key": "us_nsclc_ceiling",
+      "label": "US肺癌 峰值市占率",
+      "type": "percent",
+      "unit": null,
+      "group": "US 非小细胞肺癌",
+      "default": 0.8
+    },
+    {
+      "key": "us_nsclc_launchPrice",
+      "label": "US肺癌 年治疗费",
+      "type": "number",
+      "unit": "$",
+      "group": "US 非小细胞肺癌",
+      "default": 220000
+    },
+    {
+      "key": "us_breast_ceiling",
+      "label": "US乳腺癌 峰值市占率",
+      "type": "percent",
+      "unit": null,
+      "group": "US 乳腺癌",
+      "default": 0.8
+    },
+    {
+      "key": "us_breast_launchPrice",
+      "label": "US乳腺癌 年治疗费",
+      "type": "number",
+      "unit": "$",
+      "group": "US 乳腺癌",
+      "default": 220000
+    }
+  ],
+  "output_inventory": [
+    {
+      "key": "per_share",
+      "label": "每股价值",
+      "format": "currency",
+      "emphasis": true
+    },
+    {
+      "key": "equity_value",
+      "label": "股权价值",
+      "format": "currency",
+      "emphasis": true
+    },
+    {
+      "key": "ev",
+      "label": "企业价值 EV",
+      "format": "currency",
+      "emphasis": true
+    },
+    {
+      "key": "peak_revenue",
+      "label": "峰值收入(2034)",
+      "format": "currency",
+      "emphasis": true
+    },
+    {
+      "key": "cn_peak",
+      "label": "CN 区峰值",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "us_peak",
+      "label": "US 区峰值",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "pv_fcf",
+      "label": "PV(明确期 FCF)",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "pv_terminal",
+      "label": "PV(终值)",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "tv",
+      "label": "终值 TV",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "wacc",
+      "label": "WACC",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "implied_npv_2034rev",
+      "label": "EV / 2034收入",
+      "format": "x",
+      "emphasis": false
+    }
+  ],
+  "golden_fixture_inventory": {
+    "files": [
+      {
+        "file": "portal-v2/tests/blth-dcf.golden.test.ts",
+        "cases": 13,
+        "note": "Genuinely Excel-golden on the revenue engine: §J golden values embedded from 百利天恒_综合估值模型_v6.38.xlsx, asserted ±5% (peak_revenue, cn_peak, us_peak, and the year-by-year total & CN-NSCLC revenue streams). DCF valuation outputs are checked only by internal accounting identities, NOT against an Excel per-share/EV golden."
+      }
+    ],
+    "total_cases": 13
+  },
+  "per_output_verification_maturity": [
+    {
+      "key": "per_share",
+      "label": "每股价值",
+      "format": "currency",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/blth-dcf.golden.test.ts:87 (identity: per_share == equity_value/shares), :95 (>0), :93 (sensitivity center == per_share); no Excel golden per-share asserted"
+    },
+    {
+      "key": "equity_value",
+      "label": "股权价值",
+      "format": "currency",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/blth-dcf.golden.test.ts:87 (participates in per_share == equity_value/shares identity); magnitude not asserted vs golden"
+    },
+    {
+      "key": "ev",
+      "label": "企业价值 EV",
+      "format": "currency",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/blth-dcf.golden.test.ts:84 (identity: ev == pv_fcf+pv_terminal), :103 (terminal share <95%)"
+    },
+    {
+      "key": "peak_revenue",
+      "label": "峰值收入(2034)",
+      "format": "currency",
+      "emphasis": true,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/blth-dcf.golden.test.ts:62 (within ±5% of §J golden 308.5)"
+    },
+    {
+      "key": "cn_peak",
+      "label": "CN 区峰值",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/blth-dcf.golden.test.ts:73 (within ±5% of §J golden 98.3)"
+    },
+    {
+      "key": "us_peak",
+      "label": "US 区峰值",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/blth-dcf.golden.test.ts:76 (within ±5% of §J golden 211.2)"
+    },
+    {
+      "key": "pv_fcf",
+      "label": "PV(明确期 FCF)",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/blth-dcf.golden.test.ts:84 (participates in ev == pv_fcf+pv_terminal identity)"
+    },
+    {
+      "key": "pv_terminal",
+      "label": "PV(终值)",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/blth-dcf.golden.test.ts:84 (ev identity), :103 (pv_terminal/ev < 0.95)"
+    },
+    {
+      "key": "tv",
+      "label": "终值 TV",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.tv (console-print only :44)"
+    },
+    {
+      "key": "wacc",
+      "label": "WACC",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "echoed input; no assertion references o.wacc as an output"
+    },
+    {
+      "key": "implied_npv_2034rev",
+      "label": "EV / 2034收入",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.implied_npv_2034rev (console-print only :45)"
+    }
+  ],
+  "maturity_counts": {
+    "excel_verified": 3,
+    "characterization": 0,
+    "invariant_only": 5,
+    "uncovered": 3
+  }
+}

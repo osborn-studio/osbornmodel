@@ -1,0 +1,616 @@
+{
+  "schema": "osbornmodel.baseline-manifest.v0",
+  "contract_id": "ct_769aa4e5bb41",
+  "baseline_commit": "da2a77901ad28a4921664deff0f4238586d5103a",
+  "generated_for": "OsbornModel Increment 0 baseline evidence (docs/fixtures only)",
+  "id": "logistics-dev-core",
+  "title": "物流开发持有退出型（Logistics Develop-to-Core）",
+  "currency": "CNY",
+  "field_count": 51,
+  "output_count": 12,
+  "field_inventory": [
+    {
+      "key": "land_mu",
+      "label": "土地面积",
+      "type": "number",
+      "unit": "亩",
+      "group": "General 物业",
+      "default": 100.32
+    },
+    {
+      "key": "land_sqm",
+      "label": "土地面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 66880
+    },
+    {
+      "key": "gfa",
+      "label": "GFA 建筑面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 220209
+    },
+    {
+      "key": "warehouse_area",
+      "label": "仓库面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 153286
+    },
+    {
+      "key": "office_area",
+      "label": "办公/辅楼面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 7380
+    },
+    {
+      "key": "unleasable_area",
+      "label": "不可租面积",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 58843
+    },
+    {
+      "key": "gla",
+      "label": "可租面积 GLA",
+      "type": "number",
+      "unit": "m²",
+      "group": "General 物业",
+      "default": 160666
+    },
+    {
+      "key": "land_cost_per_mu",
+      "label": "土地单价",
+      "type": "currency",
+      "unit": "RMB/亩",
+      "group": "Cost 成本",
+      "default": 3000000
+    },
+    {
+      "key": "deed_stamp",
+      "label": "契税/印花",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.008133
+    },
+    {
+      "key": "construction_psm",
+      "label": "建安单价",
+      "type": "currency",
+      "unit": "RMB/m² GFA",
+      "group": "Cost 成本",
+      "default": 3315
+    },
+    {
+      "key": "dm_fee",
+      "label": "开发管理费",
+      "type": "percent",
+      "unit": null,
+      "group": "Cost 成本",
+      "default": 0.045
+    },
+    {
+      "key": "broker_dd_misc",
+      "label": "中介/尽调/杂费",
+      "type": "currency",
+      "unit": "RMB",
+      "group": "Cost 成本",
+      "default": 7250000
+    },
+    {
+      "key": "rent_effective_gla",
+      "label": "有效租金",
+      "type": "number",
+      "unit": "RMB/m²/日",
+      "group": "Operating 运营",
+      "default": 1.713
+    },
+    {
+      "key": "nominal_rental_pct",
+      "label": "名义租金率",
+      "type": "percent",
+      "unit": null,
+      "group": "Operating 运营",
+      "default": 0.7
+    },
+    {
+      "key": "rent_growth",
+      "label": "租金增长",
+      "type": "percent",
+      "unit": null,
+      "group": "Operating 运营",
+      "default": 0.04
+    },
+    {
+      "key": "stabilized_occupancy",
+      "label": "稳定出租率",
+      "type": "percent",
+      "unit": null,
+      "group": "Operating 运营",
+      "default": 0.95
+    },
+    {
+      "key": "property_expense",
+      "label": "物业支出",
+      "type": "number",
+      "unit": "RMB/m²/日",
+      "group": "Operating 运营",
+      "default": 0.08
+    },
+    {
+      "key": "insurance_psm",
+      "label": "保险",
+      "type": "number",
+      "unit": "RMB/m²/年",
+      "group": "Operating 运营",
+      "default": 5
+    },
+    {
+      "key": "land_use_tax",
+      "label": "土地使用税",
+      "type": "number",
+      "unit": "RMB/m²/年",
+      "group": "Operating 运营",
+      "default": 6
+    },
+    {
+      "key": "urban_re_tax",
+      "label": "城市房产税",
+      "type": "percent",
+      "unit": null,
+      "group": "Operating 运营",
+      "default": 0.12
+    },
+    {
+      "key": "am_fee",
+      "label": "运营方 AM 费",
+      "type": "percent",
+      "unit": null,
+      "group": "Operating 运营",
+      "default": 0.05
+    },
+    {
+      "key": "company_opex",
+      "label": "公司运营费",
+      "type": "currency",
+      "unit": "RMB/年",
+      "group": "Operating 运营",
+      "default": 2000000
+    },
+    {
+      "key": "annual_tax_penalty",
+      "label": "年度税务罚款",
+      "type": "currency",
+      "unit": "RMB/年",
+      "group": "Operating 运营",
+      "default": 0
+    },
+    {
+      "key": "land_date",
+      "label": "拿地日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2022-08-01"
+    },
+    {
+      "key": "construction_start",
+      "label": "开工日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2022-12-01"
+    },
+    {
+      "key": "construction_months",
+      "label": "施工期",
+      "type": "integer",
+      "unit": "月",
+      "group": "Timing 时间",
+      "default": 24
+    },
+    {
+      "key": "operations_start",
+      "label": "运营起始日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2025-01-01"
+    },
+    {
+      "key": "leaseup_months",
+      "label": "招租期",
+      "type": "integer",
+      "unit": "月",
+      "group": "Timing 时间",
+      "default": 12
+    },
+    {
+      "key": "stabilization_date",
+      "label": "稳定日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2025-12-01"
+    },
+    {
+      "key": "exit_date",
+      "label": "退出日",
+      "type": "date",
+      "unit": null,
+      "group": "Timing 时间",
+      "default": "2026-08-01"
+    },
+    {
+      "key": "hold_years",
+      "label": "持有期",
+      "type": "integer",
+      "unit": "年",
+      "group": "Timing 时间",
+      "default": 4
+    },
+    {
+      "key": "constr_ltc",
+      "label": "施工贷 LTC",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.58
+    },
+    {
+      "key": "constr_rate",
+      "label": "施工贷利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.05
+    },
+    {
+      "key": "constr_fee",
+      "label": "施工贷手续费",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.003
+    },
+    {
+      "key": "op_ltv",
+      "label": "经营贷 LTV",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.5
+    },
+    {
+      "key": "op_valuation",
+      "label": "稳定估值",
+      "type": "currency",
+      "unit": "RMB",
+      "group": "Capital 资本结构",
+      "default": 1396300000
+    },
+    {
+      "key": "op_rate",
+      "label": "经营贷利率",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.05
+    },
+    {
+      "key": "op_fee",
+      "label": "经营贷手续费",
+      "type": "percent",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": 0.003
+    },
+    {
+      "key": "op_drawdown_date",
+      "label": "经营贷提款日",
+      "type": "date",
+      "unit": null,
+      "group": "Capital 资本结构",
+      "default": "2026-06-01"
+    },
+    {
+      "key": "vat_rent",
+      "label": "VAT 租金(销项)",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税制",
+      "default": 0.09
+    },
+    {
+      "key": "vat_add",
+      "label": "VAT 附加",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税制",
+      "default": 0.12
+    },
+    {
+      "key": "cit",
+      "label": "经营所得税 CIT",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税制",
+      "default": 0.25
+    },
+    {
+      "key": "cgt_wht",
+      "label": "资本利得预提",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税制",
+      "default": 0.1
+    },
+    {
+      "key": "div_wht",
+      "label": "股息预提",
+      "type": "percent",
+      "unit": null,
+      "group": "Tax 税制",
+      "default": 0.1
+    },
+    {
+      "key": "exit_method",
+      "label": "退出方式",
+      "type": "select",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": "cap_rate",
+      "options": [
+        "cap_rate",
+        "fixed_price"
+      ]
+    },
+    {
+      "key": "exit_cap_rate",
+      "label": "退出资本化率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.049,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "exit_price",
+      "label": "退出售价",
+      "type": "currency",
+      "unit": "RMB",
+      "group": "Exit 退出",
+      "default": 0,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "price_growth",
+      "label": "年升值率",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.04,
+      "dependsOn": "exit_method"
+    },
+    {
+      "key": "disposition_cost",
+      "label": "处置费用",
+      "type": "percent",
+      "unit": null,
+      "group": "Exit 退出",
+      "default": 0.005
+    },
+    {
+      "key": "fund_pct",
+      "label": "基金出资比例",
+      "type": "percent",
+      "unit": null,
+      "group": "Promote JV 分配",
+      "default": 0.8
+    },
+    {
+      "key": "op_pct",
+      "label": "运营方出资比例",
+      "type": "percent",
+      "unit": null,
+      "group": "Promote JV 分配",
+      "default": 0.2
+    }
+  ],
+  "output_inventory": [
+    {
+      "key": "project_levered_irr",
+      "label": "项目杠杆 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "fund_post_promote_irr",
+      "label": "基金计提后 IRR",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "op_partner_irr",
+      "label": "运营方 IRR(含promote)",
+      "format": "pct",
+      "emphasis": true
+    },
+    {
+      "key": "project_levered_moic",
+      "label": "项目杠杆 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "fund_post_promote_moic",
+      "label": "基金 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "op_partner_moic",
+      "label": "运营方 MOIC",
+      "format": "x",
+      "emphasis": false
+    },
+    {
+      "key": "stab_yoc",
+      "label": "稳定 YoC",
+      "format": "pct",
+      "emphasis": false
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "total_dev_cost",
+      "label": "总开发成本",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "total_equity",
+      "label": "总股本",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "noi_stabilized",
+      "label": "稳定 NOI",
+      "format": "currency",
+      "emphasis": false
+    },
+    {
+      "key": "constr_loan",
+      "label": "施工贷额度",
+      "format": "currency",
+      "emphasis": false
+    }
+  ],
+  "golden_fixture_inventory": {
+    "files": [
+      {
+        "file": "portal-v2/tests/logistics.golden.test.ts",
+        "cases": 6,
+        "note": "Source Sample Model.xlsx NOT delivered; layer A strict replication of §5C.7 total_dev_cost & stab_yoc, layer B finiteness/directional invariants. Documented directional deviation: §5C.7 expects op-partner post-promote MOIC (2.13) > fund MOIC (1.90); this blended European-waterfall engine yields op < fund (test comment :65-68)."
+      }
+    ],
+    "total_cases": 6
+  },
+  "per_output_verification_maturity": [
+    {
+      "key": "project_levered_irr",
+      "label": "项目杠杆 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/logistics.golden.test.ts:54-55 (finite, >0); no golden value asserted"
+    },
+    {
+      "key": "fund_post_promote_irr",
+      "label": "基金计提后 IRR",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.fund_post_promote_irr (console-print only :33)"
+    },
+    {
+      "key": "op_partner_irr",
+      "label": "运营方 IRR(含promote)",
+      "format": "pct",
+      "emphasis": true,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/logistics.golden.test.ts:63 (finite); no golden value asserted"
+    },
+    {
+      "key": "project_levered_moic",
+      "label": "项目杠杆 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.project_levered_moic (console-print only :32)"
+    },
+    {
+      "key": "fund_post_promote_moic",
+      "label": "基金 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/logistics.golden.test.ts:61 (>1)"
+    },
+    {
+      "key": "op_partner_moic",
+      "label": "运营方 MOIC",
+      "format": "x",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/logistics.golden.test.ts:62 (>1); directional deviation vs fund documented :65-68"
+    },
+    {
+      "key": "stab_yoc",
+      "label": "稳定 YoC",
+      "format": "pct",
+      "emphasis": false,
+      "verification_maturity": "characterization",
+      "evidence": "tests/logistics.golden.test.ts:47-48 (|o - 0.07| <= 0.001 vs §5C.7). CAVEAT: rent_effective_gla driver reverse-calibrated to this target (defaults.ts:25) — assertion is strict-to-spec but not fully independent. | CTO final-review relabel: strict-to-spec but rent_effective_gla reverse-calibrated to the same 7.0% target (defaults.ts:25) — characterization is the honest ceiling until an independent Excel cell verifies it."
+    },
+    {
+      "key": "exit_value",
+      "label": "退出估值",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "invariant_only",
+      "evidence": "tests/logistics.golden.test.ts:57-58 (>0)"
+    },
+    {
+      "key": "total_dev_cost",
+      "label": "总开发成本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "excel_verified",
+      "evidence": "tests/logistics.golden.test.ts:44-45 (|o - 1,073,600,000| <= 500,000 vs §5C.7)"
+    },
+    {
+      "key": "total_equity",
+      "label": "总股本",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.total_equity (console-print only :28)"
+    },
+    {
+      "key": "noi_stabilized",
+      "label": "稳定 NOI",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.noi_stabilized in tests/logistics.golden.test.ts"
+    },
+    {
+      "key": "constr_loan",
+      "label": "施工贷额度",
+      "format": "currency",
+      "emphasis": false,
+      "verification_maturity": "uncovered",
+      "evidence": "no assertion references o.constr_loan in tests/logistics.golden.test.ts"
+    }
+  ],
+  "maturity_counts": {
+    "excel_verified": 1,
+    "characterization": 1,
+    "invariant_only": 5,
+    "uncovered": 5
+  }
+}
