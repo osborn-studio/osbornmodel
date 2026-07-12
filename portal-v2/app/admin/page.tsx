@@ -4,6 +4,11 @@ import { redirect } from "next/navigation";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// TODO(RA-3, checker N6): this page still gates on the legacy `role==='admin'` and writes
+// `tier` via setTier. Under the new grant model, admin management must move to the typed policy
+// API (assertSkill("access.manage")) and role/tier here is stale. RA-1 intentionally does NOT
+// rewrite the admin API; left as-is for RA-3 to repurpose/remove.
+
 async function setTier(formData: FormData) {
   "use server";
   const me = await currentUser();
