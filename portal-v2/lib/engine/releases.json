@@ -2,7 +2,11 @@
   "schema": "osbornmodel.releases.v1",
   "provisional": true,
   "provisional_reason": "version values await owner B1 confirmation (see PR #6 architecture doc ADR-002 and docs/evidence/2026-07-12-baseline/README.md). CTO provisional recommendation: blth-dcf=1.0.0 (Excel-golden revenue engine); msm, dc-idc, logistics-dev-core, income-hold=0.9.0 (characterization/invariant floor).",
-  "sharedEngineFiles": ["lib/engine/finance.ts", "lib/engine/types.ts"],
+  "sharedEngineFiles": [
+    "lib/engine/finance.ts",
+    "lib/engine/types.ts",
+    "lib/engine/validate.ts"
+  ],
   "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
   "releases": [
     {
@@ -19,7 +23,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943",
-      "sharedEngineDigest": "sha256:c75be85d76b3e383ec0fc5a618f5c7be547fc490819fc0ca4e6eb80e7b90b480",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only."
@@ -38,7 +42,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:000dfcdb781c9551631ebceda75587b86d59286ed20e71677f81182443395a50",
-      "sharedEngineDigest": "sha256:c75be85d76b3e383ec0fc5a618f5c7be547fc490819fc0ca4e6eb80e7b90b480",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Cost scalars Excel-verified; headline return metrics characterization-only (diverge up to ~29% from spec targets)."
@@ -57,7 +61,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:0fe3e68bad8754338447842598d527f23f765385f21ce7e207e8a6cf7081988a",
-      "sharedEngineDigest": "sha256:c75be85d76b3e383ec0fc5a618f5c7be547fc490819fc0ca4e6eb80e7b90b480",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). No Excel golden truth (源真值 Excel 未提供); invariants + calibrated baseline only."
@@ -76,7 +80,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:4d02dcff52dfb992d1349d63d7db46cf3a2a2d18614197b9cc067fb66a4e02d7",
-      "sharedEngineDigest": "sha256:c75be85d76b3e383ec0fc5a618f5c7be547fc490819fc0ca4e6eb80e7b90b480",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). total_dev_cost Excel-replicated; stab_yoc rent driver reverse-calibrated → characterization; documented directional deviation on op-partner post-promote MOIC."
@@ -95,7 +99,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:29fb3b303d8da18d715a5f55e21765c67a691849ebc44452fc77320fb72d85d4",
-      "sharedEngineDigest": "sha256:c75be85d76b3e383ec0fc5a618f5c7be547fc490819fc0ca4e6eb80e7b90b480",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Activated at 0.9.0 on a characterization suite (NOT Excel-verified, ADR-004) covering all 10 outputs — the activation floor for a 0.9.x model."

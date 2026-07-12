@@ -22,8 +22,10 @@ export function modelFiles(modelId: string): string[] {
   return [`${base}/definition.ts`, `${base}/defaults.ts`, `${base}/compute.ts`];
 }
 
-/** 共享引擎依赖：4/5 compute 依赖 finance.ts，types.ts 是公共类型面。 */
-export const SHARED_ENGINE_FILES = ["lib/engine/finance.ts", "lib/engine/types.ts"];
+/** 共享引擎依赖：4/5 compute 依赖 finance.ts，types.ts 是公共类型面；validate.ts 塑造
+ * effective inputs（coercion/finite/min-max），改它即改 request→output 映射，故纳入闭包
+ * （cross-review S1，Fable 5 终审裁决）。 */
+export const SHARED_ENGINE_FILES = ["lib/engine/finance.ts", "lib/engine/types.ts", "lib/engine/validate.ts"];
 
 function readNormalized(rel: string): string {
   return readFileSync(path.join(PORTAL_ROOT, rel), "utf8").replace(/\r\n/g, "\n");
