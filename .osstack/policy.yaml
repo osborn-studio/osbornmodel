@@ -1,0 +1,26 @@
+# osstack PolicyProfile (POLICY_PROFILE_V1). Authority + budgets.
+# First-round default per Doc 16 §7: mode=propose, auto_apply=false.
+# Categories are disjoint across the three lists (P-003). production_config is
+# intentionally unlisted (Doc 16 §7 default does not place it).
+schema_version: 1
+mode: propose
+auto_apply: false
+allowed_auto_changes:
+  - docs
+  - tests
+  - lint
+requires_approval:
+  - product_scope
+  - source
+  - dependencies
+  - ci
+  - database_migrations
+  - production_deploy
+forbidden:
+  - secrets
+  - destructive_git
+  - unreviewed_external_actions
+budgets:
+  max_iterations: 5
+  max_runtime_minutes: 45
+  max_cost_usd: 20

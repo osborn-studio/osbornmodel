@@ -1,0 +1,20 @@
+# osstack RepoConfig (POLICY_PROFILE_V1). Identity + command contract.
+# Onboarding uses the CURRENT repo name (re-fund-ai); the osborn-model rename
+# is a separate Doc 16 §9 step and is NOT performed here.
+schema_version: 1
+product: OsbornModel
+role: core_product
+priority: 100
+default_branch: main
+# CI-equivalent gate. NOTE: this repo has NO .github/workflows CI; the command
+# below is the documented auto-gate (门禁) from docs/VERIFY.md + docs/DEPLOY.md,
+# gating the primary product surface (portal-v2, Next.js 16). `next build`
+# enforces TypeScript strict (there is no separate typecheck script); `npm test`
+# runs the Vitest golden/regression suite over the financial models.
+verify_command: "cd portal-v2 && npm run build && npm test"
+build_command: "cd portal-v2 && npm run build"
+# Preview/staging deploy path documented in docs/DEPLOY.md §2.
+staging_command: "cd portal-v2 && edgeone pages deploy -n re-fund-ai -e preview -a global"
+# Canonical production per docs/DEPLOY.md §0 (Tencent EdgeOne Pages, OpenNext
+# adapter). The osbornmodel.com domain is a target, not yet bound.
+production_environment: "Tencent EdgeOne Pages — project re-fund-ai (Project ID pages-nvxucfjjjmir), region global; production URL https://re-fund-ai-nb2fljg2.edgeone.cool"
