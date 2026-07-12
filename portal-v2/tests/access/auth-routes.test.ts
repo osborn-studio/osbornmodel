@@ -38,6 +38,22 @@ describe("AC-A01 auth matrix", () => {
     expect(res.status).toBe(200);
   });
 
+  it("register 密码留空 → 使用默认密码 12345678（owner 决策 2026-07-12）", async () => {
+    const calls: Record<string, any[]> = {};
+    setClient({ calls, signUp: { data: { user: { id: "synthetic-new" } }, error: null } });
+    const res = await register(jsonReq("http://x/api/auth/register", { email: "a@b.com", password: "" }));
+    expect(res.status).toBe(200);
+    expect(calls.signUp?.[0]?.[0]?.password).toBe("12345678");
+  });
+
+  it("register 提供了过短密码（非空）→ 仍 400，不落默认", async () => {
+    const calls: Record<string, any[]> = {};
+    setClient({ calls });
+    const res = await register(jsonReq("http://x/api/auth/register", { email: "a@b.com", password: "123" }));
+    expect(res.status).toBe(400);
+    expect(calls.signUp).toBeUndefined();
+  });
+
   it("login 成功 → 200 ok", async () => {
     setClient({ userId: "u1", signIn: { data: { user: { id: "u1", email: "u1@example.test" } }, error: null } });
     const res = await login(jsonReq("http://x/api/auth/login", { email: "a@b.com", password: "secret1" }));

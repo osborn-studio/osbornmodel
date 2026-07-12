@@ -499,3 +499,90 @@ export async function inspectOwnerData(
   const client = supabaseAdmin();
   return inspectOwnerDataWith(client, targetUserId, purposeCode, await ctxFor(client, actor, correlationId));
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 首批席位自动 Owner（owner 决策 2026-07-12：不预设名单，前 N 个登录的人自动成为 active owner）。
+// 开关是 access_stage_policies.internal_beta 的 config.auto_owner_slots（版本化配置，ADR-010）：
+// 缺失/非正数 ⇒ 关闭（fail-closed，与 ACCESS_ADMIN_ENABLED 同姿态）。
+// 只授【非特权】基础能力——access.manage/audit.read/run.read_all 仍只经 admin API 显式授予，
+// 不受此路径影响（特权 skill ≤2 持有者的上限由 assertPrivilegedSkillCap 守）。
+// 席位统计是 count-then-write（TOCTOU，与 assertPrivilegedSkillCap 同为 best-effort）：并发登录
+// 极端下可能多占 1 席——内测规模可接受，真正的席位约束属 0006 事务硬化。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 自动 Owner 的基础授权矩阵（全模型 + 应用 + 3 项非特权 skill）。 */
+export const OWNER_BASE_GRANTS: ReadonlyArray<{ resource_kind: string; resource_id: string }> = [
+  { resource_kind: "model_category", resource_id: "all-models" },
+  { resource_kind: "app_category", resource_id: "all-apps" },
+  { resource_kind: "skill", resource_id: "model.run" },
+  { resource_kind: "skill", resource_id: "run.read_own" },
+  { resource_kind: "skill", resource_id: "run.export_own" },
+];
+
+/**
+ * 登录成功后调用：若自动席位仍有空缺且该用户是「pending 且无角色」的新用户，则提升为
+ * active owner 并落基础授权 + 审计。任何失败只记诊断、返回 false——绝不破坏登录路径。
+ */
+export async function autoPromoteEarlyOwnerWith(
+  client: any,
+  userId: string,
+  correlationId?: string | null,
+): Promise<boolean> {
+  const cid = correlationId ?? null;
+  try {
+    if (!userId) return false;
+    // 1. 槽位开关（fail-closed）。
+    const { data: sp } = await client
+      .from("access_stage_policies")
+      .select("config")
+      .eq("stage", "internal_beta")
+      .single();
+    const slots = Number((sp?.config as { auto_owner_slots?: unknown } | null)?.auto_owner_slots ?? 0);
+    if (!Number.isFinite(slots) || slots <= 0) return false;
+    // 2. 幂等 & 边界：只动「pending 且 role 为空」的新用户；admin/既有 owner/disabled 一律不动。
+    const { data: prof } = await client.from("profiles").select("status,role").eq("id", userId).single();
+    if (!prof || prof.status !== "pending" || prof.role != null) return false;
+    // 3. 席位统计（best-effort，见模块头注）。
+    const { data: owners } = await client.from("profiles").select("id").eq("role", "owner");
+    const occupied = owners?.length ?? 0;
+    if (occupied >= slots) return false;
+    // 4. 提升（compensated mutation + 审计；audit 失败则回滚提升）。
+    await auditedMutation(client, {
+      mutate: () => client.from("profiles").update({ role: "owner", status: "active" }).eq("id", userId),
+      compensate: async () => {
+        await client.from("profiles").update({ role: null, status: "pending" }).eq("id", userId);
+      },
+      audit: {
+        event_type: "auto_owner_promotion",
+        actor: userId,
+        subject_user_id: userId,
+        purpose_code: "auto_owner_slot",
+        detail: {
+          slots,
+          occupied_before: occupied,
+          grants: OWNER_BASE_GRANTS.map((g) => `${g.resource_kind}:${g.resource_id}`),
+          correlation_id: cid,
+        },
+      },
+      correlationId: cid,
+    });
+    // 5. 基础授权（提升已审计成功后写入；单条失败只记诊断，admin 可经 API 补授）。
+    for (const g of OWNER_BASE_GRANTS) {
+      const { error } = await client
+        .from("access_grants")
+        .insert({ subject_user_id: userId, ...g, effect: "allow", origin: "auto_owner" });
+      if (error) {
+        logDiagnostic(cid, redact(`auto_owner grant ${g.resource_kind}:${g.resource_id} failed: ${causeOf(error)}`));
+      }
+    }
+    return true;
+  } catch (e) {
+    logDiagnostic(cid, redact(`auto_owner_promotion failed: ${causeOf(e)}`));
+    return false;
+  }
+}
+
+/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
+export async function autoPromoteEarlyOwner(userId: string, correlationId?: string | null): Promise<boolean> {
+  return autoPromoteEarlyOwnerWith(supabaseAdmin(), userId, correlationId);
+}
