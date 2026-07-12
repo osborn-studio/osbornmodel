@@ -563,8 +563,8 @@
       "label": "稳定 YoC",
       "format": "pct",
       "emphasis": false,
-      "verification_maturity": "excel_verified",
-      "evidence": "tests/logistics.golden.test.ts:47-48 (|o - 0.07| <= 0.001 vs §5C.7). CAVEAT: rent_effective_gla driver reverse-calibrated to this target (defaults.ts:25) — assertion is strict-to-spec but not fully independent."
+      "verification_maturity": "characterization",
+      "evidence": "tests/logistics.golden.test.ts:47-48 (|o - 0.07| <= 0.001 vs §5C.7). CAVEAT: rent_effective_gla driver reverse-calibrated to this target (defaults.ts:25) — assertion is strict-to-spec but not fully independent. | CTO final-review relabel: strict-to-spec but rent_effective_gla reverse-calibrated to the same 7.0% target (defaults.ts:25) — characterization is the honest ceiling until an independent Excel cell verifies it."
     },
     {
       "key": "exit_value",
@@ -608,8 +608,8 @@
     }
   ],
   "maturity_counts": {
-    "excel_verified": 2,
-    "characterization": 0,
+    "excel_verified": 1,
+    "characterization": 1,
     "invariant_only": 5,
     "uncovered": 5
   }

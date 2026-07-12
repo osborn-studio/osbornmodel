@@ -51,7 +51,7 @@ a golden file merely exists:
 |---|--:|--:|--:|--:|--:|
 | msm | 13 | 4 | 5 | 0 | 4 |
 | income-hold | 10 | 0 | 0 | 0 | 10 |
-| logistics-dev-core | 12 | 2 | 0 | 5 | 5 |
+| logistics-dev-core | 12 | 1 | 1 | 5 | 5 |
 | dc-idc | 11 | 0 | 0 | 9 | 2 |
 | blth-dcf | 11 | 3 | 0 | 5 | 3 |
 
@@ -67,7 +67,10 @@ a golden file merely exists:
   Excel/§5.7-verified; headline returns (`unlevered/levered/investor` IRR & MOIC) are
   `characterization` (calibrated baseline, diverging up to ~29% from spec targets — printed in
   the test console).
-- **logistics-dev-core** strictly replicates `total_dev_cost` and `stab_yoc` (§5C.7); a
+- **logistics-dev-core** strictly replicates `total_dev_cost`; `stab_yoc` hits its ±0.1%
+  target but was relabeled `characterization` in CTO final review — the rent driver was
+  reverse-calibrated to that same target (defaults.ts:25), so the assertion re-derives
+  its own calibration rather than independently replicating Excel; a
   documented directional deviation exists (op-partner post-promote MOIC below fund, spec
   expects above). `stab_yoc`'s rent driver is reverse-calibrated to the 7.0% target — see the
   caveat recorded in its manifest evidence.
