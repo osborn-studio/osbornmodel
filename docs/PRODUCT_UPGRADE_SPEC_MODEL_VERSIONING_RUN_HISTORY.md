@@ -1,0 +1,588 @@
+# OsbornModel Product Upgrade Spec: Model Versioning and Reproducible Run History
+
+**Status:** Proposed for owner approval; implementation is not authorized by this document
+
+**Spec date:** 2026-07-12
+
+**Audited baseline:** GitHub `main` at `88c946b556e8eab879a8eb5ce0bcc93f48f8b20a`
+
+**Product:** OsbornModel
+
+**Repository:** `gilosbornhello/re-fund-ai`
+
+**Canonical production:** Vercel project `osborn-model`, `https://osbornmodel.com`
+**Source inputs:** Issue #2, merged PRs #3 and #4, repository code/docs/osstack configuration, and the owner decisions recorded in the request for this spec
+
+## 1. Decision Summary
+
+The first production increment will add **model versioning plus reproducible run history** to the five registry-based underwriting models. Every successful calculation will bind an immutable model version to canonicalized inputs, outputs, effective configuration, data snapshots, and provenance. An authenticated user will be able to inspect a private run and replay it against the same immutable version.
+
+This increment is additive. It does not change formulas, promote the Mac mini to a durable production architecture, deploy production, start OsbornPA, or rename the repository. The repository rename is planned only after this increment reaches production and its retro is accepted.
+
+The production promise is:
+
+> Given an authorized saved run whose immutable model artifact and snapshots are retained, OsbornModel can replay the run without fetching mutable external data and prove whether the canonical output is identical to the saved output.
+
+## 2. Problem and Users
+
+### 2.1 Problem
+
+OsbornModel currently computes deterministic financial results but does not identify a model version in its model contract or compute response. The five registry routes do not persist runs.
+
+Existing `memory_items` can label a record `model_run`, but its write path is best-effort, errors are swallowed, and its content does not preserve inputs, outputs, configuration, data, or provenance. A later formula, default, or runtime change can therefore silently invalidate history, and users cannot prove which logic produced a result.
+
+### 2.2 Target users
+
+- **Underwriter / analyst:** needs to revisit assumptions and results used for a decision.
+- **Investment reviewer / approver:** needs evidence that a result came from a known model release and has not changed silently.
+- **Model owner:** needs to publish a version intentionally, understand version usage, and compare replay results before rollout.
+- **Operator / incident responder:** needs to trace failures by `run_id`, version, deployment, and request without seeing sensitive payloads in logs.
+- **Auditor:** needs a tamper-evident manifest of inputs, outputs, configuration, snapshots, and source lineage.
+
+## 3. Current Verified Facts
+
+### 3.1 Product capability and journey
+
+- `portal-v2` is the primary product: Next.js 16 App Router, React 19, TypeScript strict, and server-side financial engines.
+- The registry contains five models: `msm`, `income-hold`, `logistics-dev-core`, `dc-idc`, and `blth-dcf`.
+- Authenticated, entitled users load model metadata, enter assumptions, POST to `/api/models/{modelId}/compute`, and receive outputs, cash flow, sensitivities, waterfall data, and warnings.
+- Four registry models have golden tests. `income-hold` has no golden test. The separate DC platform engine is not one of the five registry models and also lacks a golden test.
+- The generic registry compute route does not write run history. A separate DCF proxy writes a minimal `model_run` memory item after success, but this is not a reproducible record.
+
+### 3.2 Architecture and deployment
+
+- The canonical web production is Vercel project `osborn-model` at `osbornmodel.com`, corrected by merged PR #3 and the remaining approval-boundary reference corrected by PR #4.
+- Supabase provides authentication and the PostgreSQL data plane used by the web app.
+- The research backend runs under launchd on a Mac mini and is exposed through an ephemeral cloudflared quick tunnel synchronized into Vercel configuration.
+- **The Mac mini plus quick tunnel is transitional only. It is not the final durable production architecture and must never be presented as such.** This increment may observe and isolate that dependency but may not normalize it as the target architecture.
+- The versioned run path for the five deterministic registry models must not depend on the research backend or the quick tunnel.
+
+### 3.3 Existing data and authorization
+
+- Supabase migrations define `profiles`, `entitlements`, `usage`, and `memory_items`, with RLS enabled.
+- Supabase email/password sessions authenticate users. Server routes use `requireUser` or `assertEntitled`; middleware only performs a coarse session-presence gate.
+- `memory_items` is user-private under RLS and supports `model_run`, `report`, and `search`, but stores generic JSON content and an optional source reference.
+- Free-tier seed access is `dcf`, while pro/admin model access is wildcard. This differs from the five registry IDs and must be reconciled explicitly before rollout rather than assumed.
+- No committed secrets were found; examples use environment placeholders.
+
+### 3.4 Testing, CI, and observability
+
+- The documented CI-equivalent gate is `cd portal-v2 && npm run build && npm test`. At the audited baseline, the test suite declares 165 tests.
+- `npm run lint` is not a valid gate because no ESLint flat configuration is present.
+- GitHub reports no Actions workflows or runs on `main`; there are no GitHub deployment records.
+- Current operational signals are limited to platform/process logs, a research-backend `/health` endpoint, and local supervision. There is no structured `run_id` tracing, version adoption metric, persistence SLO, replay metric, or alert.
+- The research backend persists jobs in SQLite but queues them in memory. Restart marks queued/running jobs failed. It has no cancellation or idempotency contract. These facts are adjacent risks, not scope for this increment.
+
+### 3.5 GitHub and osstack state
+
+- Issue #2 is the only open non-PR issue and is the audit handoff for this spec.
+- Merged PRs are #1 (osstack onboarding), #3 (deployment truth), and #4 (Vercel approval-boundary correction).
+- `.osstack/repo.yaml` names OsbornModel, `main`, the build/test gate, Vercel previews, and Vercel production.
+- `.osstack/policy.yaml` is `mode: propose`, `auto_apply: false`; database migrations, CI, product scope, dependencies, and production deploy require approval. Secrets, destructive Git, and unreviewed external actions are forbidden.
+
+## 4. Goals, Outcomes, and Non-goals
+
+### 4.1 Goals
+
+1. Assign every available registry model an immutable, human-readable semantic version and content digest.
+2. Persist every successful entitled registry computation exactly once as a private, inspectable run.
+3. Preserve the complete effective execution envelope needed for offline replay.
+4. Let the user list, inspect, and replay their own runs without exposing formulas or another user's data.
+5. Detect and report output drift rather than silently replacing historical truth.
+6. Introduce measurable rollout, rollback, and production verification gates.
+
+### 4.2 Product outcomes
+
+- At least 99.9% of successful compute responses in the enabled cohort have a durable run record within the request transaction boundary.
+- At least 99% of eligible deterministic replay attempts complete, excluding explicitly classified unavailable-artifact cases.
+- 100% of saved runs expose version, timestamps, status, hashes, and provenance completeness.
+- Zero cross-user run reads in automated RLS/API tests and production authorization probes.
+
+### 4.3 Non-goals
+
+- Changing financial formulas, defaults, field meanings, or golden expected values.
+- Versioning research reports, pitch generation, search, generic DCF proxy jobs, or the separate DC platform engine in this first increment.
+- Making the research backend, Mac mini, quick tunnel, or SQLite durable production infrastructure.
+- Adding job cancellation, job retry, queue recovery, or research-job idempotency.
+- Creating a general event-sourcing platform, public sharing, collaboration, exports, deletion UX, or legal-record retention policy.
+- Restoring EdgeOne or treating old EdgeOne instructions as current.
+- Starting OsbornPA, invoking unattended business implementation, or deploying production.
+- Renaming `re-fund-ai`; rename planning begins only after the production increment and retro.
+
+## 5. Core User Journeys
+
+### 5.1 Run and save
+
+1. An authenticated user opens an entitled registry model.
+2. The UI shows the active model version next to the model name.
+3. The user submits assumptions with a client-generated idempotency key.
+4. The server resolves the active immutable version, validates and canonicalizes effective inputs (including defaults), captures effective configuration and data snapshots, computes once, and persists the run atomically.
+5. The response contains `runId`, `modelId`, `modelVersion`, `createdAt`, `result`, and `provenanceStatus`.
+6. The UI shows success only when the durable run exists. A persistence failure returns a retriable failure and never claims that history was saved.
+
+### 5.2 Browse and inspect history
+
+1. The user opens My Work / Run History.
+2. The list shows model, version, created time, run status, a compact result summary, and replay state.
+3. Filters support model and date; pagination is stable by `(created_at, id)`.
+4. Selecting a run shows submitted inputs, effective inputs/defaults, outputs, configuration, snapshot provenance, hashes, deployment reference, and warnings.
+5. Formula source and secrets are never returned.
+
+### 5.3 Replay
+
+1. The owner of a completed run selects Replay.
+2. The server authorizes access, loads the exact immutable model version and stored snapshots, and creates a new run with `replay_of_run_id`.
+3. No network fetch is permitted during replay.
+4. The service compares canonical output hashes and returns `identical`, `drifted`, or `unavailable`, with field-level differences for drift.
+5. The original run is never modified.
+
+### 5.4 Model release
+
+1. A model owner proposes a new version in code with a changelog and golden evidence.
+2. CI verifies immutable version uniqueness, content digest, schema compatibility, golden cases, and replay fixtures.
+3. A preview deployment runs shadow/replay validation but does not activate the version in production.
+4. The owner explicitly approves activation. Activation is auditable and rollback selects the prior version for new runs without deleting either version.
+
+## 6. Functional Requirements
+
+### 6.1 Version registry
+
+- **FR-V1:** Each registry entry MUST expose `modelId`, SemVer `version`, `inputSchemaVersion`, `outputSchemaVersion`, `engineArtifactDigest`, `releasedAt`, and `status` (`draft`, `active`, `retired`, `blocked`).
+- **FR-V2:** `(modelId, version)` and `engineArtifactDigest` MUST be immutable after release. A code or default change requires a new version.
+- **FR-V3:** Exactly one version per model may be active for new runs in a given production environment.
+- **FR-V4:** Retired versions remain replayable while retention permits; `blocked` versions remain inspectable but cannot execute.
+- **FR-V5:** Model metadata APIs and compute responses MUST include the resolved version.
+- **FR-V6:** Formula source remains server-only; artifact digests prove identity without exposing source.
+
+### 6.2 Run creation
+
+- **FR-R1:** The compute contract accepts `inputs`, optional `dataSnapshots`, and required `idempotencyKey` scoped to user and model.
+- **FR-R2:** The server, not the client, resolves the active version and all effective defaults.
+- **FR-R3:** Validation failures create no completed run. They MAY create a minimal security/operational event with no sensitive values.
+- **FR-R4:** A successful HTTP response requires a committed run plus all required immutable child records.
+- **FR-R5:** Repeating an idempotency key with the same canonical request returns the existing run. Reuse with different content returns `409 IDEMPOTENCY_CONFLICT`.
+- **FR-R6:** Status transitions are append-only and constrained: `pending -> running -> succeeded|failed`; replay additionally records comparison status.
+- **FR-R7:** Failed runs store typed error code, safe message, stage, version, and hashes of accepted inputs when available; stack traces remain in restricted logs.
+
+### 6.3 History and replay
+
+- **FR-H1:** Users can list and read only their own runs; admins do not receive implicit payload access merely from `role=admin`.
+- **FR-H2:** History defaults to newest first and uses cursor pagination; it never depends on `memory_items` search success.
+- **FR-H3:** Run details include provenance completeness: `complete`, `partial`, or `not_applicable`, with missing components named.
+- **FR-H4:** Replay always creates a distinct run linked to the original and uses the original immutable execution envelope.
+- **FR-H5:** Drift details identify JSON Pointer paths and saved/replayed hashes. Numeric display tolerances do not convert a non-identical canonical hash into `identical`.
+- **FR-H6:** If an artifact is blocked or unavailable, replay returns an explicit, non-retriable reason; it never falls forward to the active version.
+
+### 6.4 Memory integration
+
+- **FR-M1:** `model_runs` is the source of truth for run history. `memory_items` remains a derived discovery index only.
+- **FR-M2:** A successful run MAY enqueue/upsert a `memory_items` projection keyed by `run_id`. Projection failure is observable and repairable but does not corrupt the run.
+- **FR-M3:** Existing memory entries remain readable and are labeled `legacy / not reproducible`; they are never upgraded by inventing missing provenance.
+
+## 7. Failure Scenarios and Required Behavior
+
+| Scenario | Required behavior | User-facing result | Evidence/metric |
+|---|---|---|---|
+| Invalid or non-JSON body | Reject before execution | `400 INVALID_REQUEST` | request outcome count |
+| Input schema failure | No completed run | `422 INPUT_INVALID` with safe field errors | validation failure by version |
+| Unauthenticated / not entitled | No run payload created | `401` / `403` | access-denied count, no input values |
+| Unknown/retired/blocked version request | Never substitute another version | `404`, `409`, or `423` typed error | version resolution event |
+| Duplicate idempotency key, same body | Return original run | `200`/`201` with same `runId` | dedupe count |
+| Duplicate key, different body | Reject | `409 IDEMPOTENCY_CONFLICT` | conflict alert threshold |
+| Compute exception | Mark run failed atomically with safe error | `500 COMPUTE_FAILED`, correlation ID | failed runs by version/stage |
+| Database unavailable before compute | Do not compute | `503 RUN_STORE_UNAVAILABLE`, retriable | persistence availability |
+| Commit fails after compute | Do not return result; retry with same key is safe | `503 RUN_COMMIT_FAILED` | orphan/commit failure count |
+| Memory projection fails | Run remains valid; schedule repair | success plus projection pending | projection lag/dead letters |
+| Snapshot incomplete for data-dependent execution | Do not claim reproducibility | reject, or save as `partial` only if owner-approved policy permits | provenance completeness |
+| Replay tries network access | Abort replay | `500 REPLAY_NETWORK_FORBIDDEN` | invariant violation alert |
+| Artifact missing | Preserve original; do not use active version | `409 ARTIFACT_UNAVAILABLE` | replay unavailable count |
+| Canonical output differs | Preserve both runs and diff | `drifted`, never silently overwrite | replay drift alert |
+| User deleted/disabled | Apply approved retention policy; deny access | `401/404` | privacy audit event |
+
+## 8. Data Model
+
+The implementation may use equivalent PostgreSQL names, but must preserve these contracts. All timestamps are UTC `timestamptz`; identifiers are UUIDv7 or UUID with sortable creation cursor. JSON uses RFC 8785 JSON Canonicalization Scheme (JCS) before SHA-256 hashing. Non-finite numbers are rejected; dates, currency, percentages, and decimal rounding rules are schema-defined.
+
+### 8.1 `model_versions`
+
+| Field | Contract |
+|---|---|
+| `id` | immutable UUID primary key |
+| `model_id` | stable registry identifier |
+| `version` | SemVer; unique with `model_id` |
+| `status` | `draft|active|retired|blocked` |
+| `input_schema_version` / `output_schema_version` | explicit compatibility identifiers |
+| `definition_manifest` | metadata, field/default manifest, compatibility notes; no executable source |
+| `definition_hash` | SHA-256 JCS hash of definition manifest |
+| `engine_artifact_digest` | immutable server artifact/content digest |
+| `source_commit_sha` | 40-character Git commit that built the artifact |
+| `released_at`, `released_by` | activation audit fields |
+| `supersedes_id` | nullable prior version |
+| `changelog` | user/reviewer-readable reason and compatibility statement |
+
+Database constraints prevent mutation of released identity/hash fields and prevent multiple active versions per `model_id` and environment.
+
+### 8.2 `model_runs`
+
+| Field | Contract |
+|---|---|
+| `id` | public opaque run ID |
+| `user_id` | owner; RLS isolation key |
+| `model_version_id` | immutable foreign key |
+| `status` | `pending|running|succeeded|failed` |
+| `idempotency_key` | unique per `(user_id, model_id)` |
+| `request_hash` | canonical requested-input envelope hash |
+| `input_hash`, `output_hash`, `config_hash`, `snapshot_set_hash`, `provenance_hash` | tamper-evident component hashes |
+| `execution_manifest_hash` | hash binding all component hashes, version, and runtime identity |
+| `replay_of_run_id` | nullable self-reference |
+| `replay_result` | `not_requested|identical|drifted|unavailable` |
+| `provenance_status` | `complete|partial|not_applicable` |
+| `runtime_manifest` | runtime family/version, build/deployment ID, region; no secrets |
+| `error_code`, `error_stage`, `safe_error_message` | nullable typed failure fields |
+| `created_at`, `started_at`, `completed_at` | lifecycle timestamps |
+
+### 8.3 `model_run_inputs`
+
+- One row per run with `submitted_input`, `effective_input`, `defaults_applied`, schema version, and canonical hash.
+- `submitted_input` preserves user intent; `effective_input` is the only input passed to compute.
+- Secrets, session identifiers, and unrelated request metadata are prohibited.
+
+### 8.4 `model_run_outputs`
+
+- One row per successful run with the complete result envelope, output schema version, canonical hash, and a separately derived non-authoritative display summary.
+- Outputs are immutable. Corrections create a new model version and run.
+
+### 8.5 `model_run_configs`
+
+- Stores only calculation-affecting effective configuration: rounding policy, locale-independent units, feature flags that affect results, and dependency/provider identifiers where applicable.
+- Secret values are never stored. A secret that affects deterministic output must be represented by a non-secret version identifier or digest approved for disclosure.
+
+### 8.6 `data_snapshots` and `model_run_snapshots`
+
+- A snapshot contains immutable canonical payload, schema, `observed_at`, `effective_at/as_of`, source reference, source content hash, ingestion method, and license/retention classification.
+- Identical snapshots may be content-addressed and deduplicated; run links preserve ordered role/purpose.
+- The five registry models currently appear deterministic and local-data-only. Their initial runs therefore record an empty snapshot set with `provenance_status=not_applicable`, not a fabricated source.
+- Future data-dependent models must persist the exact values consumed. A URL alone is insufficient.
+
+### 8.7 `provenance_records`
+
+Each run binds zero or more immutable records containing:
+
+- `kind`: `user_input`, `default`, `uploaded_file`, `external_source`, `derived`, or `system_config`;
+- source identity and URI where permitted;
+- observed/effective timestamps;
+- parent component hashes and transformation identifier;
+- citation/field paths showing which effective inputs were affected;
+- capture actor and method;
+- classification, retention, and redaction state.
+
+### 8.8 `run_events` and audit trail
+
+- Append-only lifecycle and administrative events: created, execution started, succeeded/failed, replayed, version activated/retired/blocked, payload exported/deleted under policy.
+- Events include actor type/ID, run/version ID, timestamp, correlation ID, safe metadata, and previous-event hash where feasible.
+- Operational logs reference IDs and hashes, never raw financial inputs or outputs by default.
+
+## 9. Reproducibility Contract
+
+A run is **reproducible** only when all conditions below are true:
+
+1. The exact `model_id@version` and `engine_artifact_digest` are available and allowed to execute.
+2. Submitted and effective inputs pass their recorded schemas and match stored hashes.
+3. All calculation-affecting defaults and configuration are captured and match stored hashes.
+4. Every external or uploaded datum consumed is available as an immutable snapshot; replay performs zero network fetches.
+5. The supported runtime manifest can execute the artifact in an isolated replay path.
+6. Replay produces an RFC 8785-canonical output whose SHA-256 equals the saved `output_hash`.
+7. The execution manifest recomputes to the stored manifest hash.
+
+`identical` means exact canonical equality, not visual similarity or tolerance-based equality. Display-level numeric tolerances may be reported separately for diagnosis but cannot satisfy the reproducibility promise. `drifted` means replay executed but hashes differed. `unavailable` means a required artifact, snapshot, schema adapter, or approved runtime is absent/blocked. `partial` provenance means the run is historical evidence but is not reproducible.
+
+Retention must cover the model artifact, schemas/adapters, input/output/config payloads, and data snapshots for the same approved period. A retention deletion must atomically make replay status `unavailable` with a reason; it must not leave a false reproducibility claim.
+
+## 10. Permissions, Privacy, and Security
+
+- Supabase Auth remains the identity provider. Browser-supplied `user_id`, model version status, hashes, timestamps, and provenance identity are untrusted.
+- Server authorization requires both an authenticated user and current model entitlement for new runs. Reading/replaying an existing run requires ownership plus a separately specified support/legal access workflow.
+- RLS is mandatory on every run payload/link table. Policies use `auth.uid() = user_id`; service-role access is restricted to server-only maintenance and is audited.
+- Admin UI status does not automatically grant access to user financial payloads. Break-glass access, if later required, needs owner-approved purpose, expiry, and audit logging.
+- Run IDs are opaque and not authorization tokens. List/detail endpoints use bounded pagination and rate limits.
+- Raw inputs/outputs/snapshots are classified confidential. They are encrypted in transit and at rest by managed services; logs, analytics, error trackers, and PR evidence contain only IDs, hashes, synthetic fixtures, or explicitly redacted samples.
+- API responses use `Cache-Control: private, no-store`. Public/CDN caching of run payloads is prohibited.
+- Idempotency keys are high-entropy, scoped, expiry-governed identifiers and are never reused across users.
+- Snapshot ingestion enforces size, schema, content type, URL scheme, and source allow/deny rules. Replay denies all outbound network access.
+- Formula black-box behavior remains: model source is not shipped to clients or stored in user-visible manifests.
+- Deletion/export/retention behavior requires a separate owner-approved policy before general availability. Until then, rollout is limited to internal/approved users with a documented retention default.
+- Database migrations, secrets/config changes, CI changes, and production deploy remain explicit owner approval gates under osstack policy.
+
+## 11. API and Compatibility Contract
+
+Proposed additive contracts (exact paths may be adjusted during implementation review):
+
+- `GET /api/models` and `GET /api/models/{modelId}` add `activeVersion` and schema identifiers.
+- `POST /api/models/{modelId}/runs` creates and computes a durable run.
+- `GET /api/runs?modelId=&cursor=&from=&to=` lists the caller's runs.
+- `GET /api/runs/{runId}` returns the authorized immutable detail.
+- `POST /api/runs/{runId}/replay` creates a replay run.
+- Existing `POST /api/models/{modelId}/compute` remains during migration, then becomes an adapter to the run service and returns its existing `result` plus additive run metadata.
+
+All error responses use stable codes plus a correlation ID. Payload schemas are versioned. Additive response fields preserve existing clients. Removing the legacy route or changing numeric semantics requires a later deprecation plan and owner approval.
+
+## 12. Migration and Backward Compatibility
+
+### 12.1 Database migration
+
+1. Add new tables, constraints, indexes, RLS policies, and grants without modifying existing rows.
+2. Seed one baseline version for each of the five registry models, with digests generated from the exact reviewed artifact and baseline commit.
+3. Verify RLS with authenticated user A, user B, anonymous, and maintenance-role cases before any traffic enablement.
+4. Do not rewrite `memory_items`. Add nullable projection linkage only if required and safe.
+5. Every migration has a forward-only recovery script or compensating migration tested on a production-like clone. No destructive down migration runs in production.
+
+### 12.2 Legacy history
+
+- Existing `memory_items.kind=model_run` records remain visible as legacy entries.
+- They display `version unknown`, `provenance unavailable`, and `replay unavailable`.
+- No inference from current code, timestamps, or titles may manufacture a version or output hash.
+- Duplicate legacy/current cards may be reconciled only by a deterministic source reference, never title matching.
+
+### 12.3 Compute compatibility
+
+- Phase 1 keeps old response shape and adds optional run metadata.
+- The same validation/defaulting function must serve legacy adapter and new run endpoint to avoid divergent effective inputs.
+- New active versions cannot change old replay behavior. Schema adapters are version-to-version, explicit, tested, and never used to replay against a different engine version.
+
+## 13. Increment Plan and Dependencies
+
+### Increment 0: Approval and baseline evidence (docs/fixtures only)
+
+- Owner approves scope, reproducibility definition, retention default, access boundary, and rollout cohort.
+- Claude CTO review signs off architecture risks and implementation decomposition.
+- Capture baseline build/test output, five model manifests, four existing golden fixtures, and the documented `income-hold` coverage gap.
+- Dependency: this spec merged. No production change.
+
+### Increment 1: Version contract and release evidence
+
+- Add version metadata/digests and immutable release manifest for five registry models.
+- Add uniqueness/content-change/golden contract tests. Add `income-hold` golden coverage before activating its version.
+- Add version to metadata and existing compute responses.
+- Dependency: model owner approves baseline version mapping and any documented golden deviation.
+
+### Increment 2: Durable run write path
+
+- Apply additive Supabase schema/RLS after approved migration rehearsal.
+- Implement canonicalization, hashing, idempotency, atomic persistence, typed errors, and structured safe telemetry.
+- Keep history UI disabled; shadow or internal-only write rollout first.
+- Dependency: production-like migration, security review, and monitoring dashboards.
+
+### Increment 3: Private history and replay
+
+- Add list/detail UI and API, legacy labeling, replay isolation, diffing, and derived memory projection.
+- Verify replay network denial and cross-user isolation.
+- Dependency: retained artifacts/snapshots and supported runtime manifest.
+
+### Increment 4: Production rollout and stabilization
+
+- Preview verification, owner approval, canary cohort, staged expansion, rollback rehearsal, general availability decision.
+- Run the production verification matrix and preserve evidence in GitHub.
+- Dependency: all gates in Sections 15-17.
+
+### Explicitly later
+
+- Durable research-backend hosting and named networking.
+- Research/pitch/search/DC platform versioned execution.
+- Queue idempotency/cancel/recovery.
+- Repository rename plan after retro.
+
+## 14. Rollout, Rollback, Monitoring, and Deployment Verification
+
+### 14.1 Rollout
+
+1. **Preview:** synthetic data only; schema, RLS, API compatibility, replay, and browser journey.
+2. **Shadow/internal:** persist runs for owner-approved internal accounts; history hidden or internal. Compare old result with persisted result for 100% of runs.
+3. **Canary:** enable history/replay for at most 5% or a named allowlist for 48 hours.
+4. **Ramp:** 25%, 50%, then 100%, with at least one business day and minimum 100 successful runs per stage unless owner explicitly waives volume.
+5. **GA:** only after production gate approval and zero unresolved severity-1/2 findings.
+
+Feature controls separate `version_metadata`, `run_persistence`, `history_read`, and `replay`. Flags that affect calculation are captured in run configuration; rollout targeting metadata is not exposed to clients beyond necessary state.
+
+### 14.2 Rollback
+
+- First response: disable replay/history UI or run persistence flag while keeping legacy compute available, provided doing so does not return an unsaved result under a UI promise of saved history.
+- Version rollback changes the active pointer for **new** runs to the prior immutable version. Existing runs and artifacts remain unchanged.
+- Application rollback must be compatible with additive schema. Do not drop tables/columns during incident response.
+- If write correctness or tenant isolation is uncertain, stop the new run endpoint and preserve evidence. Privacy/security incidents take precedence over availability.
+- Rollback is complete only when probes pass, active version is verified, error rate returns to baseline, and an incident record references affected run/version/deployment IDs.
+
+### 14.3 Required monitoring
+
+- Compute requests/success/failure and latency by model/version/deployment.
+- Durable run commit success and latency; successful computes without run records (target zero).
+- Idempotency dedupe/conflict counts.
+- Provenance completeness and snapshot capture failures.
+- Replay attempts, identical/drifted/unavailable rates and latency.
+- History read latency/error rate and authorization denials.
+- Memory projection lag/failure.
+- Database errors, RLS denials, storage growth, artifact availability, and migration version.
+- Mac mini/tunnel health remains a separately labeled transitional research signal; it must not be included in the deterministic run-path SLO.
+
+Alerts page on: any cross-user access evidence, any replay drift for an unchanged artifact/runtime, any successful response without a committed run, run commit success below 99.9% over 15 minutes, or error rate/latency exceeding agreed baseline thresholds.
+
+### 14.4 Deployment verification
+
+- Verify the deployment is Vercel project `osborn-model` and canonical domain is `osbornmodel.com`.
+- Record Vercel deployment ID/URL, source commit, Supabase migration version, active model versions, feature flag state, verifier identity, and UTC time.
+- Probe anonymous redirect/API denial, entitled compute, unentitled denial, history ownership, replay, idempotent retry, and cross-user denial with synthetic accounts.
+- Confirm the browser bundle contains no compute source or server secrets.
+- Confirm replay has no outbound requests using an enforced network-deny test, not log observation alone.
+- Production writes/deploys require owner approval and are outside this docs-only PR.
+
+## 15. Automatically Verifiable Acceptance Criteria
+
+Each criterion must produce machine-readable output attached or linked in the implementation PR. Placeholder test names describe behavior, not mandated tooling.
+
+| ID | Acceptance criterion | Automated proof |
+|---|---|---|
+| AC-01 | All five registry models expose valid unique SemVer, schema versions, and immutable digest | registry contract test + manifest JSON |
+| AC-02 | Changing compute/default/schema content without changing version fails CI | mutation/fixture test |
+| AC-03 | All five models, including `income-hold`, pass approved golden cases | golden test report, 5/5 coverage |
+| AC-04 | Compute response preserves existing `result` and adds run/version metadata | API contract snapshot |
+| AC-05 | One successful request creates exactly one succeeded run with all required child records/hashes | transaction integration test |
+| AC-06 | Same idempotency key/body returns same run; changed body returns 409 | concurrency/idempotency test |
+| AC-07 | Database commit failure never returns a successful result | fault-injection test |
+| AC-08 | JCS canonicalization yields stable hashes across key order and supported runtime | canonicalization vectors |
+| AC-09 | Non-finite/ambiguous numeric and date inputs are rejected | schema/property tests |
+| AC-10 | User A cannot list/read/replay user B run; anonymous denied; service access audited | Supabase RLS + route integration tests |
+| AC-11 | Entitlement is enforced for new runs and replay policy matches approved decision | access matrix test |
+| AC-12 | History pagination is stable with equal timestamps and no duplicates/skips | pagination integration test |
+| AC-13 | Replay of every golden run performs zero network calls and has identical output/manifest hashes | isolated replay suite |
+| AC-14 | Forced output mutation is reported `drifted` with path diff, not `identical` | replay negative test |
+| AC-15 | Missing artifact/snapshot reports `unavailable` and never selects active version | replay availability test |
+| AC-16 | Legacy memory run displays unknown version/non-reproducible and is not rewritten | migration/UI test |
+| AC-17 | Run payload responses are private/no-store and exclude formula source/secrets | header/schema/bundle inspection |
+| AC-18 | Migration applies twice safely where designed, RLS exists on every table, and rollback compensation is rehearsed | ephemeral database migration script |
+| AC-19 | Structured telemetry contains run/version/correlation IDs but no fixture input/output secrets | log capture/redaction test |
+| AC-20 | `npm run build && npm test` passes from `portal-v2`; implementation adds GitHub-required checks before merge | command transcript + GitHub check links |
+| AC-21 | Desktop/mobile browser journey covers run, history, detail, replay, drift/unavailable states without console/network errors | Playwright traces/screenshots |
+| AC-22 | Preview and production probes verify domain/deployment/source/migration/version match | signed deployment verification JSON |
+
+## 16. Evidence and Proof Requirements
+
+Implementation and release evidence must be reviewable from GitHub and must not rely on an agent's exit code or narrative alone.
+
+Required evidence bundle:
+
+- Non-empty, scoped Git diff and changed-file manifest proving no unrelated runtime/deploy changes in docs-only stages.
+- Source commit, branch, PR, reviewer identities, approvals, and final merge commit.
+- Machine-readable model release manifests and artifact digests.
+- Full build/test command, exit status, test counts, and failure output when applicable.
+- Database migration plan, schema diff, RLS policy dump, rehearsal output, row-count/invariant checks, and compensation result.
+- API/OpenAPI or schema snapshots and backward-compatibility diff.
+- Synthetic replay fixtures with input/config/snapshot/output/manifest hashes.
+- RLS/authorization matrix and privacy log-redaction proof.
+- Preview browser traces and screenshots; production smoke JSON with timestamps and HTTP outcomes.
+- Monitoring dashboard/alert references and a captured canary observation window.
+- Rollback rehearsal evidence showing prior version activation and preserved historical replay.
+- Explicit statements that no secrets or real customer payloads are included.
+
+Evidence lives in the implementation/release PR or a linked immutable artifact with checksum. Vercel, Supabase, and external evidence must be linked back to the GitHub PR because GitHub is the state index and approval record.
+
+## 17. Production Approval Gate
+
+Production deployment is forbidden until every mandatory item is checked by the named authority:
+
+- [ ] Owner approves product scope, user-visible promise, rollout cohort, retention default, admin/support access, and non-goals.
+- [ ] Claude CTO review approves version/artifact strategy, canonicalization, schema/RLS, replay isolation, migration safety, and rollback design.
+- [ ] Builder provides implementation evidence and declares all deviations from this spec.
+- [ ] Independent evaluator (not the code-writing agent) reviews diff, runs gates, challenges tenant isolation/reproducibility, and records verdict.
+- [ ] Five of five golden model gates pass; any approved deviation is documented by model owner.
+- [ ] Required GitHub checks are green and branch protection/approval requirements are visible.
+- [ ] Migration rehearsal, backup/restore or compensation procedure, and storage estimate pass.
+- [ ] Security/privacy review finds no cross-user access, secret exposure, formula leakage, or replay network access.
+- [ ] Preview verification and rollback rehearsal pass with evidence.
+- [ ] Monitoring and paging are live before canary traffic.
+- [ ] Vercel project/domain/source commit and Supabase migration target are independently verified.
+- [ ] Owner gives an explicit, time-bounded production approval referencing the exact commit/deployment plan.
+
+Approval to merge implementation is not approval to deploy. Approval to canary is not approval to ramp or GA. osstack remains in propose mode and cannot grant owner approval.
+
+## 18. Responsibility Boundaries
+
+| Actor | Accountable responsibilities | Must not do without explicit authority |
+|---|---|---|
+| **Owner** | Final product decisions; scope, retention, access, model release, migration, rollout, production deploy, rollback, GA, and rename approvals | Delegate irreversible/product-policy approval to an agent or osstack |
+| **Codex** | Product spec, acceptance/evidence design, codebase/GitHub fact verification, and independent evaluation when it did not write implementation | Self-approve its own implementation; deploy or change production from this spec task |
+| **Claude** | CTO architecture/security/operability review; may act as Builder only in a separately approved implementation task | Treat CTO review as implementation authorization; sign off code it wrote |
+| **Opus** | High-risk design challenge/model-domain reasoning when explicitly assigned; produce review evidence and alternatives | Make owner decisions, mutate production, or silently expand scope |
+| **osstack** | Track queue/status/evidence under repo policy; render contracts; propose work and run approved gates | Unattended code writing, auto-apply, production deploy, secrets, destructive Git, or approval substitution |
+| **GitHub** | Unique trusted state index for issues, PRs, commits, review decisions, checks, and evidence links | Serve as runtime telemetry or prove deployment merely from a merged PR |
+
+Role separation is mandatory: the implementation Builder cannot be the final Evaluator. On the Mac mini, the workspace rule assigns Claude Code as Builder and Codex as Evaluator; any exception requires an explicit owner decision and another independent evaluator.
+
+## 19. Claude CTO Review Checklist
+
+The draft PR must request Claude review of this document only, with no business implementation trigger.
+
+- [ ] Baseline facts match `main`, Issue #2, PR #3/#4, deployment docs, and osstack policy.
+- [ ] Mac mini/quick tunnel is clearly transitional and excluded from the durable target architecture.
+- [ ] Version identity covers definitions, defaults, schemas, artifact, commit, and activation state.
+- [ ] JCS/SHA-256 and numeric/date rules are sufficient for cross-runtime deterministic evidence.
+- [ ] Replay cannot fetch network data or silently fall forward to another version.
+- [ ] Data model supports atomic success, idempotency, immutable payloads, provenance, and audit events.
+- [ ] RLS and admin/support boundaries prevent cross-tenant payload access.
+- [ ] Legacy `memory_items` behavior is honest and backward compatible.
+- [ ] Migration and compensation plan avoid destructive rollback.
+- [ ] Rollout flags, metrics, alerts, canary thresholds, and rollback are operationally actionable.
+- [ ] Acceptance criteria can be automated and evidence can be reviewed in GitHub.
+- [ ] Scope excludes formula changes, durable research hosting, runtime work in this PR, OsbornPA, and repo rename.
+- [ ] Implementation slices preserve Builder/Evaluator separation.
+
+## 20. Open Questions Requiring Owner Decision
+
+1. **Retention:** What is the retention period for run payloads, snapshots, artifacts, audit events, and idempotency keys? Recommendation: start with an explicit internal-preview policy (for example 365 days for run payloads/artifacts, 30 days for idempotency records) and do not claim GA until legal/business retention is approved.
+2. **Admin/support access:** Should support ever inspect raw user run payloads? Recommendation: no implicit admin access; add time-bounded audited break-glass only after a demonstrated support need.
+3. **Entitlement semantics:** Which tiers may run/replay each of the five registry models, given the current seed uses free `dcf` while registry IDs differ? Recommendation: owner approves an explicit model-by-tier matrix before migration seeding.
+4. **Persistence failure UX:** Is compute availability allowed without durable history during an outage? Recommendation: once the feature promise is enabled, fail closed for the new run endpoint; retain a separately labeled legacy compute fallback only if the owner accepts that results are not saved.
+5. **Version numbering:** Are the audited formulas approved as `1.0.0` for all five models, or should pre-golden/known-deviation models begin at `0.x`? Recommendation: model owner approves per-model baseline after golden review; do not infer maturity from current code age.
+6. **Canonical runtime lifetime:** How long must an old engine artifact remain executable, and who owns artifact retention? Recommendation: retention equals or exceeds run retention, with quarterly restore/replay probes.
+
+## 21. Retro and Independent Repository Rename Plan
+
+### 21.1 Production increment retro
+
+Within five business days after GA (or rollback), owner, Builder, Evaluator, operator, and model owner review:
+
+- adoption and run-history usage;
+- persistence SLO, replay identical/drift/unavailable rates, latency, and storage growth;
+- incidents, rollbacks, authorization denials, projection repair, and operator toil;
+- whether acceptance evidence predicted production behavior;
+- deviations from the spec and debt accepted;
+- user feedback on version/history/replay comprehension;
+- whether the transitional Mac mini dependency affected any adjacent journey;
+- continue, adjust, or revert decision with owners and deadlines.
+
+The retro is a GitHub issue or document linked from the release PR. It closes only after actions have owners and target dates.
+
+### 21.2 Repo rename, separately planned after retro
+
+The `re-fund-ai` to OsbornModel-aligned repository rename is **not part of this increment and must not be executed now**. After the retro, create a separate owner-approved plan covering:
+
+- target repository/package/service names and naming inventory;
+- GitHub redirects, clone URLs, branch protection, Actions, apps, webhooks, deploy keys, and CODEOWNERS;
+- Vercel Git integration/project linkage and `osbornmodel.com` continuity;
+- Supabase, environment variables, scripts, launchd labels, cloudflared references, local worktrees, docs, badges, and osstack repo identity;
+- external consumers and rollback/communication plan;
+- proof that rename does not change model artifacts, run hashes, deployment domain, or history access.
+
+Rename approval is independent of the retro outcome, implementation merge, and production approval.
+
+## 22. Fact Verification Record
+
+Verified on 2026-07-12 against GitHub and the worktree created from `origin/main`:
+
+- `main`: `88c946b` (merged PR #4); PR #3 merge commit `a93a7ff`; PR #1 merge commit `1619fb3`.
+- Open Issue: #2, OsbornModel read-only audit.
+- Merged deployment corrections: PR #3 and PR #4.
+- GitHub Actions on `main`: no workflow runs; repository contains no `.github/workflows` files.
+- `.osstack/repo.yaml`: product OsbornModel, Vercel preview/production, `verify_command` build plus test.
+- `.osstack/policy.yaml`: propose-only; approvals required for scope, dependencies, CI, migrations, and production deploy.
+- Code audit locations: `portal-v2/lib/engine`, registry compute API, Supabase migrations `0001`-`0004`, auth/access helpers, memory store/API, research-backend queue/database/routes/fresh-data, and ops supervision/tunnel scripts.
+
+This record describes the audited baseline, not future production state. Any implementation must refresh GitHub, deployment, test-count, and operational facts before approval.
