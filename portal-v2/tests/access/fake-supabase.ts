@@ -72,3 +72,105 @@ export function fakeSupabase(opts: FakeClientOpts = {}) {
     },
   } as any;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 内存版 service-role 客户端（RA-3 policy-service 单测用；零网络、合成 ID）。
+// 支持 policy-service 用到的链式：select/insert/update/delete + eq(链) + order + single，
+// 且 builder 可直接 await（执行累积的操作）。可注入 failAudit 模拟审计写失败以验证 best-effort 补偿。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface AdminStoreSeed {
+  profiles?: Record<string, any>[];
+  access_grants?: Record<string, any>[];
+  usage?: Record<string, any>[];
+  memory_items?: Record<string, any>[];
+  admin_audit_events?: Record<string, any>[];
+}
+
+export function fakeAdminStore(seed: AdminStoreSeed = {}) {
+  const tables: Record<string, Record<string, any>[]> = {
+    profiles: [...(seed.profiles ?? [])],
+    access_grants: [...(seed.access_grants ?? [])],
+    usage: [...(seed.usage ?? [])],
+    memory_items: [...(seed.memory_items ?? [])],
+    admin_audit_events: [...(seed.admin_audit_events ?? [])],
+  };
+  const state = { failAudit: false, failDelete: new Set<string>(), auditErrorMessage: "audit store down" };
+  let seq = 0;
+  const nextId = (prefix: string) => `${prefix}-${++seq}`;
+
+  class Builder {
+    private op: "select" | "insert" | "update" | "delete" | null = null;
+    private payload: any = null;
+    private filters: [string, any][] = [];
+    private orderCol: string | null = null;
+    private wantSingle = false;
+
+    constructor(private table: string) {}
+
+    select(_cols?: string) { if (!this.op) this.op = "select"; return this; }
+    insert(row: any) { this.op = "insert"; this.payload = row; return this; }
+    update(patch: any) { this.op = "update"; this.payload = patch; return this; }
+    delete() { this.op = "delete"; return this; }
+    eq(col: string, val: any) { this.filters.push([col, val]); return this; }
+    order(col: string) { this.orderCol = col; return this; }
+    single() { this.wantSingle = true; return this; }
+
+    private rows() { return tables[this.table] ?? (tables[this.table] = []); }
+    private match(r: any) { return this.filters.every(([c, v]) => r[c] === v); }
+
+    private exec() {
+      const rows = this.rows();
+      if (this.op === "insert") {
+        // failAudit 让审计写失败，但放行孤儿标记 audit_orphan_detected（否则 S1 的标记分支不可达）。
+        const evtType = Array.isArray(this.payload) ? this.payload[0]?.event_type : this.payload?.event_type;
+        if (this.table === "admin_audit_events" && state.failAudit && evtType !== "audit_orphan_detected") {
+          return { data: null, error: { message: state.auditErrorMessage } };
+        }
+        const items = Array.isArray(this.payload) ? this.payload : [this.payload];
+        const inserted = items.map((it) => {
+          const id = it.id ?? nextId(this.table === "admin_audit_events" ? "evt" : "row");
+          const row = { id, ...it };
+          rows.push(row);
+          return row;
+        });
+        if (this.wantSingle) return { data: { id: inserted[0].id, ...inserted[0] }, error: null };
+        return { data: inserted, error: null };
+      }
+      if (this.op === "update") {
+        for (const r of rows) if (this.match(r)) Object.assign(r, this.payload);
+        return { data: null, error: null };
+      }
+      if (this.op === "delete") {
+        if (state.failDelete.has(this.table)) throw new Error(`delete on ${this.table} down`);
+        const keep = rows.filter((r) => !this.match(r));
+        tables[this.table] = keep;
+        return { data: null, error: null };
+      }
+      // select
+      let out = rows.filter((r) => this.match(r));
+      if (this.orderCol) out = [...out].sort((a, b) => String(a[this.orderCol!]).localeCompare(String(b[this.orderCol!])));
+      if (this.wantSingle) return { data: out[0] ?? null, error: null };
+      return { data: out, error: null };
+    }
+
+    then(resolve: (v: any) => void, reject?: (e: any) => void) {
+      try {
+        resolve(this.exec());
+      } catch (e) {
+        reject?.(e);
+      }
+    }
+  }
+
+  const client = { from: (table: string) => new Builder(table) } as any;
+  return {
+    client,
+    tables,
+    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证 best-effort 补偿。
+     *  可传入自定义错误 message（如含假密钥）以验证脱敏。 */
+    breakAudit(message?: string) { state.failAudit = true; if (message) state.auditErrorMessage = message; },
+    /** 让对某表的 delete 抛错，用于验证补偿失败路径（S1）。 */
+    breakDelete(table: string) { state.failDelete.add(table); },
+  };
+}

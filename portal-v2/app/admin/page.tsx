@@ -1,46 +1,93 @@
-import { currentUser } from "@/lib/auth-server";
-import { supabaseAdmin } from "@/lib/supabase/admin";
+import { assertSkill, AccessError } from "@/lib/auth-server";
+import { listUsers, approveRegistration, rejectRegistration, type Actor, type UserRow } from "@/lib/access/policy-service";
+import { accessAdminEnabled } from "@/lib/access/feature-flags";
 import { redirect } from "next/navigation";
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// TODO(RA-3, checker N6): this page still gates on the legacy `role==='admin'` and writes
-// `tier` via setTier. Under the new grant model, admin management must move to the typed policy
-// API (assertSkill("access.manage")) and role/tier here is stale. RA-1 intentionally does NOT
-// rewrite the admin API; left as-is for RA-3 to repurpose/remove.
+// RA-3（checker N6/N3）：本页不再以 legacy role==='admin' 把关，也退役了旧的 tier 变更 server action。
+// 现以 grant 引擎的 skill:access.manage 把关，成为访问管理面（列出用户 / 批准 / 拒绝）。
+// 所有变更经 policy-service（唯一的 service-role 变更模块），本页不再导入服务角色客户端。
+// fail-closed（item 7）：ACCESS_ADMIN_ENABLED 关闭时，页面只显示禁用态、server action 直接拒绝，
+// 均不触达 policy-service。
 
-async function setTier(formData: FormData) {
+async function requireManager(): Promise<Actor> {
+  try {
+    const u = await assertSkill("access.manage");
+    return { userId: u.id, role: u.role };
+  } catch (e) {
+    if (e instanceof AccessError) redirect(e.status === 401 ? "/login?from=/admin" : "/account");
+    throw e;
+  }
+}
+
+async function approve(formData: FormData) {
   "use server";
-  const me = await currentUser();
-  if (me?.role !== "admin") throw new Error("forbidden");
-  const id = String(formData.get("id")); const tier = String(formData.get("tier"));
-  if (!["free", "pro", "admin"].includes(tier)) throw new Error("invalid tier");
-  await supabaseAdmin().from("profiles").update({ tier }).eq("id", id);
+  if (!accessAdminEnabled()) throw new Error("ACCESS_ADMIN_DISABLED");
+  const actor = await requireManager();
+  await approveRegistration(String(formData.get("id")), actor);
+  redirect("/admin");
+}
+
+async function reject(formData: FormData) {
+  "use server";
+  if (!accessAdminEnabled()) throw new Error("ACCESS_ADMIN_DISABLED");
+  const actor = await requireManager();
+  await rejectRegistration(String(formData.get("id")), actor);
+  redirect("/admin");
 }
 
 export default async function AdminPage() {
-  const me = await currentUser();
-  if (!me) redirect("/login?from=/admin");
-  if (me.role !== "admin") redirect("/account");
-  const { data: profiles } = await supabaseAdmin().from("profiles").select("id,tier,role,created_at").order("created_at");
+  if (!accessAdminEnabled()) {
+    return (
+      <main style={{ maxWidth: 720, margin: "6vh auto", fontFamily: "system-ui" }}>
+        <h1>访问管理控制台</h1>
+        <p style={{ color: "#a00" }}>
+          访问管理暂未启用（<code>ACCESS_ADMIN_DISABLED</code>）。该功能在 RA-5 provisioning 与 0006
+          事务硬化 + owner GA 落地并显式开启 <code>ACCESS_ADMIN_ENABLED</code> 前不可用。
+        </p>
+      </main>
+    );
+  }
+  await requireManager();
+  const users = await listUsers();
   return (
-    <main style={{ maxWidth: 720, margin: "6vh auto", fontFamily: "system-ui" }}>
-      <h1>管理控制台</h1>
-      <table cellPadding={6}><tbody>
-        {(profiles ?? []).map((p: { id: string; tier: string; role: string }) => (
-          <tr key={p.id}>
-            <td style={{ fontFamily: "monospace", fontSize: 12 }}>{p.id.slice(0, 8)}</td>
-            <td>{p.role}</td>
-            <td>
-              <form action={setTier} style={{ display: "flex", gap: 6 }}>
-                <input type="hidden" name="id" value={p.id} />
-                <select name="tier" defaultValue={p.tier}><option>free</option><option>pro</option><option>admin</option></select>
-                <button>保存</button>
-              </form>
-            </td>
+    <main style={{ maxWidth: 820, margin: "6vh auto", fontFamily: "system-ui" }}>
+      <h1>访问管理控制台</h1>
+      <p style={{ color: "#666", fontSize: 13 }}>
+        授权/撤销与 Owner 数据查阅经 <code>/api/admin/access/*</code>（typed，需 <code>access.manage</code>）。
+        角色（admin/owner）为 bootstrap 专属，不在此页变更。
+      </p>
+      <table cellPadding={6}>
+        <thead>
+          <tr style={{ textAlign: "left", borderBottom: "1px solid #ddd" }}>
+            <th>用户</th>
+            <th>role</th>
+            <th>status</th>
+            <th>操作</th>
           </tr>
-        ))}
-      </tbody></table>
+        </thead>
+        <tbody>
+          {users.map((p: UserRow) => (
+            <tr key={p.id}>
+              <td style={{ fontFamily: "monospace", fontSize: 12 }}>{p.id.slice(0, 8)}</td>
+              <td>{p.role ?? "—"}</td>
+              <td>{p.status ?? "—"}</td>
+              <td style={{ display: "flex", gap: 6 }}>
+                <form action={approve}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <button disabled={p.status === "active"}>批准</button>
+                </form>
+                <form action={reject}>
+                  <input type="hidden" name="id" value={p.id} />
+                  <button disabled={p.status === "rejected"}>拒绝</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </main>
   );
 }
