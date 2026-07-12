@@ -39,7 +39,8 @@ export async function POST(
 
   try {
     const result = model.compute(v.data);
-    return Response.json({ result });
+    // 附加：modelVersion（不改动 result 字节——AC-04 快照证明）
+    return Response.json({ result, modelVersion: model.version ?? null });
   } catch (e) {
     return Response.json(
       { error: "计算失败", message: e instanceof Error ? e.message : String(e) },

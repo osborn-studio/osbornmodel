@@ -75,6 +75,13 @@ export interface ModelDefinition {
   inputs: InputField[];
   outputs: OutputSpec[];
   compute: (inputs: Inputs) => ComputeResult;
+  /**
+   * 版本元数据（附加，单一来源 = releases.json，由 registry 注入；definition 文件不变）。
+   * 未在清单登记的模型这些字段为 undefined。
+   */
+  version?: string;
+  inputSchemaVersion?: string;
+  outputSchemaVersion?: string;
 }
 
 export type ModelMeta = Omit<ModelDefinition, "compute">;

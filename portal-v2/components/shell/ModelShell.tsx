@@ -4,8 +4,8 @@ import LogoutButton from "@/components/LogoutButton";
 import { BrandMark } from "@/components/icons";
 
 // 纯展示壳：标题 + 面包屑 + 套餐 chip + 「服务端计算」徽标 + 登出 + 预留 freshData/historyRail 槽（C/D 用）。
-export function ModelShellView({ title, currency, tier, freshData = null, historyRail = null, children }: {
-  title: string; currency: string; tier: string;
+export function ModelShellView({ title, currency, tier, version, freshData = null, historyRail = null, children }: {
+  title: string; currency: string; tier: string; version?: string;
   freshData?: React.ReactNode; historyRail?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
@@ -16,6 +16,9 @@ export function ModelShellView({ title, currency, tier, freshData = null, histor
           <span className="flex items-center gap-2" style={{ color: "var(--soft)", fontSize: 13 }}><Link href="/">模型</Link> ›</span>
           <div className="flex items-center gap-2.5 bg-white rounded-[10px] font-semibold" style={{ border: "1px solid var(--border)", padding: "7px 12px", fontSize: 13 }}>
             {title}
+            {version && (
+              <span className="num" title="模型活跃版本（provisional，待 owner B1 确认）" style={{ fontSize: 10.5, color: "var(--soft)", background: "#f2f4f8", border: "1px solid var(--border)", borderRadius: 6, padding: "1px 6px" }}>v{version}</span>
+            )}
             <span className="num" style={{ fontSize: 10.5, color: "var(--navy)", background: "#eaf1fb", border: "1px solid #d8e6f7", borderRadius: 6, padding: "1px 6px" }}>{currency}</span>
           </div>
           <span className="flex-1" />
@@ -35,7 +38,7 @@ export function ModelShellView({ title, currency, tier, freshData = null, histor
   );
 }
 
-export async function ModelShell(props: { title: string; currency: string; freshData?: React.ReactNode; historyRail?: React.ReactNode; children: React.ReactNode }) {
+export async function ModelShell(props: { title: string; currency: string; version?: string; freshData?: React.ReactNode; historyRail?: React.ReactNode; children: React.ReactNode }) {
   const user = await currentUser();
   return <ModelShellView {...props} tier={user?.tier ?? "free"} />;
 }

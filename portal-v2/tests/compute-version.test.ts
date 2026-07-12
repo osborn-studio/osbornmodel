@@ -1,0 +1,58 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+// 放行鉴权，专注验证 compute 响应形状（AC-04）。
+vi.mock("@/lib/auth-server", async (o) => {
+  const a = await o<any>();
+  return {
+    ...a,
+    assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
+  };
+});
+
+import { POST } from "@/app/api/models/[modelId]/compute/route";
+import { MODELS, getModel } from "@/lib/engine/registry";
+import { validateInputs } from "@/lib/engine/validate";
+
+const IDS = Object.keys(MODELS);
+
+function post(modelId: string, inputs: Record<string, unknown>) {
+  const req = new Request(`http://x/api/models/${modelId}/compute`, {
+    method: "POST",
+    body: JSON.stringify({ inputs }),
+  });
+  return POST(req as any, { params: Promise.resolve({ modelId }) });
+}
+
+describe("AC-04 compute response — modelVersion 附加，result 字节不变", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  for (const id of IDS) {
+    it(`${id}: 顶层键恰为 {result, modelVersion}，modelVersion=活跃版本`, async () => {
+      const res = await post(id, {});
+      expect(res.status).toBe(200);
+      const json = (await res.json()) as { result: unknown; modelVersion: string | null };
+      expect(Object.keys(json).sort()).toEqual(["modelVersion", "result"]);
+      expect(json.modelVersion).toBe(getModel(id)!.version);
+    });
+
+    it(`${id}: result 与直算引擎输出逐字节一致（附加字段未扰动 result）`, async () => {
+      const model = getModel(id)!;
+      const v = validateInputs(model, {});
+      expect(v.ok).toBe(true);
+      const direct = model.compute((v as { ok: true; data: any }).data);
+      // 路由旧行为 = Response.json({ result })，即 direct 的 JSON 往返字节。
+      // 与之比对证明新增 modelVersion 未改变 `result` 的字节内容。
+      const expected = JSON.parse(JSON.stringify(direct));
+
+      const res = await post(id, {});
+      const json = (await res.json()) as { result: unknown };
+      expect(json.result).toEqual(expected);
+    });
+  }
+
+  it("income-hold: result 快照锁定字节（AC-04 证据）", async () => {
+    const res = await post("income-hold", {});
+    const json = (await res.json()) as { result: unknown };
+    expect(json.result).toMatchSnapshot();
+  });
+});

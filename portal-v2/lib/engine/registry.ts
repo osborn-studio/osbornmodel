@@ -4,13 +4,30 @@ import { incomeHold } from "./models/income-hold/definition";
 import { logisticsDevCore } from "./models/logistics-dev-core/definition";
 import { dcIdc } from "./models/dc-idc/definition";
 import { blthDcf } from "./models/blth-dcf/definition";
+import { getActiveRelease } from "./versions";
+
+/**
+ * 从 release 清单注入版本元数据（附加，单一来源 = releases.json）。
+ * 展开 `...def` 保留 compute/inputs/outputs 引用与行为不变（AC-04）；
+ * 仅新增 version / inputSchemaVersion / outputSchemaVersion 三个附加字段。
+ */
+function withVersion(def: ModelDefinition): ModelDefinition {
+  const rel = getActiveRelease(def.id);
+  if (!rel) return def;
+  return {
+    ...def,
+    version: rel.version,
+    inputSchemaVersion: rel.inputSchemaVersion,
+    outputSchemaVersion: rel.outputSchemaVersion,
+  };
+}
 
 export const MODELS: Record<string, ModelDefinition> = {
-  [msm.id]: msm,
-  [incomeHold.id]: incomeHold,
-  [logisticsDevCore.id]: logisticsDevCore,
-  [dcIdc.id]: dcIdc,
-  [blthDcf.id]: blthDcf,
+  [msm.id]: withVersion(msm),
+  [incomeHold.id]: withVersion(incomeHold),
+  [logisticsDevCore.id]: withVersion(logisticsDevCore),
+  [dcIdc.id]: withVersion(dcIdc),
+  [blthDcf.id]: withVersion(blthDcf),
 };
 
 export function listModels(): ModelMeta[] {
