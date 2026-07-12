@@ -17,7 +17,7 @@ export function ModelShellView({ title, currency, tier, version, freshData = nul
           <div className="flex items-center gap-2.5 bg-white rounded-[10px] font-semibold" style={{ border: "1px solid var(--border)", padding: "7px 12px", fontSize: 13 }}>
             {title}
             {version && (
-              <span className="num" title="模型活跃版本（provisional，待 owner B1 确认）" style={{ fontSize: 10.5, color: "var(--soft)", background: "#f2f4f8", border: "1px solid var(--border)", borderRadius: 6, padding: "1px 6px" }}>v{version}</span>
+              <span className="num" title="模型活跃版本（可复现基线标识，非成熟度评级）" style={{ fontSize: 10.5, color: "var(--soft)", background: "#f2f4f8", border: "1px solid var(--border)", borderRadius: 6, padding: "1px 6px" }}>v{version}</span>
             )}
             <span className="num" style={{ fontSize: 10.5, color: "var(--navy)", background: "#eaf1fb", border: "1px solid #d8e6f7", borderRadius: 6, padding: "1px 6px" }}>{currency}</span>
           </div>
