@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Cancel superseded runs on the same ref to save minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: install / build / test / secret-scan / digest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: portal-v2/package-lock.json
+
+      - name: Install (npm ci)
+        working-directory: portal-v2
+        run: npm ci
+
+      - name: Build (type-check + Next 16 build gate)
+        working-directory: portal-v2
+        run: npm run build
+
+      - name: Test (vitest)
+        working-directory: portal-v2
+        run: npm test
+
+      # Distinct red check for secret/PII regressions. Runs from repo root so it
+      # scans the whole tree (stdlib-only, no extra deps).
+      - name: Secret / PII basic check
+        run: node portal-v2/scripts/ci/secret-scan.mjs
+
+      # Surface the digest/manifest invariant as its own check so a digest drift
+      # is a distinct failure (also covered by `npm test` above).
+      - name: Manifest / digest validation
+        working-directory: portal-v2
+        run: npx vitest run tests/versions.test.ts
