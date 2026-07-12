@@ -26,5 +26,9 @@ export async function GET(
     description: model.description,
     inputs: model.inputs,
     outputs: model.outputs,
+    // 附加：版本元数据（单一来源 releases.json；未登记模型为 null）
+    activeVersion: model.version ?? null,
+    inputSchemaVersion: model.inputSchemaVersion ?? null,
+    outputSchemaVersion: model.outputSchemaVersion ?? null,
   });
 }

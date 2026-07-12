@@ -28,10 +28,13 @@ export default async function ModelPage({
     description: model.description,
     inputs: model.inputs,
     outputs: model.outputs,
+    version: model.version,
+    inputSchemaVersion: model.inputSchemaVersion,
+    outputSchemaVersion: model.outputSchemaVersion,
   };
 
   return (
-    <ModelShell title={model.name} currency={model.currency}>
+    <ModelShell title={model.name} currency={model.currency} version={model.version}>
       {/* key 绑定 model.id：切换模型时整体重挂载，避免沿用旧模型的输入/结果状态（Codex 审阅 · 中） */}
       <ModelWorkbench key={meta.id} model={meta} />
     </ModelShell>
