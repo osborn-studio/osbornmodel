@@ -1,5 +1,6 @@
 import { assertSkill, AccessError } from "@/lib/auth-server";
 import { listUsers, approveRegistration, rejectRegistration, type Actor, type UserRow } from "@/lib/access/policy-service";
+import { accessAdminEnabled } from "@/lib/access/feature-flags";
 import { redirect } from "next/navigation";
 
 export const runtime = "nodejs";
@@ -8,6 +9,8 @@ export const dynamic = "force-dynamic";
 // RA-3（checker N6/N3）：本页不再以 legacy role==='admin' 把关，也退役了旧的 tier 变更 server action。
 // 现以 grant 引擎的 skill:access.manage 把关，成为访问管理面（列出用户 / 批准 / 拒绝）。
 // 所有变更经 policy-service（唯一的 service-role 变更模块），本页不再导入服务角色客户端。
+// fail-closed（item 7）：ACCESS_ADMIN_ENABLED 关闭时，页面只显示禁用态、server action 直接拒绝，
+// 均不触达 policy-service。
 
 async function requireManager(): Promise<Actor> {
   try {
@@ -21,6 +24,7 @@ async function requireManager(): Promise<Actor> {
 
 async function approve(formData: FormData) {
   "use server";
+  if (!accessAdminEnabled()) throw new Error("ACCESS_ADMIN_DISABLED");
   const actor = await requireManager();
   await approveRegistration(String(formData.get("id")), actor);
   redirect("/admin");
@@ -28,12 +32,24 @@ async function approve(formData: FormData) {
 
 async function reject(formData: FormData) {
   "use server";
+  if (!accessAdminEnabled()) throw new Error("ACCESS_ADMIN_DISABLED");
   const actor = await requireManager();
   await rejectRegistration(String(formData.get("id")), actor);
   redirect("/admin");
 }
 
 export default async function AdminPage() {
+  if (!accessAdminEnabled()) {
+    return (
+      <main style={{ maxWidth: 720, margin: "6vh auto", fontFamily: "system-ui" }}>
+        <h1>访问管理控制台</h1>
+        <p style={{ color: "#a00" }}>
+          访问管理暂未启用（<code>ACCESS_ADMIN_DISABLED</code>）。该功能在 RA-5 provisioning 与 0006
+          事务硬化 + owner GA 落地并显式开启 <code>ACCESS_ADMIN_ENABLED</code> 前不可用。
+        </p>
+      </main>
+    );
+  }
   await requireManager();
   const users = await listUsers();
   return (

@@ -7,8 +7,9 @@
 // 设计：与 auth-server 一致的「可注入核心 *With(client,…) + 请求作用域无参包装」模式，
 // 便于用内存假 client 做 hermetic 单测，零网络、零真实用户 ID。
 //
-// 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务，此处用「变更 → 审计 → 审计失败则补偿变更」
-// 的应用级原子操作。真实保证（非「绝无未审计变更」的绝对化说法）：
+// 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务。此处不是真正的原子事务，而是
+// 「变更 → 审计 → 审计失败则补偿变更」的应用级 best-effort 补偿流程 + 显式孤儿检测。
+// 真实保证（非「绝无未审计变更」的绝对化说法）：
 //   - 正常路径：变更成功后写审计；审计失败则回滚该次变更 ⇒ 无未审计的遗留变更。
 //   - 补偿也失败的边界：变更已生效但既无审计、又回滚不掉 ⇒ 尽力写一条 audit_orphan_detected 标记，
 //     并抛出可辨识的 ORPHANED_UNAUDITED_MUTATION（携带变更身份与两个底层错误），使孤儿变更在
@@ -16,6 +17,11 @@
 //   - S2/S3 后续硬化（需 0006 迁移，超出 RA-3）：用 Postgres RPC 把 grant+audit 收进单事务、
 //     并对 admin_audit_events 加真正的 append-only TRIGGER（而非仅靠缺失 RLS 写策略的约定）。
 // 审计表 append-only（0005 无 UPDATE/DELETE RLS 策略），本服务从不 update/delete admin_audit_events。
+//
+// 并发限制（owner pre-merge review item 5）：assertPrivilegedSkillCap 是 count-then-write（TOCTOU），
+// 仅 BEST-EFFORT，NOT concurrency-safe——两个并发 grant 可各自读到 holders=1 后都写入，导致 >2 持有者。
+// RA-3 没有 DB 锁/约束来强制该上限；真正的不变量需要 0006 的事务型 RPC 配合唯一 partial constraint 或
+// advisory lock。因此真实的 admin 变更在 0006 落地前【绝不允许】开启（ACCESS_ADMIN_ENABLED，见 feature-flags）。
 
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -135,6 +141,11 @@ export function validatePlan(op: PolicyOp, ctx: PolicyContext): void {
  * 特权能力 count cap（cross-review B1）：读当前 `skill:<cap>` 的 allow 持有者集合，
  * 若目标尚非持有者且已达上限 ⇒ 拒绝 DENY_PRIVILEGED_SKILL_CAP；对既有持有者再授予为幂等允许。
  * 仅对 effect=allow 生效（deny 不构成「持有」，不占额度）。
+ *
+ * ⚠️ BEST-EFFORT cap only — NOT concurrency-safe（owner pre-merge review item 5）。这是
+ * count-then-write（TOCTOU）：两个并发 grant 可各自读到 holders=1 后都写，产生 3 个持有者。
+ * 这【不是】强不变量。真正的不变量需要 0006 的事务型 RPC + DB 唯一 partial-constraint 或 advisory
+ * lock。在 0006 落地前，真实 admin 变更必须保持关闭（ACCESS_ADMIN_ENABLED，feature-flags）。
  */
 export async function fetchPrivilegedSkillHolders(client: any, capability: string): Promise<Set<string>> {
   const { data } = await client

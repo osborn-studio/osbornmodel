@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 // 用真实 accessErrorResponse / AccessError / PolicyError，但把 assertSkill 与 policy-service 变更包装
 // 换成假实现，从而在不碰 Supabase service-role 的前提下驱动 401/403/200 与 denylist 映射。
@@ -43,10 +43,44 @@ function get(url: string) {
 const asAdmin = () => skill.mockResolvedValue({ id: "admin-root", tier: "pro", role: "admin", status: "active" });
 const asManagerOwner = () => skill.mockResolvedValue({ id: "owner-A", tier: "pro", role: "owner", status: "active" });
 
+// 功能开关（item 7）：默认不由本文件全局开启；行为测试各自在 describe 内显式置 "1"，
+// gate 测试则显式留空以证明 fail-closed。每个用例后清理，避免跨文件泄漏。
+const enableAdmin = () => { process.env.ACCESS_ADMIN_ENABLED = "1"; };
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => { delete process.env.ACCESS_ADMIN_ENABLED; });
+
+// ───────────────────────── ITEM 7 fail-closed feature gate (default OFF) ─────────────────────────
+describe("ITEM 7 ACCESS_ADMIN_ENABLED default-off ⇒ 503 even for an admin", () => {
+  beforeEach(() => { delete process.env.ACCESS_ADMIN_ENABLED; }); // flag unset
+  const cases: [string, () => Promise<Response>][] = [
+    ["users GET", () => usersGET(get("http://x/api/admin/access/users"))],
+    ["approve POST", () => approvePOST(post("http://x/api/admin/access/approve", { userId: "owner-B" }))],
+    ["reject POST", () => rejectPOST(post("http://x/api/admin/access/reject", { userId: "owner-B" }))],
+    ["grant POST", () => grantPOST(post("http://x/api/admin/access/grant", { userId: "owner-B", resourceKind: "model", resourceId: "msm" }))],
+    ["revoke POST", () => revokePOST(post("http://x/api/admin/access/revoke", { userId: "owner-B", resourceKind: "model", resourceId: "msm" }))],
+    ["owner-data GET", () => ownerDataGET(get("http://x/api/admin/access/owner-data?userId=owner-B&purpose=x"))],
+  ];
+  for (const [label, run] of cases) {
+    it(`${label} → 503 ACCESS_ADMIN_DISABLED`, async () => {
+      asAdmin(); // 即使是 admin，flag 关闭仍 503（先于 assertSkill/policy-service）
+      const res = await run();
+      expect(res.status).toBe(503);
+      expect((await res.json()).code).toBe("ACCESS_ADMIN_DISABLED");
+    });
+  }
+
+  it("flag set ⇒ 恢复正常（grant 走到 policy-service）", async () => {
+    enableAdmin();
+    asAdmin();
+    const res = await grantPOST(post("http://x/api/admin/access/grant", { userId: "owner-B", resourceKind: "model", resourceId: "msm" }));
+    expect(res.status).toBe(200);
+    expect((await res.json()).auditEventId).toBe("evt-grant");
+  });
+});
 
 // ───────────────────────── AC-A04 owner without access.manage → 403 on every endpoint ─────────────────────────
 describe("AC-A04 owner (no access.manage) gets 403 on every admin endpoint", () => {
+  beforeEach(enableAdmin); // gate 开启，才能验证到 assertSkill 的 403
   const cases: [string, () => Promise<Response>][] = [
     ["users GET", () => usersGET(get("http://x/api/admin/access/users"))],
     ["approve POST", () => approvePOST(post("http://x/api/admin/access/approve", { userId: "owner-B" }))],
@@ -72,6 +106,7 @@ describe("AC-A04 owner (no access.manage) gets 403 on every admin endpoint", () 
 
 // ───────────────────────── admin-only happy paths (typed bodies) ─────────────────────────
 describe("admin endpoints (access.manage) happy paths", () => {
+  beforeEach(enableAdmin);
   it("users GET → 200 列表", async () => {
     asAdmin();
     const res = await usersGET(get("http://x/api/admin/access/users"));

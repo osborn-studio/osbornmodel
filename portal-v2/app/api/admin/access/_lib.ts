@@ -2,6 +2,7 @@
 // 统一：assertSkill('access.manage') 守卫 + PolicyError→Response 映射 + 相关性 ID。
 import { assertSkill, accessErrorResponse, type AccessUser } from "@/lib/auth-server";
 import { PolicyError, type Actor } from "@/lib/access/policy-service";
+import { accessAdminEnabled } from "@/lib/access/feature-flags";
 
 export interface Guarded {
   user: AccessUser;
@@ -9,11 +10,18 @@ export interface Guarded {
   correlationId: string;
 }
 
+/** 功能开关关闭时的统一 503（fail-closed，item 7）。 */
+export function adminDisabledResponse(): Response {
+  return Response.json({ error: "访问管理暂未启用", code: "ACCESS_ADMIN_DISABLED" }, { status: 503 });
+}
+
 /**
- * 守卫：要求 skill:access.manage。返回 null 表示已被 assertSkill 拒绝（401/403），
- * 调用方直接 return 该 Response；否则返回 {user, actor, correlationId}。
+ * 守卫（fail-closed）：先看 ACCESS_ADMIN_ENABLED，关闭 ⇒ 503 ACCESS_ADMIN_DISABLED（先于任何
+ * policy-service 调用、甚至先于 assertSkill——生产未启用前，admin 也不可用）；启用后再要求
+ * skill:access.manage。返回 Response 表示已被拒绝（503/401/403），调用方直接 return。
  */
 export async function guardAccessManage(request: Request): Promise<Guarded | Response> {
+  if (!accessAdminEnabled()) return adminDisabledResponse();
   let user: AccessUser;
   try {
     user = await assertSkill("access.manage");

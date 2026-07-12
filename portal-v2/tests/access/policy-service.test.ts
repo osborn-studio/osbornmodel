@@ -93,7 +93,7 @@ describe("AC-A09 grant/revoke transactional + immutable audit", () => {
     expect(audit!.detail).toMatchObject({ resource_id: "blth-dcf", correlation_id: "corr-1" });
   });
 
-  it("grant: 审计写失败 → 补偿（授权行不落库）+ 抛 AUDIT_WRITE_FAILED（原子性）", async () => {
+  it("grant: 审计写失败 → 补偿（授权行不落库）+ 抛 AUDIT_WRITE_FAILED（best-effort 补偿）", async () => {
     const s = seeded();
     s.breakAudit();
     await expect(
@@ -190,6 +190,32 @@ describe("B1 privileged-skill count cap", () => {
     await expect(
       grantWith(s.client, { targetUserId: "u3", resourceKind: "  Skill ", resourceId: " access.manage " }, adminCtx()),
     ).rejects.toMatchObject({ code: "DENY_PRIVILEGED_SKILL_CAP" });
+  });
+});
+
+// ───────────────────────── Item 5: privileged-skill cap concurrency limitation ─────────────────────────
+// 这是一个「文档/回归」测试，故意证明 count cap 在并发下【会被突破】（TOCTOU），不是「并发下上限成立」
+// 的假通过测试。它锁定「app 层 cap 非强不变量」这一事实：两个并发 grant 各自读到 holders=1 后都写入，
+// 产生 3 个持有者。真正的不变量需要 0006 事务型 RPC + DB 约束/锁——这正是 0006 成为硬门槛、且真实
+// admin 变更在其落地前必须保持 ACCESS_ADMIN_ENABLED=off 的原因。
+describe("Item 5 privileged-skill cap is NOT concurrency-safe (documented TOCTOU)", () => {
+  const CAP = "access.manage";
+  it("两个并发 grant 各读到 holders=1 后都写入 ⇒ 上限被突破（3 持有者）", async () => {
+    const s = fakeAdminStore({
+      profiles: [{ id: ADMIN, role: "admin", status: "active" }],
+      access_grants: [{ id: "g1", subject_user_id: "u1", resource_kind: "skill", resource_id: CAP, effect: "allow" }],
+    });
+    // 并发授予给两个新的不同用户：两次 count-then-write 交错，都在写前读到 holders={u1}（size 1）。
+    await Promise.all([
+      grantWith(s.client, { targetUserId: "u2", resourceKind: "skill", resourceId: CAP }, adminCtx()),
+      grantWith(s.client, { targetUserId: "u3", resourceKind: "skill", resourceId: CAP }, adminCtx()),
+    ]);
+    const holders = new Set(
+      s.tables.access_grants.filter((g) => g.resource_id === CAP && g.effect === "allow").map((g) => g.subject_user_id),
+    );
+    // 断言上限「被突破」——若某天这里变成 2，说明并发安全性已由 0006 兜底，届时应改为强不变量断言。
+    expect(holders.size).toBe(3);
+    expect([...holders].sort()).toEqual(["u1", "u2", "u3"]);
   });
 });
 

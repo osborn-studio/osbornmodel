@@ -76,7 +76,7 @@ export function fakeSupabase(opts: FakeClientOpts = {}) {
 // ─────────────────────────────────────────────────────────────────────────────
 // 内存版 service-role 客户端（RA-3 policy-service 单测用；零网络、合成 ID）。
 // 支持 policy-service 用到的链式：select/insert/update/delete + eq(链) + order + single，
-// 且 builder 可直接 await（执行累积的操作）。可注入 failAudit 模拟审计写失败以验证补偿/原子性。
+// 且 builder 可直接 await（执行累积的操作）。可注入 failAudit 模拟审计写失败以验证 best-effort 补偿。
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface AdminStoreSeed {
@@ -167,7 +167,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
   return {
     client,
     tables,
-    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证补偿/原子性。 */
+    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证 best-effort 补偿。 */
     breakAudit() { state.failAudit = true; },
     /** 让对某表的 delete 抛错，用于验证补偿失败路径（S1）。 */
     breakDelete(table: string) { state.failDelete.add(table); },
