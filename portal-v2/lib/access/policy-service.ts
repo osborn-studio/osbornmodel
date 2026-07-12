@@ -8,9 +8,14 @@
 // 便于用内存假 client 做 hermetic 单测，零网络、零真实用户 ID。
 //
 // 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务，此处用「变更 → 审计 → 审计失败则补偿变更」
-// 的应用级原子操作：任一成功变更都必然伴随一条不可变审计行；审计写失败则回滚该次变更，
-// 保证「绝无未审计的变更」这一安全不变量。审计表 append-only（0005 无 UPDATE/DELETE RLS 策略），
-// 本服务从不 update/delete admin_audit_events。
+// 的应用级原子操作。真实保证（非「绝无未审计变更」的绝对化说法）：
+//   - 正常路径：变更成功后写审计；审计失败则回滚该次变更 ⇒ 无未审计的遗留变更。
+//   - 补偿也失败的边界：变更已生效但既无审计、又回滚不掉 ⇒ 尽力写一条 audit_orphan_detected 标记，
+//     并抛出可辨识的 ORPHANED_UNAUDITED_MUTATION（携带变更身份与两个底层错误），使孤儿变更在
+//     日志/监控中「响亮可见」，绝不静默吞掉（cross-review S1）。
+//   - S2/S3 后续硬化（需 0006 迁移，超出 RA-3）：用 Postgres RPC 把 grant+audit 收进单事务、
+//     并对 admin_audit_events 加真正的 append-only TRIGGER（而非仅靠缺失 RLS 写策略的约定）。
+// 审计表 append-only（0005 无 UPDATE/DELETE RLS 策略），本服务从不 update/delete admin_audit_events。
 
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -63,27 +68,41 @@ export interface OwnerDataSnapshot {
 }
 
 export class PolicyError extends Error {
-  constructor(public code: string, message: string, public status: 400 | 403 = 400) {
+  constructor(public code: string, message: string, public status: 400 | 403 | 500 = 400) {
     super(message);
   }
+}
+
+// 资源标识归一化（cheap hardening N1）：kind trim+小写；id 仅 trim（skill 能力 id 保持精确大小写，
+// 与 assertSkill 的字面匹配一致）。防止 "Skill"/"MODEL_CATEGORY" 之类混写绕过 denylist。
+export function normalizeKind(kind: string): string {
+  return (kind ?? "").trim().toLowerCase();
+}
+export function normalizeId(id: string): string {
+  return (id ?? "").trim();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // validatePlan — 具体 denylist（checker N2 / FR-A10；AC-A07 对抗套件逐条覆盖）
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 授予这些能力 = 把某人提升为「完整 Owner / 审计者」，属 bootstrap（RA-5）专属，绝不经 typed API 授出。 */
+// 特权能力：持有 = 成为「完整 Owner / 审计者」。经 typed API 授予时受 ≤2 持有者的数量上限约束
+// （count cap，见 assertPrivilegedSkillCap），而非一律禁授——否则 2 个完整 Owner 永远无法通过
+// 审计化的 typed API 被开通（provisioning：owner 自注册→admin 批准→admin 授权）。
 export const PRIVILEGED_SKILLS = new Set(["access.manage", "audit.read", "run.read_all"]);
 
+/** 一个特权能力至多允许的持有者数（= 2 个完整 Owner）。 */
+export const PRIVILEGED_SKILL_MAX_HOLDERS = 2;
+
 /**
- * 纯校验，命中任一规则即抛 PolicyError(403)。规则（与 ADR-008 §denylist 对应）：
+ * 纯静态校验，命中任一规则即抛 PolicyError(403)。规则（与 ADR-008 §denylist 对应）：
  *  (i)   admin-singleton target：任何 op 都不得作用于 admin 单例（角色或授权）。
  *  (ii)  self-affecting：不得对「作用中的管理者本人」施加策略变更。
  *  (v)   admin demote/transfer：typed 语法本无角色转移动词；防御性拒绝任何携带 role=admin 的 op，
  *        且 (i) 已覆盖「以 admin 为目标」。
  *  (iv)  bulk/wildcard：拒绝 resourceId="*"／空／分类（<kind>_category）批量授权。
- *  (iii) 特权能力越权：拒绝经 typed API 授予 access.manage/audit.read/run.read_all（bootstrap 专属，
- *        比「超过 2 个 Owner」更严格——永不放行，故绝不会越过 2 个完整 Owner）。
+ * 说明：特权能力越权（规则 iii）不是纯静态规则——它取决于当前持有者数，故在 grantWith 里以
+ * count cap（assertPrivilegedSkillCap，需读库）强制，不在此处。
  */
 export function validatePlan(op: PolicyOp, ctx: PolicyContext): void {
   const target = op.targetUserId;
@@ -102,21 +121,41 @@ export function validatePlan(op: PolicyOp, ctx: PolicyContext): void {
   }
 
   if (op.kind === "grant" || op.kind === "revoke") {
-    const id = (op.resourceId ?? "").trim();
+    // N1：归一化后再判定，防止混写大小写绕过。
+    const nk = normalizeKind(op.resourceKind);
+    const id = normalizeId(op.resourceId);
     // (iv) bulk/wildcard
-    if (id === "*" || id === "" || op.resourceKind.endsWith("_category") || op.resourceKind === "*") {
+    if (id === "*" || id === "" || nk.endsWith("_category") || nk === "*") {
       throw new PolicyError("DENY_WILDCARD", "不允许经 typed API 做批量/通配符/分类级授权", 403);
     }
   }
-  if (op.kind === "grant") {
-    // (iii) 特权能力越权
-    if (op.resourceKind === "skill" && PRIVILEGED_SKILLS.has(op.resourceId)) {
-      throw new PolicyError(
-        "DENY_PRIVILEGED_SKILL",
-        `能力 ${op.resourceId} 为 bootstrap 专属，不可经 admin API 授予`,
-        403,
-      );
-    }
+}
+
+/**
+ * 特权能力 count cap（cross-review B1）：读当前 `skill:<cap>` 的 allow 持有者集合，
+ * 若目标尚非持有者且已达上限 ⇒ 拒绝 DENY_PRIVILEGED_SKILL_CAP；对既有持有者再授予为幂等允许。
+ * 仅对 effect=allow 生效（deny 不构成「持有」，不占额度）。
+ */
+export async function fetchPrivilegedSkillHolders(client: any, capability: string): Promise<Set<string>> {
+  const { data } = await client
+    .from("access_grants")
+    .select("subject_user_id")
+    .eq("resource_kind", "skill")
+    .eq("resource_id", capability)
+    .eq("effect", "allow");
+  return new Set(((data ?? []) as { subject_user_id: string }[]).map((r) => r.subject_user_id));
+}
+
+async function assertPrivilegedSkillCap(client: any, targetUserId: string, resourceKind: string, resourceId: string, effect: GrantEffect): Promise<void> {
+  if (effect !== "allow" || resourceKind !== "skill" || !PRIVILEGED_SKILLS.has(resourceId)) return;
+  const holders = await fetchPrivilegedSkillHolders(client, resourceId);
+  if (holders.has(targetUserId)) return; // 幂等：既有持有者不占新增额度
+  if (holders.size >= PRIVILEGED_SKILL_MAX_HOLDERS) {
+    throw new PolicyError(
+      "DENY_PRIVILEGED_SKILL_CAP",
+      `能力 ${resourceId} 至多 ${PRIVILEGED_SKILL_MAX_HOLDERS} 个持有者（完整 Owner），不可再增`,
+      403,
+    );
   }
 }
 
@@ -139,7 +178,7 @@ async function insertAudit(client: any, row: AuditRowInput): Promise<string> {
     .select("id")
     .single();
   if (error || !data?.id) {
-    throw new PolicyError("AUDIT_WRITE_FAILED", "审计写入失败", 400);
+    throw new PolicyError("AUDIT_WRITE_FAILED", `审计写入失败${error?.message ? `: ${error.message}` : ""}`, 400);
   }
   return data.id as string;
 }
@@ -150,12 +189,49 @@ async function auditedMutation(
 ): Promise<string> {
   const m = await opts.mutate();
   if (m?.error) throw new PolicyError("MUTATION_FAILED", String(m.error?.message ?? "变更失败"), 400);
+  let auditErr: unknown;
   try {
     return await insertAudit(client, opts.audit);
   } catch (e) {
-    // 审计失败 ⇒ 回滚变更，绝不遗留未审计的变更。
+    auditErr = e;
+  }
+  // 审计失败 ⇒ 回滚变更。补偿成功 ⇒ 抛原始审计错误（无遗留变更）。
+  try {
     await opts.compensate();
-    throw e;
+  } catch (compErr) {
+    // 补偿也失败：变更已生效、既无审计又回滚不掉。尽力写孤儿标记，并抛可辨识错误（S1）。
+    await tryWriteOrphanMarker(client, opts.audit, auditErr, compErr);
+    const orphan = new PolicyError(
+      "ORPHANED_UNAUDITED_MUTATION",
+      `未审计的变更无法回滚：${opts.audit.event_type}（target=${opts.audit.subject_user_id ?? "?"}）`,
+      500,
+    );
+    (orphan as { causes?: unknown }).causes = {
+      audit: String((auditErr as any)?.message ?? auditErr),
+      compensate: String((compErr as any)?.message ?? compErr),
+    };
+    throw orphan;
+  }
+  throw auditErr;
+}
+
+/** 尽力写一条 audit_orphan_detected 标记（best-effort；失败也吞掉，调用方随后抛 ORPHANED 错误）。 */
+async function tryWriteOrphanMarker(client: any, audit: AuditRowInput, auditErr: unknown, compErr: unknown): Promise<void> {
+  try {
+    await client.from("admin_audit_events").insert({
+      event_type: "audit_orphan_detected",
+      actor: audit.actor,
+      subject_user_id: audit.subject_user_id,
+      purpose_code: null,
+      detail: {
+        orphaned_event: audit.event_type,
+        orphaned_detail: audit.detail,
+        audit_error: String((auditErr as any)?.message ?? auditErr),
+        compensate_error: String((compErr as any)?.message ?? compErr),
+      },
+    });
+  } catch {
+    /* 标记也写不进去——已尽力；ORPHANED 错误仍会在日志/监控中响亮可见。 */
   }
 }
 
@@ -193,12 +269,17 @@ export async function rejectRegistrationWith(client: any, targetUserId: string, 
 }
 
 export async function grantWith(client: any, params: GrantParams, ctx: PolicyContext): Promise<string> {
-  validatePlan({ kind: "grant", ...params }, ctx);
+  // N1：先归一化，再校验/落库，保证 denylist 与存储一致。
+  const resourceKind = normalizeKind(params.resourceKind);
+  const resourceId = normalizeId(params.resourceId);
   const effect: GrantEffect = params.effect ?? "allow";
+  validatePlan({ kind: "grant", targetUserId: params.targetUserId, resourceKind, resourceId, effect }, ctx);
+  // B1：特权能力 count cap（≤2 持有者）。
+  await assertPrivilegedSkillCap(client, params.targetUserId, resourceKind, resourceId, effect);
   const row = {
     subject_user_id: params.targetUserId,
-    resource_kind: params.resourceKind,
-    resource_id: params.resourceId,
+    resource_kind: resourceKind,
+    resource_id: resourceId,
     effect,
     origin: "admin_api",
     granted_by: ctx.actor.userId,
@@ -210,13 +291,13 @@ export async function grantWith(client: any, params: GrantParams, ctx: PolicyCon
         .from("access_grants")
         .delete()
         .eq("subject_user_id", params.targetUserId)
-        .eq("resource_kind", params.resourceKind)
-        .eq("resource_id", params.resourceId)
+        .eq("resource_kind", resourceKind)
+        .eq("resource_id", resourceId)
         .eq("effect", effect);
     },
     audit: auditRow("grant_created", ctx.actor.userId, params.targetUserId, null, {
-      resource_kind: params.resourceKind,
-      resource_id: params.resourceId,
+      resource_kind: resourceKind,
+      resource_id: resourceId,
       effect,
       correlation_id: ctx.correlationId ?? null,
     }),
@@ -224,15 +305,17 @@ export async function grantWith(client: any, params: GrantParams, ctx: PolicyCon
 }
 
 export async function revokeWith(client: any, params: GrantParams, ctx: PolicyContext): Promise<string> {
-  validatePlan({ kind: "revoke", ...params }, ctx);
+  const resourceKind = normalizeKind(params.resourceKind);
+  const resourceId = normalizeId(params.resourceId);
   const effect: GrantEffect = params.effect ?? "allow";
+  validatePlan({ kind: "revoke", targetUserId: params.targetUserId, resourceKind, resourceId, effect }, ctx);
   // 先读旧行以便补偿（审计失败时可复原被撤销的 grant）。
   const { data: prior } = await client
     .from("access_grants")
     .select("*")
     .eq("subject_user_id", params.targetUserId)
-    .eq("resource_kind", params.resourceKind)
-    .eq("resource_id", params.resourceId)
+    .eq("resource_kind", resourceKind)
+    .eq("resource_id", resourceId)
     .eq("effect", effect)
     .single();
   return auditedMutation(client, {
@@ -241,15 +324,15 @@ export async function revokeWith(client: any, params: GrantParams, ctx: PolicyCo
         .from("access_grants")
         .delete()
         .eq("subject_user_id", params.targetUserId)
-        .eq("resource_kind", params.resourceKind)
-        .eq("resource_id", params.resourceId)
+        .eq("resource_kind", resourceKind)
+        .eq("resource_id", resourceId)
         .eq("effect", effect),
     compensate: async () => {
       if (prior) await client.from("access_grants").insert(prior);
     },
     audit: auditRow("grant_revoked", ctx.actor.userId, params.targetUserId, null, {
-      resource_kind: params.resourceKind,
-      resource_id: params.resourceId,
+      resource_kind: resourceKind,
+      resource_id: resourceId,
       effect,
       correlation_id: ctx.correlationId ?? null,
     }),

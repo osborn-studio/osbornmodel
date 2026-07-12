@@ -95,7 +95,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     memory_items: [...(seed.memory_items ?? [])],
     admin_audit_events: [...(seed.admin_audit_events ?? [])],
   };
-  const state = { failAudit: false };
+  const state = { failAudit: false, failDelete: new Set<string>() };
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
@@ -122,7 +122,9 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     private exec() {
       const rows = this.rows();
       if (this.op === "insert") {
-        if (this.table === "admin_audit_events" && state.failAudit) {
+        // failAudit 让审计写失败，但放行孤儿标记 audit_orphan_detected（否则 S1 的标记分支不可达）。
+        const evtType = Array.isArray(this.payload) ? this.payload[0]?.event_type : this.payload?.event_type;
+        if (this.table === "admin_audit_events" && state.failAudit && evtType !== "audit_orphan_detected") {
           return { data: null, error: { message: "audit store down" } };
         }
         const items = Array.isArray(this.payload) ? this.payload : [this.payload];
@@ -140,6 +142,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
         return { data: null, error: null };
       }
       if (this.op === "delete") {
+        if (state.failDelete.has(this.table)) throw new Error(`delete on ${this.table} down`);
         const keep = rows.filter((r) => !this.match(r));
         tables[this.table] = keep;
         return { data: null, error: null };
@@ -164,7 +167,9 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
   return {
     client,
     tables,
-    /** 让下一次（及之后）对 admin_audit_events 的 insert 失败，用于验证补偿/原子性。 */
+    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证补偿/原子性。 */
     breakAudit() { state.failAudit = true; },
+    /** 让对某表的 delete 抛错，用于验证补偿失败路径（S1）。 */
+    breakDelete(table: string) { state.failDelete.add(table); },
   };
 }

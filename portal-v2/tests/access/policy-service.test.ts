@@ -72,15 +72,6 @@ describe("AC-A07 validatePlan denylist — each rule rejects", () => {
     catch (e) { expect((e as PolicyError).code).toBe("DENY_WILDCARD"); }
   });
 
-  it.each(["access.manage", "audit.read", "run.read_all"])(
-    "(iii) privileged skill grant '%s' → DENY_PRIVILEGED_SKILL",
-    (cap) => {
-      const op: PolicyOp = { kind: "grant", targetUserId: OWNER_B, resourceKind: "skill", resourceId: cap };
-      try { validatePlan(op, mgrCtx()); throw new Error("should have thrown"); }
-      catch (e) { expect((e as PolicyError).code).toBe("DENY_PRIVILEGED_SKILL"); }
-    },
-  );
-
   it("allows an ordinary model/skill grant (control)", () => {
     expect(() => validatePlan({ kind: "grant", targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx())).not.toThrow();
     expect(() => validatePlan({ kind: "grant", targetUserId: OWNER_B, resourceKind: "skill", resourceId: "model.run" }, mgrCtx())).not.toThrow();
@@ -135,6 +126,90 @@ describe("AC-A09 grant/revoke transactional + immutable audit", () => {
     const afterOne = s.tables.admin_audit_events.length;
     await revokeWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx());
     expect(s.tables.admin_audit_events.length).toBe(afterOne + 1);
+  });
+});
+
+// ───────────────────────── B1 privileged-skill count cap (≤2 holders) ─────────────────────────
+describe("B1 privileged-skill count cap", () => {
+  const CAP = "access.manage";
+
+  it("1st + 2nd holder granted OK; 3rd distinct holder → DENY_PRIVILEGED_SKILL_CAP", async () => {
+    const s = fakeAdminStore({
+      profiles: [{ id: ADMIN, role: "admin", status: "active" }],
+      access_grants: [],
+    });
+    // 第 1 个持有者
+    await grantWith(s.client, { targetUserId: "u1", resourceKind: "skill", resourceId: CAP }, adminCtx());
+    // 第 2 个持有者
+    await grantWith(s.client, { targetUserId: "u2", resourceKind: "skill", resourceId: CAP }, adminCtx());
+    expect(s.tables.access_grants.filter((g) => g.resource_id === CAP && g.effect === "allow").length).toBe(2);
+    // 第 3 个不同持有者 → 拒绝
+    await expect(
+      grantWith(s.client, { targetUserId: "u3", resourceKind: "skill", resourceId: CAP }, adminCtx()),
+    ).rejects.toMatchObject({ code: "DENY_PRIVILEGED_SKILL_CAP" });
+  });
+
+  it("re-grant to an existing holder is idempotent-allowed (不占新增额度)", async () => {
+    const s = fakeAdminStore({
+      profiles: [{ id: ADMIN, role: "admin", status: "active" }],
+      access_grants: [
+        { id: "g1", subject_user_id: "u1", resource_kind: "skill", resource_id: CAP, effect: "allow" },
+        { id: "g2", subject_user_id: "u2", resource_kind: "skill", resource_id: CAP, effect: "allow" },
+      ],
+    });
+    // 已达上限，但目标已是持有者 → 允许（幂等）
+    const id = await grantWith(s.client, { targetUserId: "u1", resourceKind: "skill", resourceId: CAP }, adminCtx());
+    expect(id).toMatch(/^evt-/);
+  });
+
+  it.each(["access.manage", "audit.read", "run.read_all"])(
+    "cap applies to each privileged skill '%s'",
+    async (cap) => {
+      const s = fakeAdminStore({
+        profiles: [{ id: ADMIN, role: "admin", status: "active" }],
+        access_grants: [
+          { id: "a", subject_user_id: "u1", resource_kind: "skill", resource_id: cap, effect: "allow" },
+          { id: "b", subject_user_id: "u2", resource_kind: "skill", resource_id: cap, effect: "allow" },
+        ],
+      });
+      await expect(
+        grantWith(s.client, { targetUserId: "u3", resourceKind: "skill", resourceId: cap }, adminCtx()),
+      ).rejects.toMatchObject({ code: "DENY_PRIVILEGED_SKILL_CAP" });
+    },
+  );
+
+  it("N1: 混写大小写的特权能力仍受 cap 约束（'Skill'/'ACCESS.MANAGE'? id 精确，kind 归一）", async () => {
+    // kind 'Skill' 归一化为 'skill'；id 'access.manage' 精确匹配特权集合。
+    const s = fakeAdminStore({
+      profiles: [{ id: ADMIN, role: "admin", status: "active" }],
+      access_grants: [
+        { id: "a", subject_user_id: "u1", resource_kind: "skill", resource_id: "access.manage", effect: "allow" },
+        { id: "b", subject_user_id: "u2", resource_kind: "skill", resource_id: "access.manage", effect: "allow" },
+      ],
+    });
+    await expect(
+      grantWith(s.client, { targetUserId: "u3", resourceKind: "  Skill ", resourceId: " access.manage " }, adminCtx()),
+    ).rejects.toMatchObject({ code: "DENY_PRIVILEGED_SKILL_CAP" });
+  });
+});
+
+// ───────────────────────── S1 compensation-failure path ─────────────────────────
+describe("S1 compensation-failure path (audit fails AND compensate fails)", () => {
+  it("grant: 审计失败 + 补偿(delete)失败 → ORPHANED_UNAUDITED_MUTATION + 孤儿标记 + 变更仍在", async () => {
+    const s = seeded();
+    s.breakAudit();
+    s.breakDelete("access_grants");
+    await expect(
+      grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()),
+    ).rejects.toMatchObject({ code: "ORPHANED_UNAUDITED_MUTATION" });
+    // 变更已生效且回滚不掉：授权行仍在。
+    expect(s.tables.access_grants.find((r) => r.resource_id === "blth-dcf")).toBeTruthy();
+    // 尽力写下的孤儿标记（放行）存在，携带两个底层错误。
+    const marker = s.tables.admin_audit_events.find((r) => r.event_type === "audit_orphan_detected");
+    expect(marker).toBeTruthy();
+    expect(marker!.detail).toMatchObject({ orphaned_event: "grant_created" });
+    expect(marker!.detail.audit_error).toContain("audit store down");
+    expect(marker!.detail.compensate_error).toContain("down");
   });
 });
 
