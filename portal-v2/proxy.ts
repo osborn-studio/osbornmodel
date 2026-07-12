@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { readSupabaseEnv } from "@/lib/supabase/env";
-import { decideGate } from "@/lib/access/gate";
+import { decideGate, isPublicPath, lifecycleMessage, type LifecycleStatus } from "@/lib/access/gate";
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.svg).*)"],
@@ -21,11 +21,40 @@ export async function proxy(req: NextRequest) {
     },
   });
   const { data } = await supabase.auth.getUser(); // 同时刷新会话
-  const hasSession = Boolean(data?.user);
+  const user = data?.user;
+  const hasSession = Boolean(user);
 
-  const decision = decideGate(req.nextUrl.pathname, hasSession);
+  // 生命周期状态：仅在有会话且目标非公共路径时才查询（兑现"省一次查询"，cross-review N1）。
+  // RA-1 拥有 profiles.status 列与 pending 触发器；RA-2 只读，不改 resolveUserWith。
+  let status: LifecycleStatus | null | undefined = undefined;
+  if (hasSession && user && !isPublicPath(req.nextUrl.pathname)) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("status")
+      .eq("id", user.id)
+      .single();
+    status = (profile?.status as LifecycleStatus | undefined) ?? null;
+  }
+
+  const decision = decideGate(req.nextUrl.pathname, { hasSession, status });
   if (decision.action === "pass") return res;
-  if (decision.action === "unauthorized") return NextResponse.json({ error: "未授权，请先登录" }, { status: 401 });
+  if (decision.action === "unauthorized") {
+    return NextResponse.json({ error: "未授权，请先登录", code: "UNAUTHENTICATED" }, { status: 401 });
+  }
+  if (decision.action === "blocked_lifecycle") {
+    if (decision.kind === "api") {
+      // 唯一真源 lifecycleMessage（S1）——语义与「权限不足(entitlement 403)」严格区分，不含升级/权限文案。
+      return NextResponse.json(
+        { error: lifecycleMessage(decision.code), code: decision.code },
+        { status: 403 },
+      );
+    }
+    const pendingUrl = req.nextUrl.clone();
+    pendingUrl.pathname = "/pending";
+    pendingUrl.search = "";
+    return NextResponse.redirect(pendingUrl);
+  }
+  // redirect（→ /login 带 from）
   const to = req.nextUrl.clone();
   to.pathname = decision.to;
   to.searchParams.set("from", decision.from);
