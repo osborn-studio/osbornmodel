@@ -3,6 +3,7 @@
 import { assertSkill, accessErrorResponse, type AccessUser } from "@/lib/auth-server";
 import { PolicyError, type Actor } from "@/lib/access/policy-service";
 import { accessAdminEnabled } from "@/lib/access/feature-flags";
+import { genericMessage, redact, logDiagnostic } from "@/lib/access/error-diagnostics";
 
 export interface Guarded {
   user: AccessUser;
@@ -34,16 +35,32 @@ export async function guardAccessManage(request: Request): Promise<Guarded | Res
   return { user, actor: { userId: user.id, role: user.role }, correlationId };
 }
 
-export function policyErrorResponse(e: unknown): Response | null {
+/** 请求参数错误的统一 400（typed，含 correlation_id）。 */
+export function invalidRequest(correlationId: string, message: string): Response {
+  return Response.json({ code: "INVALID_REQUEST", message, correlation_id: correlationId }, { status: 400 });
+}
+
+// 外部响应只暴露稳定、脱敏的 {code, message, correlation_id}（owner N2）：message 恒由 code 决定，
+// PolicyError.message / .diagnostic / .causes 绝不进响应体；原始 cause 仅经脱敏后写诊断日志。
+export function policyErrorResponse(e: unknown, correlationId: string): Response | null {
   if (e instanceof PolicyError) {
-    return Response.json({ error: e.message, code: e.code }, { status: e.status });
+    if (e.diagnostic) logDiagnostic(correlationId, redact(e.diagnostic));
+    return Response.json(
+      { code: e.code, message: genericMessage(e.code), correlation_id: correlationId },
+      { status: e.status },
+    );
   }
   return null;
 }
 
-/** 统一 catch：先看 PolicyError，再看 AccessError，否则 500。 */
-export function adminErrorResponse(e: unknown): Response {
-  return policyErrorResponse(e) ?? accessErrorResponse(e) ?? Response.json({ error: "内部错误" }, { status: 500 });
+/** 统一 catch：先看 PolicyError，再看 AccessError，否则脱敏诊断 + 通用 500。 */
+export function adminErrorResponse(e: unknown, correlationId: string): Response {
+  const typed = policyErrorResponse(e, correlationId);
+  if (typed) return typed;
+  const access = accessErrorResponse(e);
+  if (access) return access;
+  logDiagnostic(correlationId, redact(e));
+  return Response.json({ code: "INTERNAL_ERROR", message: "内部错误", correlation_id: correlationId }, { status: 500 });
 }
 
 export async function readJson(request: Request): Promise<any> {

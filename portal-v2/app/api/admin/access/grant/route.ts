@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { guardAccessManage, adminErrorResponse, readJson } from "../_lib";
+import { guardAccessManage, adminErrorResponse, readJson, invalidRequest } from "../_lib";
 import { grant } from "@/lib/access/policy-service";
 import type { GrantEffect } from "@/lib/access/authz";
 
@@ -17,12 +17,12 @@ export async function POST(request: NextRequest | Request) {
   const resourceId = String(body?.resourceId ?? "");
   const effect = (body?.effect === "deny" ? "deny" : "allow") as GrantEffect;
   if (!targetUserId || !resourceKind || !resourceId) {
-    return Response.json({ error: "缺少 userId/resourceKind/resourceId", code: "INVALID_REQUEST" }, { status: 400 });
+    return invalidRequest(g.correlationId, "缺少 userId/resourceKind/resourceId");
   }
   try {
     const auditEventId = await grant({ targetUserId, resourceKind, resourceId, effect }, g.actor, g.correlationId);
     return Response.json({ ok: true, auditEventId, correlationId: g.correlationId });
   } catch (e) {
-    return adminErrorResponse(e);
+    return adminErrorResponse(e, g.correlationId);
   }
 }

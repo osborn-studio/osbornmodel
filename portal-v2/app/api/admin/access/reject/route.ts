@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { guardAccessManage, adminErrorResponse, readJson } from "../_lib";
+import { guardAccessManage, adminErrorResponse, readJson, invalidRequest } from "../_lib";
 import { rejectRegistration } from "@/lib/access/policy-service";
 
 export const runtime = "nodejs";
@@ -11,11 +11,11 @@ export async function POST(request: NextRequest | Request) {
   if (g instanceof Response) return g;
   const body = await readJson(request);
   const userId = String(body?.userId ?? "");
-  if (!userId) return Response.json({ error: "缺少 userId", code: "INVALID_REQUEST" }, { status: 400 });
+  if (!userId) return invalidRequest(g.correlationId, "缺少 userId");
   try {
     const auditEventId = await rejectRegistration(userId, g.actor, g.correlationId);
     return Response.json({ ok: true, auditEventId, correlationId: g.correlationId });
   } catch (e) {
-    return adminErrorResponse(e);
+    return adminErrorResponse(e, g.correlationId);
   }
 }

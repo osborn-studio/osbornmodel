@@ -95,7 +95,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     memory_items: [...(seed.memory_items ?? [])],
     admin_audit_events: [...(seed.admin_audit_events ?? [])],
   };
-  const state = { failAudit: false, failDelete: new Set<string>() };
+  const state = { failAudit: false, failDelete: new Set<string>(), auditErrorMessage: "audit store down" };
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
@@ -125,7 +125,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
         // failAudit 让审计写失败，但放行孤儿标记 audit_orphan_detected（否则 S1 的标记分支不可达）。
         const evtType = Array.isArray(this.payload) ? this.payload[0]?.event_type : this.payload?.event_type;
         if (this.table === "admin_audit_events" && state.failAudit && evtType !== "audit_orphan_detected") {
-          return { data: null, error: { message: "audit store down" } };
+          return { data: null, error: { message: state.auditErrorMessage } };
         }
         const items = Array.isArray(this.payload) ? this.payload : [this.payload];
         const inserted = items.map((it) => {
@@ -167,8 +167,9 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
   return {
     client,
     tables,
-    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证 best-effort 补偿。 */
-    breakAudit() { state.failAudit = true; },
+    /** 让对 admin_audit_events 的常规 insert 失败（放行孤儿标记），用于验证 best-effort 补偿。
+     *  可传入自定义错误 message（如含假密钥）以验证脱敏。 */
+    breakAudit(message?: string) { state.failAudit = true; if (message) state.auditErrorMessage = message; },
     /** 让对某表的 delete 抛错，用于验证补偿失败路径（S1）。 */
     breakDelete(table: string) { state.failDelete.add(table); },
   };

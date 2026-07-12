@@ -7,8 +7,9 @@
 // 设计：与 auth-server 一致的「可注入核心 *With(client,…) + 请求作用域无参包装」模式，
 // 便于用内存假 client 做 hermetic 单测，零网络、零真实用户 ID。
 //
-// 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务。此处不是真正的原子事务，而是
-// 「变更 → 审计 → 审计失败则补偿变更」的应用级 best-effort 补偿流程 + 显式孤儿检测。
+// 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务。此处【不是】单事务写入，而是
+// best-effort compensated mutation with explicit orphan detection（变更 → 审计 → 审计失败则补偿变更；
+// 补偿也失败则写孤儿标记 + 抛可辨识错误）。真正的 mutation+audit 单事务保证只属于未来 0006 的事务型 RPC。
 // 真实保证（非「绝无未审计变更」的绝对化说法）：
 //   - 正常路径：变更成功后写审计；审计失败则回滚该次变更 ⇒ 无未审计的遗留变更。
 //   - 补偿也失败的边界：变更已生效但既无审计、又回滚不掉 ⇒ 尽力写一条 audit_orphan_detected 标记，
@@ -26,6 +27,7 @@
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type { GrantEffect, Role } from "@/lib/access/authz";
+import { redact, logDiagnostic } from "@/lib/access/error-diagnostics";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 类型
@@ -74,7 +76,14 @@ export interface OwnerDataSnapshot {
 }
 
 export class PolicyError extends Error {
-  constructor(public code: string, message: string, public status: 400 | 403 | 500 = 400) {
+  // `message` 仅供服务端；外部响应文案恒由 code 经 genericMessage 决定，绝不回传 message/diagnostic。
+  // `diagnostic` 保存原始 cause（DB/Supabase 报错）仅供脱敏后写诊断日志，绝不序列化到响应。
+  constructor(
+    public code: string,
+    message: string,
+    public status: 400 | 403 | 500 = 400,
+    public diagnostic?: string,
+  ) {
     super(message);
   }
 }
@@ -171,7 +180,8 @@ async function assertPrivilegedSkillCap(client: any, targetUserId: string, resou
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 审计化变更 helper（原子操作：变更 → 审计 → 审计失败补偿）
+// 审计化变更 helper（best-effort compensated mutation with explicit orphan detection：
+// 变更 → 审计 → 审计失败则补偿；非单事务，mutation+audit 的真正单事务保证只属于未来 0006 RPC）
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface AuditRowInput {
@@ -182,6 +192,13 @@ interface AuditRowInput {
   detail: Record<string, unknown>;
 }
 
+/** 抽取「服务端可见」的原始 cause（优先 PolicyError.diagnostic），仅用于日志/标记，绝不进响应体。 */
+function causeOf(e: unknown): string {
+  if (e instanceof PolicyError) return e.diagnostic ?? e.message;
+  if (e instanceof Error) return e.message;
+  return String(e);
+}
+
 async function insertAudit(client: any, row: AuditRowInput): Promise<string> {
   const { data, error } = await client
     .from("admin_audit_events")
@@ -189,38 +206,49 @@ async function insertAudit(client: any, row: AuditRowInput): Promise<string> {
     .select("id")
     .single();
   if (error || !data?.id) {
-    throw new PolicyError("AUDIT_WRITE_FAILED", `审计写入失败${error?.message ? `: ${error.message}` : ""}`, 400);
+    // 原始报错只入 diagnostic（服务端），message 保持通用；外部响应另经 genericMessage 决定。
+    throw new PolicyError("AUDIT_WRITE_FAILED", "审计写入失败", 400, error?.message ? String(error.message) : undefined);
   }
   return data.id as string;
 }
 
 async function auditedMutation(
   client: any,
-  opts: { mutate: () => Promise<{ error?: any }>; compensate: () => Promise<void>; audit: AuditRowInput },
+  opts: {
+    mutate: () => Promise<{ error?: any }>;
+    compensate: () => Promise<void>;
+    audit: AuditRowInput;
+    correlationId?: string | null;
+  },
 ): Promise<string> {
+  const cid = opts.correlationId ?? null;
   const m = await opts.mutate();
-  if (m?.error) throw new PolicyError("MUTATION_FAILED", String(m.error?.message ?? "变更失败"), 400);
+  if (m?.error) {
+    const err = new PolicyError("MUTATION_FAILED", "变更失败", 400, m.error?.message ? String(m.error.message) : undefined);
+    logDiagnostic(cid, redact(err.diagnostic ?? err.message));
+    throw err;
+  }
   let auditErr: unknown;
   try {
     return await insertAudit(client, opts.audit);
   } catch (e) {
     auditErr = e;
   }
-  // 审计失败 ⇒ 回滚变更。补偿成功 ⇒ 抛原始审计错误（无遗留变更）。
+  // 审计失败 ⇒ 记一条脱敏诊断，再回滚变更。补偿成功 ⇒ 抛原始审计错误（无遗留变更）。
+  logDiagnostic(cid, redact(causeOf(auditErr)));
   try {
     await opts.compensate();
   } catch (compErr) {
-    // 补偿也失败：变更已生效、既无审计又回滚不掉。尽力写孤儿标记，并抛可辨识错误（S1）。
+    // 补偿也失败：变更已生效、既无审计又回滚不掉。尽力写孤儿标记（保留原始 cause，服务端）、
+    // 记一条脱敏诊断，并抛可辨识错误——.causes 仅供服务端追溯，绝不序列化到响应（S1 + N2）。
     await tryWriteOrphanMarker(client, opts.audit, auditErr, compErr);
+    logDiagnostic(cid, redact(`ORPHANED ${opts.audit.event_type}: audit=${causeOf(auditErr)}; compensate=${causeOf(compErr)}`));
     const orphan = new PolicyError(
       "ORPHANED_UNAUDITED_MUTATION",
-      `未审计的变更无法回滚：${opts.audit.event_type}（target=${opts.audit.subject_user_id ?? "?"}）`,
+      `未审计的变更无法回滚：${opts.audit.event_type}`,
       500,
     );
-    (orphan as { causes?: unknown }).causes = {
-      audit: String((auditErr as any)?.message ?? auditErr),
-      compensate: String((compErr as any)?.message ?? compErr),
-    };
+    (orphan as { causes?: unknown }).causes = { audit: causeOf(auditErr), compensate: causeOf(compErr) };
     throw orphan;
   }
   throw auditErr;
@@ -235,10 +263,11 @@ async function tryWriteOrphanMarker(client: any, audit: AuditRowInput, auditErr:
       subject_user_id: audit.subject_user_id,
       purpose_code: null,
       detail: {
+        // 标记行是服务端内部记录（非外部响应），刻意保留原始 cause 以便追溯（owner N2 允许）。
         orphaned_event: audit.event_type,
         orphaned_detail: audit.detail,
-        audit_error: String((auditErr as any)?.message ?? auditErr),
-        compensate_error: String((compErr as any)?.message ?? compErr),
+        audit_error: causeOf(auditErr),
+        compensate_error: causeOf(compErr),
       },
     });
   } catch {
@@ -259,6 +288,7 @@ export async function approveRegistrationWith(client: any, targetUserId: string,
   validatePlan({ kind: "approve", targetUserId }, ctx);
   const prev = await readProfileField(client, targetUserId, "status");
   return auditedMutation(client, {
+    correlationId: ctx.correlationId,
     mutate: () => client.from("profiles").update({ status: "active" }).eq("id", targetUserId),
     compensate: async () => {
       await client.from("profiles").update({ status: prev ?? "pending" }).eq("id", targetUserId);
@@ -271,6 +301,7 @@ export async function rejectRegistrationWith(client: any, targetUserId: string, 
   validatePlan({ kind: "reject", targetUserId }, ctx);
   const prev = await readProfileField(client, targetUserId, "status");
   return auditedMutation(client, {
+    correlationId: ctx.correlationId,
     mutate: () => client.from("profiles").update({ status: "rejected" }).eq("id", targetUserId),
     compensate: async () => {
       await client.from("profiles").update({ status: prev ?? "pending" }).eq("id", targetUserId);
@@ -296,6 +327,7 @@ export async function grantWith(client: any, params: GrantParams, ctx: PolicyCon
     granted_by: ctx.actor.userId,
   };
   return auditedMutation(client, {
+    correlationId: ctx.correlationId,
     mutate: () => client.from("access_grants").insert(row),
     compensate: async () => {
       await client
@@ -330,6 +362,7 @@ export async function revokeWith(client: any, params: GrantParams, ctx: PolicyCo
     .eq("effect", effect)
     .single();
   return auditedMutation(client, {
+    correlationId: ctx.correlationId,
     mutate: () =>
       client
         .from("access_grants")
@@ -382,14 +415,20 @@ export async function inspectOwnerDataWith(
   const usage = (await client.from("usage").select("*").eq("user_id", targetUserId)).data ?? [];
   const runs = (await client.from("memory_items").select("*").eq("user_id", targetUserId)).data ?? [];
 
-  // 每次读取都必须审计（AC-A12）；审计失败 ⇒ 拒绝把数据交给调用方（不返回未审计的读）。
-  const auditEventId = await insertAudit(
-    client,
-    auditRow("owner_data_inspected", ctx.actor.userId, targetUserId, purposeCode, {
-      record_classes: [...OWNER_RECORD_CLASSES],
-      correlation_id: ctx.correlationId ?? null,
-    }),
-  );
+  // 每次读取都必须审计（AC-A12）；审计失败 ⇒ 记一条脱敏诊断，并拒绝把数据交给调用方（不返回未审计的读）。
+  let auditEventId: string;
+  try {
+    auditEventId = await insertAudit(
+      client,
+      auditRow("owner_data_inspected", ctx.actor.userId, targetUserId, purposeCode, {
+        record_classes: [...OWNER_RECORD_CLASSES],
+        correlation_id: ctx.correlationId ?? null,
+      }),
+    );
+  } catch (e) {
+    logDiagnostic(ctx.correlationId, redact(causeOf(e)));
+    throw e;
+  }
 
   return {
     auditEventId,

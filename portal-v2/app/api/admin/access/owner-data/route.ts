@@ -18,6 +18,6 @@ export async function GET(request: NextRequest | Request) {
     const result = await inspectOwnerData(userId, purpose, g.actor, g.correlationId);
     return Response.json({ ok: true, ...result });
   } catch (e) {
-    return adminErrorResponse(e);
+    return adminErrorResponse(e, g.correlationId);
   }
 }

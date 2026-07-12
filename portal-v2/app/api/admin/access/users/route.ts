@@ -13,6 +13,6 @@ export async function GET(request: NextRequest | Request) {
     const users = await listUsers();
     return Response.json({ users, correlationId: g.correlationId });
   } catch (e) {
-    return adminErrorResponse(e);
+    return adminErrorResponse(e, g.correlationId);
   }
 }

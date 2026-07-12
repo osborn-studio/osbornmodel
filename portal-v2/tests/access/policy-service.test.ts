@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeAdminStore } from "./fake-supabase";
 import {
   validatePlan,
@@ -236,6 +236,32 @@ describe("S1 compensation-failure path (audit fails AND compensate fails)", () =
     expect(marker!.detail).toMatchObject({ orphaned_event: "grant_created" });
     expect(marker!.detail.audit_error).toContain("audit store down");
     expect(marker!.detail.compensate_error).toContain("down");
+  });
+
+  it("N2: ORPHANED 底层含密钥 ⇒ 服务端(标记+.causes)保留、诊断日志脱敏、且不静默吞", async () => {
+    const SECRET = "eyJsecretABC123";
+    const s = seeded();
+    s.breakAudit(`insert failed: token=${SECRET}`); // 原始 cause 带假密钥
+    s.breakDelete("access_grants");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      let thrown: any;
+      await grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()).catch((e) => { thrown = e; });
+      // 抛出的是可辨识错误，且 .causes 在服务端保留（用于追溯）。
+      expect(thrown.code).toBe("ORPHANED_UNAUDITED_MUTATION");
+      expect(thrown.causes.audit).toContain(SECRET);
+      // 孤儿标记（服务端内部记录）保留原始 cause。
+      const marker = s.tables.admin_audit_events.find((r) => r.event_type === "audit_orphan_detected");
+      expect(marker!.detail.audit_error).toContain(SECRET);
+      // 诊断日志（logDiagnostic → console.error）已脱敏：绝不含密钥，且带 correlation id。
+      const logged = spy.mock.calls.map((c) => String(c[0])).join("\n");
+      expect(logged.length).toBeGreaterThan(0);
+      expect(logged).not.toContain(SECRET);
+      expect(logged).toContain("[redacted");
+      expect(logged).toContain("corr-1");
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

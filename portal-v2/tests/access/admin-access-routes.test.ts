@@ -24,6 +24,7 @@ vi.mock("@/lib/access/policy-service", async (orig) => {
 });
 
 import { assertSkill, AccessError } from "@/lib/auth-server";
+import { grant, PolicyError } from "@/lib/access/policy-service";
 import { GET as usersGET } from "@/app/api/admin/access/users/route";
 import { POST as approvePOST } from "@/app/api/admin/access/approve/route";
 import { POST as rejectPOST } from "@/app/api/admin/access/reject/route";
@@ -32,6 +33,7 @@ import { POST as revokePOST } from "@/app/api/admin/access/revoke/route";
 import { GET as ownerDataGET } from "@/app/api/admin/access/owner-data/route";
 
 const skill = assertSkill as unknown as ReturnType<typeof vi.fn>;
+const grantMock = grant as unknown as ReturnType<typeof vi.fn>;
 
 function post(url: string, body: unknown) {
   return new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -157,5 +159,49 @@ describe("admin endpoints (access.manage) happy paths", () => {
     const res = await ownerDataGET(get("http://x/api/admin/access/owner-data?userId=owner-B&purpose=support"));
     expect(res.status).toBe(403);
     expect((await res.json()).code).toBe("DENY_OWNER_TO_OWNER");
+  });
+});
+
+// ───────────────────────── N2 leak-prevention: HTTP responses never carry raw errors ─────────────────────────
+const SECRET = "eyJsecretABC123";
+describe("N2 no raw DB error / secret leaks into HTTP responses", () => {
+  beforeEach(enableAdmin);
+
+  it("(a) MUTATION_FAILED with a secret-bearing raw cause ⇒ body has only generic {code,message,correlation_id}", async () => {
+    asAdmin();
+    grantMock.mockRejectedValueOnce(
+      new PolicyError("MUTATION_FAILED", "变更失败", 400, `duplicate key value violates unique constraint "x"; token=${SECRET}`),
+    );
+    const res = await grantPOST(post("http://x", { userId: "owner-B", resourceKind: "model", resourceId: "msm" }));
+    const text = await res.text();
+    expect(res.status).toBe(400);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain("duplicate key");
+    expect(text).not.toContain("unique constraint");
+    const body = JSON.parse(text);
+    expect(body).toMatchObject({ code: "MUTATION_FAILED", message: "变更失败，请重试" });
+    expect(typeof body.correlation_id).toBe("string");
+    expect(body.correlation_id.length).toBeGreaterThan(0);
+    // 绝无原始 message / diagnostic 字段泄漏
+    expect(body).not.toHaveProperty("diagnostic");
+    expect(body).not.toHaveProperty("error");
+  });
+
+  it("(b) ORPHANED_UNAUDITED_MUTATION with .causes secret ⇒ body carries no .causes/secret, only generic shape", async () => {
+    asAdmin();
+    const orphan = Object.assign(
+      new PolicyError("ORPHANED_UNAUDITED_MUTATION", "未审计变更无法回滚", 500),
+      { causes: { audit: `token=${SECRET}`, compensate: "delete down" } },
+    );
+    grantMock.mockRejectedValueOnce(orphan);
+    const res = await grantPOST(post("http://x", { userId: "owner-B", resourceKind: "model", resourceId: "msm" }));
+    const text = await res.text();
+    expect(res.status).toBe(500);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain("causes");
+    const body = JSON.parse(text);
+    expect(body).toMatchObject({ code: "ORPHANED_UNAUDITED_MUTATION", message: "内部错误" });
+    expect(typeof body.correlation_id).toBe("string");
+    expect(body).not.toHaveProperty("causes");
   });
 });
