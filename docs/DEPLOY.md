@@ -1,7 +1,14 @@
 # RE-Fund-AI · 部署上线（公网）
 
-`portal-v2` 已部署到 **腾讯云 EdgeOne Pages**（global 区域，含中国节点）。
-本文记录实际生效的部署方式与 EdgeOne 专属适配，供后续重部署/迁移参考。
+> **⚠️ 2026-07-12 事实更新（审计 re-fund-ai#2）**：EdgeOne 旧址已于 2026-07-03
+> 下线（下文 §0 的 URL 现返回 404）。**当前生产 = Vercel 项目 `osborn-model`，
+> 域名 `https://osbornmodel.com`**（Supabase 认证门控）；research-backend 跑在
+> Mac mini（launchd `com.refundai.backend`），经 cloudflared quick tunnel 暴露，
+> URL 由 `ops/tunnel-sync.sh` 同步进 Vercel env。以下 EdgeOne 内容仅作历史/迁移
+> 参考保留。另：测试数已从下文的 "18/18" 增长到 165（见 docs/VERIFY.md）。
+
+`portal-v2` 曾部署到 **腾讯云 EdgeOne Pages**（global 区域，含中国节点）。
+本文记录当时生效的部署方式与 EdgeOne 专属适配，供后续重部署/迁移参考。
 
 ## 0. 线上现状
 - 生产地址：`https://re-fund-ai-nb2fljg2.edgeone.cool`
