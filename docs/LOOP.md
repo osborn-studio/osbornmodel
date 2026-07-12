@@ -59,7 +59,7 @@ prompt/skill = medium, policy = high)._
 ## Human Approval Boundaries
 - No destructive or irreversible action without human approval.
 - No evaluator promotion without anchor cases.
-- Production deploy to EdgeOne, database migrations, secrets, and external
+- Production deploy to Vercel (osbornmodel.com), database migrations, secrets, and external
   writes require explicit owner approval (per policy.yaml `requires_approval` /
   `forbidden`).
 
