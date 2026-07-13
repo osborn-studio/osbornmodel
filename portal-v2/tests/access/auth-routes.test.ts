@@ -8,6 +8,12 @@ let nextClient: any = fakeSupabase();
 vi.mock("@/lib/supabase/server", () => ({
   supabaseServer: async () => nextClient,
 }));
+// login 路由的 policy-service 依赖走 mock：单测里既不该碰 service-role，也便于断言接线。
+vi.mock("@/lib/access/policy-service", () => ({
+  autoPromoteEarlyOwner: vi.fn(async () => false),
+  provisionFirstLogin: vi.fn(async () => false),
+}));
+import { provisionFirstLogin } from "@/lib/access/policy-service";
 
 import { POST as register } from "@/app/api/auth/register/route";
 import { POST as recover } from "@/app/api/auth/recover/route";
@@ -60,6 +66,29 @@ describe("AC-A01 auth matrix", () => {
     const b = await readBody(res);
     expect(b.status).toBe(200);
     expect(JSON.parse(b.text).ok).toBe(true);
+  });
+
+  it("login 失败且密码=默认 12345678 → 触发 first-login provisioning，成功则重试放行", async () => {
+    let attempts = 0;
+    setClient({});
+    nextClient.auth.signInWithPassword = async () => {
+      attempts += 1;
+      if (attempts === 1) return { data: {}, error: { status: 400, message: "Invalid login credentials" } };
+      return { data: { user: { id: "u-new", email: "fresh@example.com" } }, error: null };
+    };
+    vi.mocked(provisionFirstLogin).mockResolvedValueOnce(true);
+    const res = await login(jsonReq("http://x/api/auth/login", { email: "fresh@example.com", password: "12345678" }));
+    expect(res.status).toBe(200);
+    expect(attempts).toBe(2);
+    expect(vi.mocked(provisionFirstLogin)).toHaveBeenCalledWith("fresh@example.com", "12345678");
+  });
+
+  it("login 失败但密码≠默认 → 不触发 provisioning，仍 401", async () => {
+    vi.mocked(provisionFirstLogin).mockClear();
+    setClient({ signIn: { data: {}, error: { status: 400, message: "Invalid login credentials" } } });
+    const res = await login(jsonReq("http://x/api/auth/login", { email: "a@b.com", password: "not-default" }));
+    expect(res.status).toBe(401);
+    expect(vi.mocked(provisionFirstLogin)).not.toHaveBeenCalled();
   });
 
   it("login 失败（错密码/未知/未验证）→ 唯一形状 401 INVALID_CREDENTIALS", async () => {

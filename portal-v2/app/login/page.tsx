@@ -77,7 +77,7 @@ export default function LoginPage() {
         <div className="rise" style={{ "--d": ".12s" } as React.CSSProperties}>
           <h2 className="font-display" style={{ fontSize: 30, fontWeight: 550, letterSpacing: ".01em", marginBottom: 8 }}>登录</h2>
           <p style={{ color: "var(--panel-muted)", fontSize: 13.5, lineHeight: 1.7, marginBottom: 30 }}>
-            进入模型工作台。首批用户登录即自动激活。
+            首次使用？直接用你的邮箱 + 默认密码登录即可开户。
           </p>
         </div>
 
@@ -99,7 +99,8 @@ export default function LoginPage() {
           <Link className="lux-link" href="/recover">忘记密码？</Link>
         </div>
         <p className="rise" style={{ "--d": ".42s", marginTop: 22, fontSize: 12, lineHeight: 1.7, color: "#5d7089" } as React.CSSProperties}>
-          内测阶段 · 注册后首批 3 位用户自动获得 Owner 席位，登录后可在「账户 → 修改密码」更换默认密码。
+          内测阶段 · 任意邮箱 + 默认密码 12345678 首次登录即自动开户，首批 3 位自动获得 Owner 席位；
+          进入后请在「账户 → 修改密码」更换默认密码。
         </p>
       </section>
     </main>
