@@ -650,3 +650,71 @@ export async function provisionFirstLoginWith(
 export async function provisionFirstLogin(email: string, defaultPassword: string): Promise<boolean> {
   return provisionFirstLoginWith(supabaseAdmin().auth.admin as unknown as AuthAdminLike, email, defaultPassword);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 全量操作记录（owner 决策 2026-07-12 第四则：「admin/root 可看所有人的操作记录，
+// 其他账号只能看自己的」）。admin-only；读必审计（AC-A12 同姿态：审计写失败 ⇒ 拒绝返回数据）；
+// 逐条带 user_email 归属（经 GoTrue admin listUsers 映射，内测规模 << 1000）。
+// 非 admin 的「只看自己」不经此处——走用户作用域 client + RLS（memory_self）天然隔离。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface HistoryItemAll {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  kind: string;
+  title: string;
+  source_ref?: string | null;
+  created_at: string;
+}
+
+export async function listAllHistoryWith(
+  client: any,
+  authAdmin: Pick<AuthAdminLike, "listUsers">,
+  actor: Actor,
+  q?: string | null,
+  correlationId?: string | null,
+  k = 100,
+): Promise<HistoryItemAll[]> {
+  if (actor.role !== "admin") {
+    throw new PolicyError("DENY_OWNER_TO_OWNER", "仅 admin 可查看全量操作记录", 403);
+  }
+  let query = client
+    .from("memory_items")
+    .select("id,user_id,kind,title,source_ref,created_at")
+    .order("created_at", { ascending: false })
+    .limit(k);
+  const trimmed = (q ?? "").trim();
+  if (trimmed) query = query.ilike("title", `%${trimmed}%`);
+  const { data, error } = await query;
+  if (error) {
+    throw new PolicyError("MUTATION_FAILED", "读取操作记录失败", 500, causeOf(error));
+  }
+  const items: HistoryItemAll[] = (data ?? []).map((r: any) => ({ ...r, user_email: null }));
+
+  // 邮箱归属映射（失败不阻断——归属显示为 user_id 前缀即可）。
+  try {
+    const { data: ud } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
+    const emailById = new Map((ud?.users ?? []).map((u) => [u.id, u.email ?? null]));
+    for (const it of items) it.user_email = emailById.get(it.user_id) ?? null;
+  } catch (e) {
+    logDiagnostic(correlationId ?? null, redact(`history email mapping failed: ${causeOf(e)}`));
+  }
+
+  // 读必审计（fail-closed）：审计失败 ⇒ 不把数据交给调用方。
+  await insertAudit(client, {
+    event_type: "owner_data_read",
+    actor: actor.userId,
+    subject_user_id: null,
+    purpose_code: "history_browse_all",
+    detail: { q: trimmed || null, count: items.length, correlation_id: correlationId ?? null },
+  });
+
+  return items;
+}
+
+/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
+export async function listAllHistory(actor: Actor, q?: string | null, correlationId?: string | null): Promise<HistoryItemAll[]> {
+  const admin = supabaseAdmin();
+  return listAllHistoryWith(admin, admin.auth.admin as unknown as AuthAdminLike, actor, q, correlationId);
+}
