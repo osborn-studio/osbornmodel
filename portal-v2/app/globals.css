@@ -74,3 +74,146 @@ details[open] > summary .cv {
   background: #d6deea;
   border-radius: 8px;
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   「Ink & Gold」门户主题层（登录页 + 首页 hero 专用；不改动上方既有浅色 token，
+   内页/工作台完全不受影响）。深墨蓝面板 + 香槟金发丝线 + Fraunces display。
+   ─────────────────────────────────────────────────────────────────────────── */
+:root {
+  --ink-deep: #0a1322;
+  --ink-panel: #0e1b30;
+  --ink-raise: #12223c;
+  --ink-edge: rgba(163, 186, 220, 0.14);
+  --panel-text: #e9eef7;
+  --panel-muted: #8fa1bc;
+  --gold: #c9a44e;
+  --gold-bright: #e7c87d;
+  --gold-dim: rgba(201, 164, 78, 0.38);
+  --gold-faint: rgba(201, 164, 78, 0.14);
+  --font-display-stack: var(--font-display), "Songti SC", "Noto Serif SC", serif;
+}
+
+.font-display {
+  font-family: var(--font-display-stack);
+}
+
+/* 面板底纹：精细网格 + 顶部金色辉光，做出「终端幕墙」的纵深 */
+.ink-grid {
+  background-image:
+    radial-gradient(1100px 480px at 18% -12%, rgba(201, 164, 78, 0.13), transparent 62%),
+    radial-gradient(900px 520px at 108% 112%, rgba(46, 117, 182, 0.12), transparent 60%),
+    linear-gradient(rgba(163, 186, 220, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(163, 186, 220, 0.05) 1px, transparent 1px);
+  background-size:
+    auto,
+    auto,
+    46px 46px,
+    46px 46px;
+}
+
+/* 入场动效：单次编排的错峰上浮（配 style="--d:.12s" 设延迟） */
+@keyframes lux-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: lux-rise 0.72s cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  animation-delay: var(--d, 0s);
+}
+
+/* 指标跑马灯：内容复制一遍后位移 -50% 实现无缝循环 */
+@keyframes lux-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.ticker-track {
+  animation: lux-ticker 46s linear infinite;
+  will-change: transform;
+}
+.ticker-mask {
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+
+/* 深色表单控件（登录页） */
+.lux-input {
+  width: 100%;
+  background: rgba(233, 238, 247, 0.045);
+  border: 1px solid var(--ink-edge);
+  border-radius: 10px;
+  color: var(--panel-text);
+  padding: 12px 14px;
+  font-size: 14px;
+  outline: none;
+  transition:
+    border-color 0.2s,
+    background 0.2s,
+    box-shadow 0.2s;
+}
+.lux-input::placeholder {
+  color: #64778f;
+}
+.lux-input:focus {
+  border-color: var(--gold);
+  background: rgba(233, 238, 247, 0.07);
+  box-shadow: 0 0 0 3px var(--gold-faint);
+}
+.lux-btn {
+  width: 100%;
+  border: 1px solid var(--gold-dim);
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  color: #1a1406;
+  font-weight: 650;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition:
+    filter 0.18s,
+    transform 0.12s,
+    box-shadow 0.2s;
+  box-shadow: 0 14px 30px -16px rgba(201, 164, 78, 0.55);
+}
+.lux-btn:hover {
+  filter: brightness(1.06);
+}
+.lux-btn:active {
+  transform: translateY(1px);
+}
+.lux-link {
+  color: var(--panel-muted);
+  transition: color 0.15s;
+}
+.lux-link:hover {
+  color: var(--gold-bright);
+}
+
+/* 首页卡片：金色发丝线悬停 */
+.lux-card {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 0.85, 0.3, 1),
+    border-color 0.22s,
+    box-shadow 0.22s;
+}
+.lux-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--gold-dim) !important;
+  box-shadow: 0 24px 44px -26px rgba(15, 27, 48, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .ticker-track {
+    animation: none;
+  }
+}

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Mono, Fraunces } from "next/font/google";
 import "./globals.css";
 
 const sans = IBM_Plex_Sans({
@@ -14,17 +14,24 @@ const mono = IBM_Plex_Mono({
   variable: "--font-mono",
   display: "swap",
 });
+// 门户「Ink & Gold」主题的 display 衬线（拉丁字符；中文回落 PingFang，等宽数字仍走 --font-mono）。
+const display = Fraunces({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "RE-Fund-AI · 房地产承销测算门户",
-  description: "登录保护的房地产 UW 模型在线测算门户 · 多模型黑匣子计算引擎",
+  title: "OSBORN Model · 承销测算门户",
+  description: "登录保护的多模型承销测算门户 · 服务端黑匣子计算引擎 · 版本化发布",
 };
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="zh-CN" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
+    <html lang="zh-CN" className={`${sans.variable} ${mono.variable} ${display.variable} h-full antialiased`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

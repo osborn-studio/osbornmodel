@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import AuthShell from "@/components/AuthShell";
 
 const CODE_MESSAGES: Record<string, string> = {
   INVALID_REQUEST: "邮箱格式不正确",
@@ -18,15 +19,19 @@ export default function RecoverPage() {
     else { setErr(CODE_MESSAGES[body.code as string] ?? body.error ?? "发送失败"); }
   }
   return (
-    <main style={{ maxWidth: 360, margin: "12vh auto", fontFamily: "system-ui" }}>
-      <h1>找回密码</h1>
-      <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
-        <input placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        <button type="submit">发送重置邮件</button>
-        <div style={{ color: "#080", minHeight: 18, fontSize: 13 }}>{msg}</div>
-        <div style={{ color: "#c00", minHeight: 18, fontSize: 13 }}>{err}</div>
+    <AuthShell title="找回密码" subtitle="输入注册邮箱，我们会发送一封重置链接邮件。">
+      <form onSubmit={submit} className="grid gap-4">
+        <label className="grid gap-2">
+          <span style={{ fontSize: 11.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--panel-muted)" }}>邮箱</span>
+          <input className="lux-input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        </label>
+        <button className="lux-btn mt-1" type="submit">发送重置邮件</button>
+        <div aria-live="polite" style={{ color: "#8fd6ab", minHeight: 18, fontSize: 13 }}>{msg}</div>
+        <div aria-live="polite" style={{ color: "#e08a96", minHeight: 18, fontSize: 13 }}>{err}</div>
       </form>
-      <div style={{ marginTop: 12, fontSize: 13 }}><Link href="/login">返回登录</Link></div>
-    </main>
+      <div style={{ marginTop: 6, fontSize: 13, borderTop: "1px solid var(--ink-edge)", paddingTop: 16 }}>
+        <Link className="lux-link" href="/login">返回登录</Link>
+      </div>
+    </AuthShell>
   );
 }
