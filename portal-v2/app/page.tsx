@@ -109,11 +109,14 @@ export default async function PortalHome() {
             <span className="hidden items-center gap-2 rounded-full bg-white sm:flex" style={{ border: "1px solid var(--border)", padding: "5px 11px", fontSize: 12 }}>
               <span className="inline-block rounded-full" style={{ width: 6, height: 6, background: "var(--positive)", boxShadow: "0 0 0 3px rgba(31,122,77,.16)" }} /> 黑匣子在线
             </span>
-            {user && (
-              <Link href="/account" title="账户 / 修改密码" className="hidden transition hover:text-[var(--navy)] sm:block" style={{ fontSize: 12 }}>
-                {user}
-              </Link>
-            )}
+            {user && <span className="hidden md:block" style={{ fontSize: 12 }}>{user}</span>}
+            <Link
+              href="/account"
+              className="rounded-[9px] transition active:translate-y-px"
+              style={{ background: "var(--navy)", color: "#fff", border: "1px solid var(--navy)", padding: "7px 14px", fontSize: 12.5, fontWeight: 600 }}
+            >
+              账户 / 改密码
+            </Link>
             <LogoutButton />
           </div>
         </div>
