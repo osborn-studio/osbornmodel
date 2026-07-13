@@ -105,7 +105,10 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     private op: "select" | "insert" | "update" | "delete" | null = null;
     private payload: any = null;
     private filters: [string, any][] = [];
+    private ilikeFilters: [string, string][] = [];
     private orderCol: string | null = null;
+    private orderAsc = true;
+    private limitN: number | null = null;
     private wantSingle = false;
 
     constructor(private table: string) {}
@@ -115,7 +118,9 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     update(patch: any) { this.op = "update"; this.payload = patch; return this; }
     delete() { this.op = "delete"; return this; }
     eq(col: string, val: any) { this.filters.push([col, val]); return this; }
-    order(col: string) { this.orderCol = col; return this; }
+    ilike(col: string, pattern: string) { this.ilikeFilters.push([col, pattern]); return this; }
+    order(col: string, opts?: { ascending?: boolean }) { this.orderCol = col; this.orderAsc = opts?.ascending !== false; return this; }
+    limit(n: number) { this.limitN = n; return this; }
     single() { this.wantSingle = true; return this; }
 
     private rows() { return tables[this.table] ?? (tables[this.table] = []); }
@@ -151,7 +156,16 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
       }
       // select
       let out = rows.filter((r) => this.match(r));
-      if (this.orderCol) out = [...out].sort((a, b) => String(a[this.orderCol!]).localeCompare(String(b[this.orderCol!])));
+      // ilike：%sub% 视为大小写不敏感的子串匹配（覆盖 policy-service 的标题过滤用法）。
+      for (const [col, pattern] of this.ilikeFilters) {
+        const sub = pattern.replace(/%/g, "").toLowerCase();
+        out = out.filter((r) => String(r[col] ?? "").toLowerCase().includes(sub));
+      }
+      if (this.orderCol) {
+        out = [...out].sort((a, b) => String(a[this.orderCol!]).localeCompare(String(b[this.orderCol!])));
+        if (!this.orderAsc) out.reverse();
+      }
+      if (this.limitN != null) out = out.slice(0, this.limitN);
       if (this.wantSingle) return { data: out[0] ?? null, error: null };
       return { data: out, error: null };
     }

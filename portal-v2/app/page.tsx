@@ -103,6 +103,7 @@ export default async function PortalHome() {
             <a href="#models" className="transition hover:text-[var(--navy)]">模型</a>
             <a href="#research" className="transition hover:text-[var(--navy)]">研究</a>
             <a href="#workbench" className="transition hover:text-[var(--navy)]">工作台</a>
+            <Link href="/history" className="transition hover:text-[var(--navy)]">记录</Link>
             <Link href="/skills" className="transition hover:text-[var(--navy)]">Skill Hub</Link>
           </nav>
           <div className="flex items-center gap-3" style={{ color: "var(--muted)", fontSize: 13 }}>
