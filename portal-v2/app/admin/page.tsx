@@ -1,5 +1,5 @@
 import { assertSkill, AccessError } from "@/lib/auth-server";
-import { listUsers, approveRegistration, rejectRegistration, type Actor, type UserRow } from "@/lib/access/policy-service";
+import { listUsersWithEmails, approveRegistration, rejectRegistration, type Actor, type UserRowWithEmail } from "@/lib/access/policy-service";
 import { accessAdminEnabled } from "@/lib/access/feature-flags";
 import { redirect } from "next/navigation";
 
@@ -51,7 +51,7 @@ export default async function AdminPage() {
     );
   }
   await requireManager();
-  const users = await listUsers();
+  const users = await listUsersWithEmails();
   return (
     <main style={{ maxWidth: 820, margin: "6vh auto", fontFamily: "system-ui" }}>
       <h1>访问管理控制台</h1>
@@ -69,9 +69,9 @@ export default async function AdminPage() {
           </tr>
         </thead>
         <tbody>
-          {users.map((p: UserRow) => (
+          {users.map((p: UserRowWithEmail) => (
             <tr key={p.id}>
-              <td style={{ fontFamily: "monospace", fontSize: 12 }}>{p.id.slice(0, 8)}</td>
+              <td style={{ fontFamily: "monospace", fontSize: 12 }}>{p.email ?? p.id.slice(0, 8)}</td>
               <td>{p.role ?? "—"}</td>
               <td>{p.status ?? "—"}</td>
               <td style={{ display: "flex", gap: 6 }}>

@@ -97,7 +97,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     admin_audit_events: [...(seed.admin_audit_events ?? [])],
     access_stage_policies: [...(seed.access_stage_policies ?? [])],
   };
-  const state = { failAudit: false, failDelete: new Set<string>(), auditErrorMessage: "audit store down" };
+  const state = { failAudit: false, failDelete: new Set<string>(), failUpdate: new Set<string>(), auditErrorMessage: "audit store down" };
   let seq = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
@@ -145,6 +145,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
         return { data: inserted, error: null };
       }
       if (this.op === "update") {
+        if (state.failUpdate.has(this.table)) throw new Error(`update on ${this.table} down`);
         for (const r of rows) if (this.match(r)) Object.assign(r, this.payload);
         return { data: null, error: null };
       }
@@ -179,7 +180,71 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     }
   }
 
-  const client = { from: (table: string) => new Builder(table) } as any;
+  // 0006 事务型 RPC 仿真：mutation+audit 原子（failAudit ⇒ 整个操作无效果，等价回滚）、
+  // 特权上限、唯一约束。与 supabase/migrations/0006_policy_hardening.sql 的语义对齐。
+  const PRIV = new Set(["access.manage", "audit.read", "run.read_all"]);
+  function rpcAudit(event_type: string, a: any, subject: string | null, detail: Record<string, any>) {
+    if (state.failAudit) return { id: null, error: { message: state.auditErrorMessage } };
+    const id = nextId("evt");
+    tables.admin_audit_events.push({ id, event_type, actor: a.p_actor, subject_user_id: subject, purpose_code: null, detail });
+    return { id, error: null };
+  }
+  async function execRpc(fn: string, a: any): Promise<{ data: any; error: any }> {
+    switch (fn) {
+      case "policy_approve_registration":
+      case "policy_reject_registration": {
+        const status = fn === "policy_approve_registration" ? "active" : "rejected";
+        const evt = fn === "policy_approve_registration" ? "registration_approved" : "registration_rejected";
+        const r = rpcAudit(evt, a, a.p_target, { correlation_id: a.p_correlation ?? null });
+        if (r.error) return { data: null, error: r.error };
+        for (const p of tables.profiles) if (p.id === a.p_target) p.status = status;
+        return { data: r.id, error: null };
+      }
+      case "policy_grant": {
+        if (a.p_effect === "allow" && a.p_kind === "skill" && PRIV.has(a.p_id)) {
+          const holders = new Set(
+            tables.access_grants
+              .filter((g) => g.resource_kind === "skill" && g.resource_id === a.p_id && g.effect === "allow")
+              .map((g) => g.subject_user_id),
+          );
+          if (!holders.has(a.p_target) && holders.size >= 2) {
+            return { data: null, error: { message: "DENY_PRIVILEGED_SKILL_CAP" } };
+          }
+        }
+        const r = rpcAudit("grant_created", a, a.p_target, {
+          resource_kind: a.p_kind, resource_id: a.p_id, effect: a.p_effect, correlation_id: a.p_correlation ?? null,
+        });
+        if (r.error) return { data: null, error: r.error };
+        // ON CONFLICT DO NOTHING：幂等 re-grant 不重复落行。
+        const dup = tables.access_grants.some(
+          (g) =>
+            g.subject_user_id === a.p_target && g.resource_kind === a.p_kind && g.resource_id === a.p_id && g.effect === a.p_effect,
+        );
+        if (!dup) {
+          tables.access_grants.push({
+            id: nextId("row"), subject_user_id: a.p_target, resource_kind: a.p_kind, resource_id: a.p_id,
+            effect: a.p_effect, origin: "admin_api", granted_by: a.p_actor,
+          });
+        }
+        return { data: r.id, error: null };
+      }
+      case "policy_revoke": {
+        const r = rpcAudit("grant_revoked", a, a.p_target, {
+          resource_kind: a.p_kind, resource_id: a.p_id, effect: a.p_effect, correlation_id: a.p_correlation ?? null,
+        });
+        if (r.error) return { data: null, error: r.error };
+        tables.access_grants = tables.access_grants.filter(
+          (g) =>
+            !(g.subject_user_id === a.p_target && g.resource_kind === a.p_kind && g.resource_id === a.p_id && g.effect === a.p_effect),
+        );
+        return { data: r.id, error: null };
+      }
+      default:
+        return { data: null, error: { message: `unknown rpc ${fn}` } };
+    }
+  }
+
+  const client = { from: (table: string) => new Builder(table), rpc: (fn: string, args: any) => execRpc(fn, args) } as any;
   return {
     client,
     tables,
@@ -188,5 +253,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     breakAudit(message?: string) { state.failAudit = true; if (message) state.auditErrorMessage = message; },
     /** 让对某表的 delete 抛错，用于验证补偿失败路径（S1）。 */
     breakDelete(table: string) { state.failDelete.add(table); },
+    /** 让对某表的 update 抛错，用于验证补偿失败路径（S1，autoPromote 的 compensate 是 profiles.update）。 */
+    breakUpdate(table: string) { state.failUpdate.add(table); },
   };
 }

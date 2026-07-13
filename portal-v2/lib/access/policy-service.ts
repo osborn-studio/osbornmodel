@@ -7,22 +7,14 @@
 // 设计：与 auth-server 一致的「可注入核心 *With(client,…) + 请求作用域无参包装」模式，
 // 便于用内存假 client 做 hermetic 单测，零网络、零真实用户 ID。
 //
-// 事务性（AC-A09）：Supabase JS/PostgREST 无多语句事务。此处【不是】单事务写入，而是
-// best-effort compensated mutation with explicit orphan detection（变更 → 审计 → 审计失败则补偿变更；
-// 补偿也失败则写孤儿标记 + 抛可辨识错误）。真正的 mutation+audit 单事务保证只属于未来 0006 的事务型 RPC。
-// 真实保证（非「绝无未审计变更」的绝对化说法）：
-//   - 正常路径：变更成功后写审计；审计失败则回滚该次变更 ⇒ 无未审计的遗留变更。
-//   - 补偿也失败的边界：变更已生效但既无审计、又回滚不掉 ⇒ 尽力写一条 audit_orphan_detected 标记，
-//     并抛出可辨识的 ORPHANED_UNAUDITED_MUTATION（携带变更身份与两个底层错误），使孤儿变更在
-//     日志/监控中「响亮可见」，绝不静默吞掉（cross-review S1）。
-//   - S2/S3 后续硬化（需 0006 迁移，超出 RA-3）：用 Postgres RPC 把 grant+audit 收进单事务、
-//     并对 admin_audit_events 加真正的 append-only TRIGGER（而非仅靠缺失 RLS 写策略的约定）。
-// 审计表 append-only（0005 无 UPDATE/DELETE RLS 策略），本服务从不 update/delete admin_audit_events。
+// 事务性（AC-A09 · 0006 已落地）：admin 四变更（approve/reject/grant/revoke）走 0006 的单事务 RPC
+// （supabase/migrations/0006_policy_hardening.sql：mutation+audit 原子，特权上限在 DB 内以 advisory
+// 事务锁强制，审计表有真 append-only 触发器，函数仅 service_role 可执行）。
+// auditedMutation（compensated mutation + 孤儿检测）仅保留给 autoPromoteEarlyOwner（登录路径，
+// 低风险 best-effort）：正常路径审计失败则补偿回滚；补偿也失败 ⇒ audit_orphan_detected 标记 +
+// ORPHANED_UNAUDITED_MUTATION 响亮抛出（cross-review S1），绝不静默。
 //
-// 并发限制（owner pre-merge review item 5）：assertPrivilegedSkillCap 是 count-then-write（TOCTOU），
-// 仅 BEST-EFFORT，NOT concurrency-safe——两个并发 grant 可各自读到 holders=1 后都写入，导致 >2 持有者。
-// RA-3 没有 DB 锁/约束来强制该上限；真正的不变量需要 0006 的事务型 RPC 配合唯一 partial constraint 或
-// advisory lock。因此真实的 admin 变更在 0006 落地前【绝不允许】开启（ACCESS_ADMIN_ENABLED，见 feature-flags）。
+// assertPrivilegedSkillCap 保留为 TS 预检查（友好 403 文案）；真不变量由 policy_grant RPC 强制。
 
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -151,10 +143,8 @@ export function validatePlan(op: PolicyOp, ctx: PolicyContext): void {
  * 若目标尚非持有者且已达上限 ⇒ 拒绝 DENY_PRIVILEGED_SKILL_CAP；对既有持有者再授予为幂等允许。
  * 仅对 effect=allow 生效（deny 不构成「持有」，不占额度）。
  *
- * ⚠️ BEST-EFFORT cap only — NOT concurrency-safe（owner pre-merge review item 5）。这是
- * count-then-write（TOCTOU）：两个并发 grant 可各自读到 holders=1 后都写，产生 3 个持有者。
- * 这【不是】强不变量。真正的不变量需要 0006 的事务型 RPC + DB 唯一 partial-constraint 或 advisory
- * lock。在 0006 落地前，真实 admin 变更必须保持关闭（ACCESS_ADMIN_ENABLED，feature-flags）。
+ * 0006 起这只是 TS 层预检查（更友好的 403 文案与早退）；强不变量由 policy_grant RPC 内的
+ * advisory 事务锁强制（并发下上限成立，见 0006_policy_hardening.sql）。
  */
 export async function fetchPrivilegedSkillHolders(client: any, capability: string): Promise<Set<string>> {
   const { data } = await client
@@ -212,7 +202,7 @@ async function insertAudit(client: any, row: AuditRowInput): Promise<string> {
   return data.id as string;
 }
 
-async function auditedMutation(
+export async function auditedMutation(
   client: any,
   opts: {
     mutate: () => Promise<{ error?: any }>;
@@ -284,30 +274,42 @@ async function readProfileField(client: any, id: string, col: string): Promise<a
   return data?.[col] ?? null;
 }
 
+// 0006：策略变更走单事务 RPC（mutation+audit 原子，DB 内 advisory 锁强制特权上限）。
+// 错误映射：DB raise 的可辨识码 → 对应 PolicyError；其余 → MUTATION_FAILED（原始 cause 只进诊断）。
+async function rpcMutation(client: any, fn: string, args: Record<string, unknown>, correlationId?: string | null): Promise<string> {
+  const { data, error } = await client.rpc(fn, args);
+  if (error) {
+    const msg = String((error as { message?: unknown })?.message ?? error);
+    if (msg.includes("DENY_PRIVILEGED_SKILL_CAP")) {
+      throw new PolicyError("DENY_PRIVILEGED_SKILL_CAP", `特权能力至多 ${PRIVILEGED_SKILL_MAX_HOLDERS} 个持有者`, 403, msg);
+    }
+    logDiagnostic(correlationId ?? null, redact(msg));
+    throw new PolicyError("MUTATION_FAILED", "变更失败", 400, msg);
+  }
+  if (!data) {
+    throw new PolicyError("AUDIT_WRITE_FAILED", "审计写入失败", 400, `rpc ${fn} returned no audit id`);
+  }
+  return data as string;
+}
+
 export async function approveRegistrationWith(client: any, targetUserId: string, ctx: PolicyContext): Promise<string> {
   validatePlan({ kind: "approve", targetUserId }, ctx);
-  const prev = await readProfileField(client, targetUserId, "status");
-  return auditedMutation(client, {
-    correlationId: ctx.correlationId,
-    mutate: () => client.from("profiles").update({ status: "active" }).eq("id", targetUserId),
-    compensate: async () => {
-      await client.from("profiles").update({ status: prev ?? "pending" }).eq("id", targetUserId);
-    },
-    audit: auditRow("registration_approved", ctx.actor.userId, targetUserId, null, { correlation_id: ctx.correlationId ?? null }),
-  });
+  return rpcMutation(
+    client,
+    "policy_approve_registration",
+    { p_target: targetUserId, p_actor: ctx.actor.userId, p_correlation: ctx.correlationId ?? null },
+    ctx.correlationId,
+  );
 }
 
 export async function rejectRegistrationWith(client: any, targetUserId: string, ctx: PolicyContext): Promise<string> {
   validatePlan({ kind: "reject", targetUserId }, ctx);
-  const prev = await readProfileField(client, targetUserId, "status");
-  return auditedMutation(client, {
-    correlationId: ctx.correlationId,
-    mutate: () => client.from("profiles").update({ status: "rejected" }).eq("id", targetUserId),
-    compensate: async () => {
-      await client.from("profiles").update({ status: prev ?? "pending" }).eq("id", targetUserId);
-    },
-    audit: auditRow("registration_rejected", ctx.actor.userId, targetUserId, null, { correlation_id: ctx.correlationId ?? null }),
-  });
+  return rpcMutation(
+    client,
+    "policy_reject_registration",
+    { p_target: targetUserId, p_actor: ctx.actor.userId, p_correlation: ctx.correlationId ?? null },
+    ctx.correlationId,
+  );
 }
 
 export async function grantWith(client: any, params: GrantParams, ctx: PolicyContext): Promise<string> {
@@ -316,35 +318,21 @@ export async function grantWith(client: any, params: GrantParams, ctx: PolicyCon
   const resourceId = normalizeId(params.resourceId);
   const effect: GrantEffect = params.effect ?? "allow";
   validatePlan({ kind: "grant", targetUserId: params.targetUserId, resourceKind, resourceId, effect }, ctx);
-  // B1：特权能力 count cap（≤2 持有者）。
+  // B1：特权能力 count cap（≤2 持有者）——TS 预检查给友好错误；真不变量在 0006 RPC 内以 advisory 锁强制。
   await assertPrivilegedSkillCap(client, params.targetUserId, resourceKind, resourceId, effect);
-  const row = {
-    subject_user_id: params.targetUserId,
-    resource_kind: resourceKind,
-    resource_id: resourceId,
-    effect,
-    origin: "admin_api",
-    granted_by: ctx.actor.userId,
-  };
-  return auditedMutation(client, {
-    correlationId: ctx.correlationId,
-    mutate: () => client.from("access_grants").insert(row),
-    compensate: async () => {
-      await client
-        .from("access_grants")
-        .delete()
-        .eq("subject_user_id", params.targetUserId)
-        .eq("resource_kind", resourceKind)
-        .eq("resource_id", resourceId)
-        .eq("effect", effect);
+  return rpcMutation(
+    client,
+    "policy_grant",
+    {
+      p_target: params.targetUserId,
+      p_kind: resourceKind,
+      p_id: resourceId,
+      p_effect: effect,
+      p_actor: ctx.actor.userId,
+      p_correlation: ctx.correlationId ?? null,
     },
-    audit: auditRow("grant_created", ctx.actor.userId, params.targetUserId, null, {
-      resource_kind: resourceKind,
-      resource_id: resourceId,
-      effect,
-      correlation_id: ctx.correlationId ?? null,
-    }),
-  });
+    ctx.correlationId,
+  );
 }
 
 export async function revokeWith(client: any, params: GrantParams, ctx: PolicyContext): Promise<string> {
@@ -352,35 +340,19 @@ export async function revokeWith(client: any, params: GrantParams, ctx: PolicyCo
   const resourceId = normalizeId(params.resourceId);
   const effect: GrantEffect = params.effect ?? "allow";
   validatePlan({ kind: "revoke", targetUserId: params.targetUserId, resourceKind, resourceId, effect }, ctx);
-  // 先读旧行以便补偿（审计失败时可复原被撤销的 grant）。
-  const { data: prior } = await client
-    .from("access_grants")
-    .select("*")
-    .eq("subject_user_id", params.targetUserId)
-    .eq("resource_kind", resourceKind)
-    .eq("resource_id", resourceId)
-    .eq("effect", effect)
-    .single();
-  return auditedMutation(client, {
-    correlationId: ctx.correlationId,
-    mutate: () =>
-      client
-        .from("access_grants")
-        .delete()
-        .eq("subject_user_id", params.targetUserId)
-        .eq("resource_kind", resourceKind)
-        .eq("resource_id", resourceId)
-        .eq("effect", effect),
-    compensate: async () => {
-      if (prior) await client.from("access_grants").insert(prior);
+  return rpcMutation(
+    client,
+    "policy_revoke",
+    {
+      p_target: params.targetUserId,
+      p_kind: resourceKind,
+      p_id: resourceId,
+      p_effect: effect,
+      p_actor: ctx.actor.userId,
+      p_correlation: ctx.correlationId ?? null,
     },
-    audit: auditRow("grant_revoked", ctx.actor.userId, params.targetUserId, null, {
-      resource_kind: resourceKind,
-      resource_id: resourceId,
-      effect,
-      correlation_id: ctx.correlationId ?? null,
-    }),
-  });
+    ctx.correlationId,
+  );
 }
 
 /** 记录类别：admin 可读的 Owner-private 数据分区。 */
@@ -717,4 +689,32 @@ export async function listAllHistoryWith(
 export async function listAllHistory(actor: Actor, q?: string | null, correlationId?: string | null): Promise<HistoryItemAll[]> {
   const admin = supabaseAdmin();
   return listAllHistoryWith(admin, admin.auth.admin as unknown as AuthAdminLike, actor, q, correlationId);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 用户列表（带邮箱归属）：admin 控制台展示用。邮箱映射失败降级 null，不阻断列表。
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type UserRowWithEmail = UserRow & { email: string | null };
+
+export async function listUsersWithEmailsWith(
+  client: any,
+  authAdmin: Pick<AuthAdminLike, "listUsers">,
+): Promise<UserRowWithEmail[]> {
+  const rows = await listUsersWith(client);
+  const out: UserRowWithEmail[] = rows.map((r) => ({ ...r, email: null }));
+  try {
+    const { data } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
+    const emailById = new Map((data?.users ?? []).map((u) => [u.id, u.email ?? null]));
+    for (const r of out) r.email = emailById.get(r.id) ?? null;
+  } catch (e) {
+    logDiagnostic(null, redact(`listUsers email mapping failed: ${causeOf(e)}`));
+  }
+  return out;
+}
+
+/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
+export async function listUsersWithEmails(): Promise<UserRowWithEmail[]> {
+  const admin = supabaseAdmin();
+  return listUsersWithEmailsWith(admin, admin.auth.admin as unknown as AuthAdminLike);
 }
