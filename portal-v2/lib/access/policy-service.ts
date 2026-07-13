@@ -586,3 +586,67 @@ export async function autoPromoteEarlyOwnerWith(
 export async function autoPromoteEarlyOwner(userId: string, correlationId?: string | null): Promise<boolean> {
   return autoPromoteEarlyOwnerWith(supabaseAdmin(), userId, correlationId);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 首次登录即开户（owner 决策 2026-07-12 第二则：「对邮箱没有要求，首次登录默认密码 12345678」）。
+// 语义：登录失败且提交的密码恰为 DEFAULT_PASSWORD 时——
+//   - 账号不存在 ⇒ 用默认密码创建（email_confirm=true，无需邮箱验证）；
+//   - 账号存在但【从未登录过】（last_sign_in_at 为空，如注册后未验证邮箱）⇒ 重置为默认密码并确认邮箱；
+//   - 已登录过的账号 ⇒ 绝不重置（防止用默认密码接管在用账号）。
+// 与 autoPromoteEarlyOwner 配合：provision 后登录成功，即走首批席位提升。
+// 风险口径（owner 已接受，内测姿态）：任何知道站点的人都能用默认密码开户；席位满后新账号
+// 落 pending，不获得任何资源。任何失败只记诊断并返回 false，登录路径回落为 INVALID_CREDENTIALS。
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PROVISION_EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** 窄注入接口：仅取 GoTrue admin 的三个方法，便于 hermetic 单测（checker N1 同款模式）。 */
+export interface AuthAdminLike {
+  listUsers(params: { page: number; perPage: number }): Promise<{ data: { users: Array<{ id: string; email?: string | null; last_sign_in_at?: string | null }> } | null; error: unknown }>;
+  createUser(attrs: { email: string; password: string; email_confirm: boolean }): Promise<{ data: unknown; error: { message?: string } | null }>;
+  updateUserById(id: string, attrs: { password: string; email_confirm: boolean }): Promise<{ data: unknown; error: { message?: string } | null }>;
+}
+
+export async function provisionFirstLoginWith(
+  authAdmin: AuthAdminLike,
+  email: string,
+  defaultPassword: string,
+): Promise<boolean> {
+  try {
+    const normalized = email.trim().toLowerCase();
+    if (!PROVISION_EMAIL_RE.test(normalized)) return false;
+    // 现存账号扫描（内测规模 << 1000；GoTrue admin 无按邮箱过滤的稳定接口）。
+    const { data, error } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
+    if (error) {
+      logDiagnostic(null, redact(`first-login listUsers failed: ${causeOf(error)}`));
+      return false;
+    }
+    const existing = (data?.users ?? []).find((u) => (u.email ?? "").toLowerCase() === normalized);
+    if (!existing) {
+      const { error: cErr } = await authAdmin.createUser({ email: normalized, password: defaultPassword, email_confirm: true });
+      if (cErr) {
+        logDiagnostic(null, redact(`first-login createUser failed: ${causeOf(cErr)}`));
+        return false;
+      }
+      return true;
+    }
+    // 存在但从未登录：允许「默认密码首登」覆盖注册期密码 + 免邮箱验证。
+    if (!existing.last_sign_in_at) {
+      const { error: uErr } = await authAdmin.updateUserById(existing.id, { password: defaultPassword, email_confirm: true });
+      if (uErr) {
+        logDiagnostic(null, redact(`first-login updateUser failed: ${causeOf(uErr)}`));
+        return false;
+      }
+      return true;
+    }
+    return false; // 已登录过 ⇒ 默认密码永不生效
+  } catch (e) {
+    logDiagnostic(null, redact(`first-login provisioning failed: ${causeOf(e)}`));
+    return false;
+  }
+}
+
+/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
+export async function provisionFirstLogin(email: string, defaultPassword: string): Promise<boolean> {
+  return provisionFirstLoginWith(supabaseAdmin().auth.admin as unknown as AuthAdminLike, email, defaultPassword);
+}
