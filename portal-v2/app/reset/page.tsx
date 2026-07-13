@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import AuthShell from "@/components/AuthShell";
 
 const CODE_MESSAGES: Record<string, string> = {
   INVALID_REQUEST: "密码长度不足（至少 6 位）",
@@ -21,17 +22,21 @@ export default function ResetPage() {
     }
   }
   return (
-    <main style={{ maxWidth: 360, margin: "12vh auto", fontFamily: "system-ui" }}>
-      <h1>设置新密码</h1>
+    <AuthShell title="设置新密码" subtitle="设置后将替换当前密码（含默认密码 12345678）。">
       {done ? (
-        <p>密码已更新，请<Link href="/login">重新登录</Link>。</p>
+        <p style={{ fontSize: 14, lineHeight: 1.8, color: "var(--panel-muted)" }}>
+          密码已更新，请<Link className="lux-link" style={{ color: "var(--gold-bright)" }} href="/login">重新登录</Link>。
+        </p>
       ) : (
-        <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
-          <input placeholder="新密码（至少 6 位）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
-          <button type="submit">更新密码</button>
-          <div style={{ color: "#c00", minHeight: 18, fontSize: 13 }}>{err}</div>
+        <form onSubmit={submit} className="grid gap-4">
+          <label className="grid gap-2">
+            <span style={{ fontSize: 11.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--panel-muted)" }}>新密码</span>
+            <input className="lux-input" placeholder="至少 6 位" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          </label>
+          <button className="lux-btn mt-1" type="submit">更新密码</button>
+          <div aria-live="polite" style={{ color: "#e08a96", minHeight: 18, fontSize: 13 }}>{err}</div>
         </form>
       )}
-    </main>
+    </AuthShell>
   );
 }
