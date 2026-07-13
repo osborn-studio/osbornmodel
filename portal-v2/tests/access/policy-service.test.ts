@@ -8,6 +8,7 @@ import {
   revokeWith,
   inspectOwnerDataWith,
   listUsersWith,
+  auditedMutation,
   PolicyError,
   OWNER_RECORD_CLASSES,
   type PolicyContext,
@@ -93,14 +94,14 @@ describe("AC-A09 grant/revoke transactional + immutable audit", () => {
     expect(audit!.detail).toMatchObject({ resource_id: "blth-dcf", correlation_id: "corr-1" });
   });
 
-  it("grant: 审计写失败 → 补偿（授权行不落库）+ 抛 AUDIT_WRITE_FAILED（best-effort 补偿）", async () => {
+  it("grant: 审计写失败 → 单事务整体回滚（0006 RPC：授权行不落库、无审计、抛 MUTATION_FAILED）", async () => {
     const s = seeded();
     s.breakAudit();
     await expect(
       grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()),
-    ).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    ).rejects.toMatchObject({ code: "MUTATION_FAILED" });
     const g = s.tables.access_grants.find((r) => r.resource_id === "blth-dcf");
-    expect(g).toBeUndefined(); // 已补偿回滚
+    expect(g).toBeUndefined(); // 原子回滚：变更与审计都不发生
     expect(s.tables.admin_audit_events.length).toBe(0);
   });
 
@@ -111,12 +112,12 @@ describe("AC-A09 grant/revoke transactional + immutable audit", () => {
     expect(s.tables.admin_audit_events.find((r) => r.id === id)?.event_type).toBe("grant_revoked");
   });
 
-  it("revoke: 审计写失败 → 补偿（被撤销的授权行复原）", async () => {
+  it("revoke: 审计写失败 → 单事务整体回滚（授权行不被删除）", async () => {
     const s = seeded();
     s.breakAudit();
     await expect(
       revokeWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "msm" }, mgrCtx()),
-    ).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    ).rejects.toMatchObject({ code: "MUTATION_FAILED" });
     expect(s.tables.access_grants.find((r) => r.subject_user_id === OWNER_B && r.resource_id === "msm")).toBeTruthy();
   });
 
@@ -193,47 +194,64 @@ describe("B1 privileged-skill count cap", () => {
   });
 });
 
-// ───────────────────────── Item 5: privileged-skill cap concurrency limitation ─────────────────────────
-// 这是一个「文档/回归」测试，故意证明 count cap 在并发下【会被突破】（TOCTOU），不是「并发下上限成立」
-// 的假通过测试。它锁定「app 层 cap 非强不变量」这一事实：两个并发 grant 各自读到 holders=1 后都写入，
-// 产生 3 个持有者。真正的不变量需要 0006 事务型 RPC + DB 约束/锁——这正是 0006 成为硬门槛、且真实
-// admin 变更在其落地前必须保持 ACCESS_ADMIN_ENABLED=off 的原因。
-describe("Item 5 privileged-skill cap is NOT concurrency-safe (documented TOCTOU)", () => {
+// ───────────────────────── Item 5 → 0006：privileged-skill cap 已是强不变量 ─────────────────────────
+// 历史：app 层 count-then-write 存在 TOCTOU（旧版此处故意断言「上限被突破」）。0006 起，cap 在
+// policy_grant RPC 内以 advisory 事务锁强制（fake 按同语义仿真），并发下上限成立。
+describe("0006: privileged-skill cap is a DB-enforced invariant (TOCTOU closed)", () => {
   const CAP = "access.manage";
-  it("两个并发 grant 各读到 holders=1 后都写入 ⇒ 上限被突破（3 持有者）", async () => {
+  it("并发授予两个新持有者：至多一个成功，上限 2 从不被突破", async () => {
     const s = fakeAdminStore({
       profiles: [{ id: ADMIN, role: "admin", status: "active" }],
       access_grants: [{ id: "g1", subject_user_id: "u1", resource_kind: "skill", resource_id: CAP, effect: "allow" }],
     });
-    // 并发授予给两个新的不同用户：两次 count-then-write 交错，都在写前读到 holders={u1}（size 1）。
-    await Promise.all([
+    const results = await Promise.allSettled([
       grantWith(s.client, { targetUserId: "u2", resourceKind: "skill", resourceId: CAP }, adminCtx()),
       grantWith(s.client, { targetUserId: "u3", resourceKind: "skill", resourceId: CAP }, adminCtx()),
     ]);
     const holders = new Set(
       s.tables.access_grants.filter((g) => g.resource_id === CAP && g.effect === "allow").map((g) => g.subject_user_id),
     );
-    // 断言上限「被突破」——若某天这里变成 2，说明并发安全性已由 0006 兜底，届时应改为强不变量断言。
-    expect(holders.size).toBe(3);
-    expect([...holders].sort()).toEqual(["u1", "u2", "u3"]);
+    expect(holders.size).toBeLessThanOrEqual(2);
+    // 恰有一个被 DENY_PRIVILEGED_SKILL_CAP 拒绝。
+    const rejected = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+    expect(rejected.length).toBe(1);
+    expect((rejected[0].reason as PolicyError).code).toBe("DENY_PRIVILEGED_SKILL_CAP");
   });
 });
 
-// ───────────────────────── S1 compensation-failure path ─────────────────────────
-describe("S1 compensation-failure path (audit fails AND compensate fails)", () => {
-  it("grant: 审计失败 + 补偿(delete)失败 → ORPHANED_UNAUDITED_MUTATION + 孤儿标记 + 变更仍在", async () => {
+// ───────────────────────── S1 compensation-failure path（auditedMutation 机制） ─────────────────────────
+// 0006 起 admin 四变更走单事务 RPC，不再经此机制；auditedMutation 仍被 autoPromoteEarlyOwner 使用，
+// 这里直接对机制本身锁定 S1/N2 行为（复用 grant 形状的 mutate/compensate/audit）。
+describe("S1 compensation-failure path (auditedMutation 机制，autoPromote 仍在用)", () => {
+  const ROW = { subject_user_id: OWNER_B, resource_kind: "model", resource_id: "blth-dcf", effect: "allow" };
+  function opts(s: ReturnType<typeof seeded>) {
+    return {
+      correlationId: "corr-1",
+      mutate: () => s.client.from("access_grants").insert(ROW),
+      compensate: async () => {
+        await s.client.from("access_grants").delete().eq("resource_id", "blth-dcf");
+      },
+      audit: {
+        event_type: "auto_owner_promotion",
+        actor: OWNER_A,
+        subject_user_id: OWNER_B,
+        purpose_code: null,
+        detail: { correlation_id: "corr-1" },
+      },
+    };
+  }
+
+  it("审计失败 + 补偿(delete)失败 → ORPHANED_UNAUDITED_MUTATION + 孤儿标记 + 变更仍在", async () => {
     const s = seeded();
     s.breakAudit();
     s.breakDelete("access_grants");
-    await expect(
-      grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()),
-    ).rejects.toMatchObject({ code: "ORPHANED_UNAUDITED_MUTATION" });
+    await expect(auditedMutation(s.client, opts(s))).rejects.toMatchObject({ code: "ORPHANED_UNAUDITED_MUTATION" });
     // 变更已生效且回滚不掉：授权行仍在。
     expect(s.tables.access_grants.find((r) => r.resource_id === "blth-dcf")).toBeTruthy();
     // 尽力写下的孤儿标记（放行）存在，携带两个底层错误。
     const marker = s.tables.admin_audit_events.find((r) => r.event_type === "audit_orphan_detected");
     expect(marker).toBeTruthy();
-    expect(marker!.detail).toMatchObject({ orphaned_event: "grant_created" });
+    expect(marker!.detail).toMatchObject({ orphaned_event: "auto_owner_promotion" });
     expect(marker!.detail.audit_error).toContain("audit store down");
     expect(marker!.detail.compensate_error).toContain("down");
   });
@@ -246,7 +264,7 @@ describe("S1 compensation-failure path (audit fails AND compensate fails)", () =
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       let thrown: any;
-      await grantWith(s.client, { targetUserId: OWNER_B, resourceKind: "model", resourceId: "blth-dcf" }, mgrCtx()).catch((e) => { thrown = e; });
+      await auditedMutation(s.client, opts(s)).catch((e) => { thrown = e; });
       // 抛出的是可辨识错误，且 .causes 在服务端保留（用于追溯）。
       expect(thrown.code).toBe("ORPHANED_UNAUDITED_MUTATION");
       expect(thrown.causes.audit).toContain(SECRET);
@@ -274,10 +292,10 @@ describe("approve/reject registration transactional + audited", () => {
     expect(s.tables.admin_audit_events.find((r) => r.id === id)?.event_type).toBe("registration_approved");
   });
 
-  it("reject: 审计失败 → 补偿（status 复原为 pending）", async () => {
+  it("reject: 审计失败 → 单事务整体回滚（status 保持 pending，抛 MUTATION_FAILED）", async () => {
     const s = seeded();
     s.breakAudit();
-    await expect(rejectRegistrationWith(s.client, OWNER_B, mgrCtx())).rejects.toMatchObject({ code: "AUDIT_WRITE_FAILED" });
+    await expect(rejectRegistrationWith(s.client, OWNER_B, mgrCtx())).rejects.toMatchObject({ code: "MUTATION_FAILED" });
     expect(s.tables.profiles.find((p) => p.id === OWNER_B)!.status).toBe("pending");
   });
 });
