@@ -46,7 +46,10 @@ export function loadConfig(env: Env = process.env): Config {
     primary: provider("PRIMARY", "claude-sonnet-4-6"),
     verifier: provider("VERIFIER", "deepseek-chat"),
     search: {
-      provider: env.SEARCH_PROVIDER ?? "none",
+      // 代码级默认（owner 决策 2026-07-14：OsbornModel 范围内必须具备搜索、尽量走 Brave）：
+      // 显式 SEARCH_PROVIDER 优先；否则有 BRAVE key ⇒ router（Brave-first 链），
+      // 退而有 legacy SEARCH_API_KEY ⇒ tavily，最后才是 none。搜索能力不再依赖 env 记得配。
+      provider: env.SEARCH_PROVIDER ?? (env.BRAVE_SEARCH_API_KEY ? "router" : env.SEARCH_API_KEY ? "tavily" : "none"),
       apiKey: env.SEARCH_API_KEY ?? "",
       braveSearchKey: env.BRAVE_SEARCH_API_KEY ?? "",
       braveAnswerKey: env.BRAVE_ANSWER_API_KEY ?? "",
