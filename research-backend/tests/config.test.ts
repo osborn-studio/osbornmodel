@@ -40,4 +40,25 @@ describe("loadConfig", () => {
     expect(c.search.braveAnswerKey).toBe("");
     expect(c.search.anysearchKey).toBe("");
   });
+
+  // 代码级 Brave-first 默认（owner 决策 2026-07-14）：SEARCH_PROVIDER 缺省时按 key 自动解析。
+  describe("SEARCH_PROVIDER 缺省时的代码级默认", () => {
+    const noSp = { BACKEND_API_KEY: "k", PRIMARY_PROVIDER: "mock", VERIFIER_PROVIDER: "mock" };
+    it("有 BRAVE_SEARCH_API_KEY ⇒ 自动 router（Brave-first）", () => {
+      const c = loadConfig({ ...noSp, BRAVE_SEARCH_API_KEY: "bs" });
+      expect(c.search.provider).toBe("router");
+      expect(c.search.braveSearchKey).toBe("bs");
+    });
+    it("无 BRAVE 但有 legacy SEARCH_API_KEY ⇒ tavily", () => {
+      const c = loadConfig({ ...noSp, SEARCH_API_KEY: "tv" });
+      expect(c.search.provider).toBe("tavily");
+    });
+    it("两者皆无 ⇒ none（与旧行为一致）", () => {
+      expect(loadConfig({ ...noSp }).search.provider).toBe("none");
+    });
+    it("显式 SEARCH_PROVIDER 永远优先于自动解析", () => {
+      const c = loadConfig({ ...noSp, SEARCH_PROVIDER: "mock", BRAVE_SEARCH_API_KEY: "bs" });
+      expect(c.search.provider).toBe("mock");
+    });
+  });
 });
