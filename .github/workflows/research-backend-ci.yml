@@ -5,11 +5,11 @@ name: research-backend CI
 # so CI runs under the exact runtime the daemon is pinned to.
 
 on:
+  # No path filter on pull_request: these checks are REQUIRED by branch
+  # protection, and a path-filtered required check never reports on PRs
+  # outside its paths, blocking them forever. The suite is fast; always run.
   pull_request:
     branches: [main]
-    paths:
-      - "research-backend/**"
-      - ".github/workflows/research-backend-ci.yml"
   push:
     branches: [main]
     paths:
