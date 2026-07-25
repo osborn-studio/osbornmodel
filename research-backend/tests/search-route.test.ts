@@ -20,7 +20,7 @@ describe("POST /search", () => {
     const { app } = setup({ search: fake });
     const res = await app.request("/search", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
       body: JSON.stringify({ query: "宁德时代" }),
     });
     expect(res.status).toBe(200);
@@ -38,7 +38,7 @@ describe("POST /search", () => {
     const { app } = setup({ search: bad });
     const res = await app.request("/search", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
       body: JSON.stringify({ query: "x" }),
     });
     expect(res.status).toBe(200);
@@ -49,7 +49,7 @@ describe("POST /search", () => {
     const { app } = setup();
     const res = await app.request("/search", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
       body: JSON.stringify({ query: "x" }),
     });
     expect(res.status).toBe(200);

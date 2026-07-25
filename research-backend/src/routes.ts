@@ -38,6 +38,8 @@ export function createApp(opts: {
   app.use("/pitch", guard);
   app.use("/dcf", guard);
   app.use("/dcf/*", guard);
+  app.use("/search", guard);
+  app.use("/fresh-data", guard);
 
   // 最新数据端点（generic-dcf §C task 3）：用权威搜索整理带引用的 facts，供前端/模型注入使用。
   // 未配置 search 时非致命，直接返回空 facts。
