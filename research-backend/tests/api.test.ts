@@ -86,6 +86,54 @@ describe("API", () => {
     const { app } = setup();
     expect((await app.request("/pitch", { method: "POST" })).status).toBe(401);
   });
+  it("POST /search 无 bearer → 401", async () => {
+    const { app } = setup();
+    expect((await app.request("/search", { method: "POST" })).status).toBe(401);
+  });
+  it("POST /search 错误 bearer → 401", async () => {
+    const { app } = setup();
+    const res = await app.request("/search", { method: "POST", headers: { Authorization: "Bearer wrong" } });
+    expect(res.status).toBe(401);
+  });
+  it("POST /search 带 bearer → 200(未配置 search 返回空结果)", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/search", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ query: "x" }) });
+    expect(res.status).toBe(200);
+    expect((await res.json()).results).toEqual([]);
+  });
+  it("POST /fresh-data 无 bearer → 401", async () => {
+    const { app } = setup();
+    expect((await app.request("/fresh-data", { method: "POST" })).status).toBe(401);
+  });
+  it("POST /fresh-data 错误 bearer → 401", async () => {
+    const { app } = setup();
+    const res = await app.request("/fresh-data", { method: "POST", headers: { Authorization: "Bearer wrong" } });
+    expect(res.status).toBe(401);
+  });
+  it("POST /fresh-data 带 bearer → 200(未配置 search 返回空 facts)", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/fresh-data", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ entity: "x" }) });
+    expect(res.status).toBe(200);
+    expect((await res.json()).facts).toEqual([]);
+  });
+  it("除 /health 外所有已注册路由缺 bearer 一律 401(fail-closed 合约)", async () => {
+    const { app } = setup();
+    const cases: Array<[string, string]> = [
+      ["GET", "/jobs"],
+      ["POST", "/jobs"],
+      ["GET", "/jobs/some-id"],
+      ["GET", "/jobs/some-id/report"],
+      ["POST", "/pitch"],
+      ["POST", "/dcf"],
+      ["POST", "/dcf/recompute"],
+      ["POST", "/search"],
+      ["POST", "/fresh-data"],
+    ];
+    for (const [method, path] of cases) {
+      const res = await app.request(path, { method });
+      expect(res.status, `${method} ${path} 应 401`).toBe(401);
+    }
+  });
   it("POST /pitch 未配置 primary → 503", async () => {
     const { app, auth } = setup();
     const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ material: "x" }) });
