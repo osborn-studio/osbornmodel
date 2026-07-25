@@ -27,10 +27,19 @@ export function createApp(opts: {
   apiKey: string;
   primary?: LlmProvider;
   search?: SearchProvider;
+  /** RM-1 就绪探针。未注入视为就绪（createApp 本身在全同步 init 末端被调用）。 */
+  ready?: () => boolean;
 }): Hono {
   const app = new Hono();
 
   app.get("/health", (c) => c.json({ ok: true }));
+
+  // RM-1: 就绪端点，无鉴权（同 /health）。index.ts 的 init 全同步且 serve() 最后 listen，
+  // ready 标志在 serve() 之后同步置 true —— 任何请求可达时子系统必已全部初始化。
+  app.get("/ready", (c) => {
+    const ok = opts.ready ? opts.ready() : true;
+    return c.json({ ready: ok }, ok ? 200 : 503);
+  });
 
   const guard = bearerAuth({ token: opts.apiKey });
   app.use("/jobs", guard);

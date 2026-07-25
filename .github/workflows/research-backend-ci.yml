@@ -1,0 +1,98 @@
+name: research-backend CI
+
+# RM-1: mandatory CI gate for research-backend.
+# Node pinned to the same minor as research-backend/runtime.json (22.22.x, ABI 127)
+# so CI runs under the exact runtime the daemon is pinned to.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "research-backend/**"
+      - ".github/workflows/research-backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "research-backend/**"
+      - ".github/workflows/research-backend-ci.yml"
+
+concurrency:
+  group: rb-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: install / typecheck / test / secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22.22.x (match runtime.json pin)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.x
+          cache: npm
+          cache-dependency-path: research-backend/package-lock.json
+
+      - name: Assert node minor matches runtime.json
+        working-directory: research-backend
+        run: |
+          node -e '
+            const spec = require("./runtime.json");
+            const [maj, min] = process.versions.node.split(".");
+            const [emaj, emin] = spec.node.split(".");
+            if (maj !== emaj || min !== emin) {
+              console.error(`FATAL CI node ${process.versions.node} != runtime.json pin ${spec.node} (minor must match)`);
+              process.exit(1);
+            }
+            console.log(`node ${process.versions.node} matches runtime.json pin ${spec.node}`);
+          '
+
+      - name: Install (npm ci)
+        working-directory: research-backend
+        run: npm ci
+
+      - name: Typecheck (tsc --noEmit)
+        working-directory: research-backend
+        run: npm run build
+
+      - name: Test (vitest)
+        working-directory: research-backend
+        run: npm test
+
+      # Secret scan: deterministic grep deny-list over the checked-out tree.
+      # (gitleaks-action@v2 needs GITHUB_TOKEN API access that this repo's
+      # restricted default token does not grant — 403 Resource not accessible
+      # by integration — so we use the pragmatic, no-external-service scan.)
+      # Excludes: node_modules/.git/.next, lockfiles, and this workflow file
+      # (it contains the deny-list patterns as literals).
+      - name: Secret scan (deny-list grep)
+        run: |
+          set -uo pipefail
+          PATTERNS='sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN[A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{36}'
+          if grep -rInE "$PATTERNS" . \
+              --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=.next \
+              --exclude=package-lock.json --exclude=yarn.lock --exclude=pnpm-lock.yaml \
+              --exclude=research-backend-ci.yml; then
+            echo "::error::secret scan: deny-list pattern matched (see lines above)"
+            exit 1
+          fi
+          echo "secret scan clean"
+
+  docker-build:
+    name: docker build gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Build-only gate: proves the production image assembles (npm ci --omit=dev,
+      # better-sqlite3 prebuilt binary resolves on linux/amd64). No push, no secrets.
+      - name: Docker build
+        working-directory: research-backend
+        run: docker build -t research-backend-ci:${{ github.sha }} .
