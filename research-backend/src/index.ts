@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { assertRuntime } from "./abi-check";
 import { loadConfig } from "./config";
 import { Db } from "./db";
 import { runJob } from "./pipeline/run";
@@ -6,6 +7,10 @@ import { buildLlm, buildSearch } from "./providers/router";
 import { ResearchStore, ResearchStoreProvider } from "./providers/search/research-store";
 import { JobQueue } from "./queue";
 import { createApp } from "./routes";
+
+// RM-1：任何事之前先做运行时/ABI 门禁（runtime.json 钉死 + better-sqlite3 实载验证）。
+// 不匹配 → exit(78)，launchd 不得带坏原生模块对外服务（见 docs/rm0/ 崩溃循环证据）。
+assertRuntime();
 
 const config = loadConfig();
 const db = new Db(config.dbPath);
