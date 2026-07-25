@@ -1,0 +1,87 @@
+name: research-backend CI
+
+# RM-1: mandatory CI gate for research-backend.
+# Node pinned to the same minor as research-backend/runtime.json (22.22.x, ABI 127)
+# so CI runs under the exact runtime the daemon is pinned to.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "research-backend/**"
+      - ".github/workflows/research-backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "research-backend/**"
+      - ".github/workflows/research-backend-ci.yml"
+
+concurrency:
+  group: rb-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: install / typecheck / test / secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout (full history for secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node 22.22.x (match runtime.json pin)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.x
+          cache: npm
+          cache-dependency-path: research-backend/package-lock.json
+
+      - name: Assert node minor matches runtime.json
+        working-directory: research-backend
+        run: |
+          node -e '
+            const spec = require("./runtime.json");
+            const [maj, min] = process.versions.node.split(".");
+            const [emaj, emin] = spec.node.split(".");
+            if (maj !== emaj || min !== emin) {
+              console.error(`FATAL CI node ${process.versions.node} != runtime.json pin ${spec.node} (minor must match)`);
+              process.exit(1);
+            }
+            console.log(`node ${process.versions.node} matches runtime.json pin ${spec.node}`);
+          '
+
+      - name: Install (npm ci)
+        working-directory: research-backend
+        run: npm ci
+
+      - name: Typecheck (tsc --noEmit)
+        working-directory: research-backend
+        run: npm run build
+
+      - name: Test (vitest)
+        working-directory: research-backend
+        run: npm test
+
+      # Secret scan over the diff (gitleaks official action; free for personal accounts).
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker-build:
+    name: docker build gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Build-only gate: proves the production image assembles (npm ci --omit=dev,
+      # better-sqlite3 prebuilt binary resolves on linux/amd64). No push, no secrets.
+      - name: Docker build
+        working-directory: research-backend
+        run: docker build -t research-backend-ci:${{ github.sha }} .
