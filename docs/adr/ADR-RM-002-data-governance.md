@@ -1,7 +1,8 @@
 # ADR-RM-002: Data Governance for the Cloud research-backend
 
 - Status: Accepted at Gate B0 (2026-07-26); **platform-specific facts affected by the
-  2026-07-26 Tencent pivot — see coherence note below.**
+  2026-07-26 Tencent pivot — see the coherence note below, now RESOLVED by the dated
+  reconciliation section that follows it.**
 - Date: 2026-07-26
 - Deciders: Owner (Gate B0); drafted by RM-2 maker, independently reviewed by Codex
 - Plan authority: `2026-07-26-osbornmodel-rm2-cloud-backend-deployment.md` (sha `027f2125`), Section 7 Step 2
@@ -21,6 +22,144 @@
 > 3. **Secret store:** "Render secret manager" → **Tencent Secrets Manager (SSM)**.
 >    Encryption-at-rest control point → **CBS encrypted disk + CBS snapshots** (and COS
 >    encrypted bucket for backups).
+
+---
+
+## RECONCILIATION — 2026-07-26 (Tencent pivot + Option A co-location)
+
+This dated section **resolves** the coherence note above and adds the governance
+consequences of **ADR-RM-004** (co-location on the DaoPortal production host). It
+**amends** the body of this ADR without rewriting it: where this section and the
+original text below disagree, **this section governs**, and the original text is
+retained so the Gate B0 approval and its reasoning remain auditable.
+
+### 1. Residency — resolved: Singapore, not the United States
+
+Every "United States / Oregon / Render" residency statement in the body below is
+**superseded**. All data at rest — the SQLite database on the dedicated CBS disk, CBS
+snapshots of that disk, and COS backup exports — resides in **Tencent Cloud
+ap-singapore (zone ap-singapore-2), Singapore**. Owner-held backup exports may
+additionally reside on owner-controlled encrypted storage, unchanged. Changing the
+storage region remains an owner-gated decision that reopens this ADR.
+
+### 2. Trust boundary — now includes the DaoPortal host
+
+The processor/trust dependency is **Tencent Cloud**, not Render. Under ADR-RM-004 the
+boundary is wider still: the backend runs as a container on **`daoportal-prod-sg`
+(`ins-cyx2yhye`), a host that also runs DaoPortal production**. The trust boundary
+therefore now comprises, in order of proximity:
+
+1. the OsbornModel container (unchanged);
+2. **the shared host** — shared kernel, shared Docker daemon, shared root account,
+   shared reverse proxy, shared 80 GB **unencrypted** system disk;
+3. Tencent Cloud as platform operator (its security/compliance program and
+   personnel-access controls; re-verify at Gate B1 and ledger the result).
+
+Stated plainly, because it is the material change: **anything with root on
+`daoportal-prod-sg` — including a process that escapes a DaoPortal container — can
+read the OsbornModel data root.** RM-2 adds no application-level encryption, so the
+set of software whose compromise exposes D3 grows from "the OsbornModel container" to
+"the OsbornModel container **or** anything on that host". The compensating controls
+are enumerated in **ADR-RM-004 §5** and are binding.
+
+### 3. "No new human access" — rule unchanged, enforcement point moved
+
+The foundational rule stands: cloud migration grants **no new customer-side human
+access**. Its enforcement point changes from "the Render workspace has a single human
+member" to: **the Tencent Cloud account has a single human operator (the owner, with
+MFA), who is the same person who already operates DaoPortal.** Co-location adds a
+*machine* boundary crossing, not a person.
+
+**New reopening condition:** if a second human ever gains operator access to
+`daoportal-prod-sg`, that person acquires root-equivalent reach over OsbornModel's
+D1-D4 data. That event **reopens this ADR and ADR-RM-004** before the access is
+granted, not after.
+
+### 4. D3 intake rule — stricter in practice
+
+The body's D3 rule (material under confidentiality terms that forbid processor access
+must not enter the backend) is unchanged and now carries an additional test: the
+owner must also be satisfied that the engagement's terms tolerate **co-residency with
+an unrelated production workload**. If they do not, that engagement's material stays
+out until RM-3 splits the workloads or adds application-level encryption.
+
+### 5. Encryption at rest — what is and is not encrypted
+
+| Artifact | Location | Encrypted at rest? |
+|---|---|---|
+| SQLite database (D1-D4) | dedicated CBS data disk, `/var/lib/osbornmodel` | **Yes** — CBS encryption enabled at disk creation (it cannot be enabled later) |
+| CBS snapshots of that disk | Tencent CBS, ap-singapore | **Yes** — inherit the disk's encryption |
+| `rm2:backup` exports (D1-D4) | COS bucket, ap-singapore | **Yes** — encrypted bucket |
+| Owner-held export copies | owner storage | **Yes** — APFS/FileVault or equivalent |
+| Runtime secrets (D5) | Tencent SSM; on the host only as a 0600 root-owned file on **tmpfs** (`/run`), never on disk | **N/A / not persisted** |
+| **Container and proxy logs (D6)** | `/var/lib/docker` and `/var/log` on the **shared 80 GB system disk** | **NO — that disk is unencrypted** |
+
+The last row is the honest gap (ADR-RM-004 R1). It is bounded by this ADR's existing
+D6 rule — logs carry **metadata only**: timestamps, route names, status codes,
+latency, job IDs, correlation IDs, truncated error types; never payloads, prompts,
+report bodies, corpus text, credentials, or key-bearing URLs. Log **volume** is now
+also bounded (10 MB × 3 per container; rotated proxy logs) so logs cannot fill the
+shared disk — a DaoPortal-outage vector as much as a governance one.
+
+### 6. Secrets — SSM, and the one-JSON-credential trade-off
+
+"Render secret manager" → **Tencent Secrets Manager (SSM)**. For cost and
+rotation-atomicity reasons (runbook §A) all backend secrets are stored as **one**
+credential whose `SecretString` is a single JSON object
+(`osbornmodel/research-backend/prod`). Recorded trade-off: **coarser granularity** —
+whoever can read that credential reads every backend secret. Accepted because there is
+exactly one reader (the host) and one human (the owner); it must be revisited if a
+second identity ever needs a subset. Rotation cadence (180 days, or immediately on
+suspicion) and the ledger-row-per-rotation rule are **unchanged**, and become one
+atomic version bump rather than thirteen.
+
+### 7. Retention and deletion — the D3 promise gets *stronger*
+
+The body's D3 caveat about Render's automatic snapshots ("retained at least 7 days —
+a platform floor with no published ceiling and **no owner-side deletion control**") no
+longer applies. Under Tencent CBS the **owner controls the snapshot policy**: its
+retention is a setting (7 days as specified in the runbook), and individual snapshots
+can be deleted on demand. The D3 deletion promise is therefore restated as:
+
+> immediate application deletion with verified file-level scrubbing (the body's
+> five-step WAL/VACUUM procedure and its dual content probe, **unchanged**);
+> owner-held backup extinction within 35 days, sooner on request; **CBS snapshot
+> extinction within the owner-configured retention window (7 days), or immediately on
+> request, because the owner controls the policy**; COS export extinction on the same
+> rolling schedule.
+
+D6 retention is now **7 days in CLS** plus a rolling ≤30 MB of on-host container log,
+both inside the body's "30 days rolling maximum".
+
+### 8. Access audit
+
+The body's "Render Pro workspace audit logs" paragraph is **superseded**. Tencent
+CloudAudit records **control-plane** actions (console/API) under the owner's account;
+it is not budgeted or wired in RM-2, and it does **not** record host-level actions.
+Honest position: **there is no per-host audit trail on `daoportal-prod-sg`**, and
+actions taken there by whoever operates DaoPortal are not attributable to OsbornModel
+or vice versa. The compensating controls are unchanged and remain: one human operator
+with MFA, owner-held credentials, D6 request logs with correlation IDs for
+programmatic access, and the RM-2 ledger as the append-only audit spine — absence of
+a row still means the event did not happen or is a policy breach.
+
+### 9. Incident notification — widened scope
+
+The incident definition in the body gains one entry: **a DaoPortal compromise, or any
+host-level compromise of `daoportal-prod-sg`, is an OsbornModel incident**, with the
+same 24-hour ledger row, the same immediate owner notification, and the same default
+72-hour client-notification posture if D3 is plausibly affected.
+
+### 10. Unchanged by this reconciliation
+
+Data classes D1-D6 and their definitions; the single-owner boundary and the future
+tenant constraint; TLS-in-transit requirements; the D3 deletion mechanics and their
+verification standard; provider model-training / data-sharing pass-fail criteria and
+their per-provider application; the log-redaction rule; the ledger-as-audit-spine
+rule; and every "reopens this ADR" condition in the body, plus the two added in §3
+and ADR-RM-004 §6.
+
+---
 
 ## Context
 

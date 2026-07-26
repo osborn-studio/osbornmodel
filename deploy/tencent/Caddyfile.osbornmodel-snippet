@@ -1,0 +1,129 @@
+# =====================================================================
+# OsbornModel research-backend — Caddy site block (Option A co-location)
+# =====================================================================
+#
+#  ****  THIS FILE IS *ADDED ALONGSIDE* DAOPORTAL'S EXISTING CONFIG.  ****
+#  ****  IT NEVER REPLACES, REWRITES, OR EDITS DAOPORTAL'S SITE BLOCK. ****
+#
+# The host `daoportal-prod-sg` (ins-cyx2yhye) already terminates TLS for
+# DaoPortal PRODUCTION on ports 80/443 (security group sg-8vvmtet2 opens
+# 80,443 to 0.0.0.0/0 — those are DaoPortal's). OsbornModel adds ONE new
+# site block for its own hostname, with its own certificate. DaoPortal's
+# hostname, its site block, its certificate, and its upstream are untouched.
+#
+# INSTALL PATH (on the host, [OWNER]):
+#     /etc/caddy/conf.d/research-api.osbornmodel.com.caddyfile
+#
+# THE EXACT LINE THE OPERATOR ADDS — append it, on its own line, at the very
+# END of /etc/caddy/Caddyfile, at column 0 (top level, OUTSIDE every `{ }`
+# block). Add it once; if an equivalent import already exists, add nothing:
+#
+#     import /etc/caddy/conf.d/*.caddyfile
+#
+# HAZARD TO CHECK FIRST (the runbook makes this a blocking step):
+#   Caddy has a "single-site shorthand" form in which the Caddyfile contains
+#   bare directives with no site address and no braces. A file in that form
+#   CANNOT host a second site block, and adding the import above will make
+#   `caddy validate` fail. If /etc/caddy/Caddyfile is in shorthand form, STOP
+#   and convert DaoPortal's config to an explicit `daoportal.example.com { … }`
+#   block as a separate, individually validated and reverted-on-failure change
+#   BEFORE introducing OsbornModel. Do not combine the two changes.
+#
+# VALIDATE, THEN RELOAD — never restart:
+#     sudo caddy validate --config /etc/caddy/Caddyfile     # must pass first
+#     sudo systemctl reload caddy                           # reload != restart
+#   `reload` swaps configuration without dropping DaoPortal's listeners;
+#   `restart` briefly drops them and is FORBIDDEN in this procedure.
+#
+# ROLLBACK (leaves DaoPortal exactly as before): delete this file, remove the
+# single import line, `caddy validate`, `systemctl reload caddy`, re-probe
+# DaoPortal. See docs/runbooks/research-backend-colocation-deploy.md §R.
+# ---------------------------------------------------------------------
+
+research-api.osbornmodel.com {
+
+	# --- TLS -----------------------------------------------------------
+	# Caddy obtains and renews a certificate for THIS hostname only, via
+	# ACME (Let's Encrypt, with ZeroSSL as Caddy's built-in fallback issuer).
+	# It is a separate certificate from DaoPortal's; neither renewal can
+	# invalidate the other. Replace the address below with the owner's
+	# contact e-mail (ACME expiry notices) — or delete the `tls` line
+	# entirely if a global `email` is already set in the Caddyfile's global
+	# options block, in which case Caddy uses that.
+	#
+	# Prerequisite: the A record for research-api.osbornmodel.com must
+	# already point at 43.156.186.207 and have propagated, otherwise the
+	# ACME HTTP-01/TLS-ALPN-01 challenge fails and Caddy retries in a loop.
+	tls osbornhello@gmail.com
+
+	# --- Security headers ----------------------------------------------
+	header {
+		# 1 year HSTS. Scoped to this hostname; it does NOT carry
+		# `includeSubDomains` or `preload`, so it cannot affect any other
+		# osbornmodel.com host and cannot affect DaoPortal at all.
+		Strict-Transport-Security "max-age=31536000"
+
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Resource-Policy "same-origin"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+
+		# Do not advertise the proxy or the upstream stack.
+		-Server
+		-X-Powered-By
+	}
+
+	# NOTE — CORS is deliberately ABSENT. This origin is consumed
+	# server-to-server by the Vercel `portal-v2` BFF, which sends the
+	# Bearer token; browsers never call it directly. Adding
+	# `Access-Control-Allow-Origin` here would expose a Bearer-authenticated
+	# research API to browser-originated requests. Do not add one.
+
+	# --- Request size limit ---------------------------------------------
+	# Job payloads are small JSON documents. Capping the body protects the
+	# SHARED host from a memory/disk exhaustion attempt through this route.
+	request_body {
+		max_size 2MB
+	}
+
+	# --- Reverse proxy to the loopback-bound container --------------------
+	# 127.0.0.1:8990 is the ONLY reachable address of the container: the
+	# Compose file publishes the port with a 127.0.0.1 host-IP prefix, and
+	# security group sg-8vvmtet2 has no 8990 rule. If this dial fails, the
+	# backend is genuinely down — it can never be an "exposed anyway" case.
+	reverse_proxy 127.0.0.1:8990 {
+		# Caddy sets X-Forwarded-For / -Proto / -Host by default.
+
+		# Research and diligence jobs are created and then POLLED, so no
+		# single request is long-lived; 120s is generous headroom for a
+		# report fetch and still bounds a stuck upstream.
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 120s
+		}
+
+		# Passive health checking: take the upstream out of rotation
+		# briefly after consecutive failures instead of hammering it.
+		# (Single upstream, so this mainly bounds retry pressure.)
+		fail_duration 10s
+		max_fails 3
+
+		# Do NOT add `lb_try_duration` / retries that would replay a job
+		# creation — the backend's job API is not idempotent per request.
+	}
+
+	# --- Logging ---------------------------------------------------------
+	# ADR-RM-002 D6: metadata only. Caddy's default access log records
+	# method/URI/status/duration — never bodies. Rotation is bounded so
+	# this log cannot fill the SHARED 80 GB system disk that DaoPortal
+	# also depends on.
+	log {
+		output file /var/log/caddy/research-api.osbornmodel.com.log {
+			roll_size 10MiB
+			roll_keep 3
+			roll_keep_for 168h
+		}
+		format json
+	}
+}

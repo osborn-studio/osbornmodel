@@ -1,0 +1,233 @@
+# OsbornModel research-backend — Option A co-location on `daoportal-prod-sg`
+# (ins-cyx2yhye, ap-singapore-2, SA9.LARGE8 = 4 vCPU / 8 GiB, Ubuntu 24.04).
+#
+# THIS FILE DEPLOYS OSBORNMODEL ONLY. It must never be used to manage, restart,
+# recreate, or `down` any DaoPortal container. The host already runs DaoPortal
+# PRODUCTION; every setting below is chosen so that OsbornModel cannot degrade it.
+#
+# Authority: ADR-RM-001 (Tencent CVM ap-singapore), ADR-RM-004 (co-location risk
+# acceptance), ledger row `rm2-gate-B1-revised-option-A` (main `feb6619`).
+# Runbook: docs/runbooks/research-backend-colocation-deploy.md
+#
+# Invariants this file encodes (each is a BINDING Option-A mitigation):
+#   1. Port 8990 is published on the LOOPBACK ADDRESS ONLY — never on 0.0.0.0.
+#   2. A dedicated Docker network, isolated from DaoPortal's networks.
+#   3. Explicit CPU + memory limits that leave DaoPortal ample headroom.
+#   4. Data lives on the dedicated ENCRYPTED CBS disk bind-mounted at
+#      /var/lib/osbornmodel — and Docker is FORBIDDEN from creating that path
+#      itself, so a missing CBS mount fails the deploy instead of silently
+#      writing client-confidential data to the shared, UNENCRYPTED system disk.
+#   5. Log rotation caps container logs so they can never fill the shared
+#      80 GB system disk that DaoPortal also depends on.
+#
+# Compose project name: pins this stack to its own project so that
+# `docker compose down` here can never touch DaoPortal's project.
+name: osbornmodel
+
+services:
+  research-backend:
+    container_name: osbornmodel-research-backend
+
+    # Digest-pinned image from TCR (Tencent Container Registry), ap-singapore.
+    # REQUIRED and must be digest-pinned, e.g.
+    #   <registry>.tencentcloudcr.com/<namespace>/osbornmodel-research-backend@sha256:<64hex>
+    # The `:?` form makes an unset variable a hard error — fail closed, never
+    # silently deploy `:latest`. deploy.sh additionally REFUSES any reference
+    # that is not `@sha256:`-pinned and re-verifies the digest after pull.
+    image: ${OSBORNMODEL_IMAGE:?OSBORNMODEL_IMAGE must be set to a digest-pinned TCR reference (…@sha256:…)}
+
+    # `unless-stopped` (not `always`): the container comes back after a host
+    # reboot or a daemon restart, but an operator's deliberate `docker stop`
+    # during an incident STAYS stopped. ADR-RM-001 req 6 (automated restart).
+    restart: unless-stopped
+
+    # ---------------------------------------------------------------------
+    # LOOPBACK-ONLY PUBLICATION — mitigation "port 8990 never publicly exposed"
+    # ---------------------------------------------------------------------
+    # The host-IP prefix is load-bearing. Docker installs its published-port
+    # DNAT rules in the nat table's DOCKER chain, which is traversed BEFORE
+    # host firewalls such as ufw — so a bare "8990:8990" would be reachable
+    # from the internet even with ufw denying it. Scoping the binding to
+    # 127.0.0.1 makes Docker emit a DNAT rule whose destination is the
+    # loopback address, so packets arriving on eth0 are never translated and
+    # the port is unreachable off-host regardless of firewall state.
+    #
+    # Defence in depth (all three must hold, verified by deploy.sh + runbook):
+    #   (a) this loopback binding;
+    #   (b) security group sg-8vvmtet2 has NO 8990 ingress rule and MUST NOT
+    #       gain one (today: 22/tcp from 144.229.28.164/32; 80,443 from
+    #       0.0.0.0/0 — DaoPortal's; nothing else);
+    #   (c) the reverse proxy is the only client, and it dials 127.0.0.1:8990.
+    ports:
+      - "127.0.0.1:8990:8990"
+
+    # ---------------------------------------------------------------------
+    # SECRETS — never in this file, never in the image, never in git
+    # ---------------------------------------------------------------------
+    # The env file is written at deploy time by deploy.sh from an operator-
+    # supplied SSM read command, mode 0600, root-owned, into tmpfs (/run).
+    # It is NOT committed and does NOT survive a reboot (which is intentional:
+    # secrets do not persist on the shared disk). A missing file is a hard
+    # compose error — fail closed.
+    #
+    # ADR-RM-002 D5: values exist only in Tencent Secrets Manager and in the
+    # provider consoles. See the runbook's one-JSON-credential recipe.
+    env_file:
+      - ${OSBORNMODEL_ENV_FILE:-/run/osbornmodel/osbornmodel.env}
+
+    # Non-secret settings are stated here so they are auditable in git and
+    # cannot be quietly changed by an env file. These duplicate the Dockerfile
+    # ENV deliberately: the deployment artifact must be self-describing.
+    environment:
+      NODE_ENV: production
+      PORT: "8990"
+      DATA_ROOT: /var/lib/osbornmodel
+      DATABASE_PATH: /var/lib/osbornmodel/research.db
+
+    # ---------------------------------------------------------------------
+    # DATA — dedicated ENCRYPTED CBS disk only
+    # ---------------------------------------------------------------------
+    # `create_host_path: false` is the encryption guarantee's enforcement
+    # point at the container layer: if the CBS disk is not mounted, Docker
+    # will NOT helpfully create /var/lib/osbornmodel on the shared,
+    # unencrypted 80 GB system disk — the deploy fails instead. Combined with
+    # deploy.sh's mountpoint/device assertions and the container's own
+    # db-path-guard (src/db-path-guard.ts), there are three independent
+    # refusals between "CBS missing" and "client data on an unencrypted disk".
+    volumes:
+      - type: bind
+        source: /var/lib/osbornmodel
+        target: /var/lib/osbornmodel
+        bind:
+          create_host_path: false
+
+    # ---------------------------------------------------------------------
+    # RESOURCE LIMITS — the DaoPortal blast-radius firewall
+    # ---------------------------------------------------------------------
+    # Host budget: 4 vCPU / 8 GiB shared with DaoPortal PRODUCTION.
+    #
+    # cpus 1.5  → OsbornModel can consume at most 37.5% of the host's CPU.
+    #             At least 2.5 vCPU remain for DaoPortal and the host (kernel,
+    #             sshd, the reverse proxy, dockerd). The backend is a single
+    #             Node process with an in-process queue at concurrency 3;
+    #             1.5 CPU comfortably covers three concurrent LLM-bound jobs
+    #             (which are I/O-wait dominated) plus an FTS5 index rebuild.
+    #
+    # memory 2G → the SAME RAM as the 2C2G dedicated CVM tier that ADR-RM-001
+    #             recommends and prices, so co-location grants OsbornModel no
+    #             more memory than its own instance would have had, and caps
+    #             it at 25% of the host. Steady state is a Node process over
+    #             an ~8 MB SQLite WAL database; the peak is an FTS5 trigram
+    #             rebuild across a 200-document corpus.
+    #             Crucially, a hard cgroup limit converts an OsbornModel
+    #             memory leak from a HOST-WIDE OOM event (which could kill
+    #             DaoPortal) into a container-local OOM kill that `restart:
+    #             unless-stopped` then recovers.
+    #
+    # Reservation (soft floor) 512M: keeps a working set for OsbornModel under
+    # host memory pressure without hard-claiming RAM from DaoPortal. A CPU
+    # reservation is deliberately omitted — Compose only honours CPU
+    # reservations under Swarm, and stating one here would be decoration.
+    #
+    # Note: `docker compose` v2 applies `deploy.resources.limits` in plain
+    # (non-Swarm) mode. deploy.sh re-verifies the limits actually landed by
+    # reading NanoCpus/Memory back out of `docker inspect` and FAILS if either
+    # is 0 (unlimited) — so a Compose version that ignored these would be
+    # caught rather than silently sharing the host unbounded.
+    # `pids` bounds the process count too: a runaway fork inside OsbornModel
+    # must not exhaust the host's global PID space and take DaoPortal down
+    # with it. (Declared here rather than as the top-level `pids_limit` key —
+    # Compose rejects a project that sets both to distinct values.)
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2G
+          pids: 256
+        reservations:
+          memory: 512M
+
+    # Under host-wide memory pressure the kernel OOM killer should sacrifice
+    # OsbornModel BEFORE DaoPortal. A positive adjustment raises this
+    # container's badness score; DaoPortal's containers keep the default 0.
+    oom_score_adj: 500
+
+    # ---------------------------------------------------------------------
+    # LOGGING — bounded, so the SHARED system disk cannot be filled
+    # ---------------------------------------------------------------------
+    # Container logs live under /var/lib/docker on the shared 80 GB system
+    # disk. Unbounded json-file logging is a classic way for one container to
+    # take an entire host offline. 10 MB × 3 files = 30 MB hard ceiling.
+    # ADR-RM-002 D6: log CONTENT is metadata-only by application contract;
+    # this setting bounds VOLUME.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # ---------------------------------------------------------------------
+    # HARDENING
+    # ---------------------------------------------------------------------
+    # The image already runs as the non-root `node` user (uid/gid 1000) and
+    # binds an unprivileged port, so it needs no Linux capabilities at all.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    # No `init:` — docker-entrypoint.sh `exec`s node, so node is PID 1 and
+    # SIGTERM reaches src/shutdown.ts directly. Inserting an init shim would
+    # break that direct signal path.
+
+    # ---------------------------------------------------------------------
+    # SIGTERM DRAIN WINDOW
+    # ---------------------------------------------------------------------
+    # src/shutdown.ts drains for 10 000 ms (ShutdownOptions.timeoutMs default)
+    # and then force-exits. 15s gives that window plus 5s of margin before
+    # Docker escalates to SIGKILL, so a clean drain is never truncated by the
+    # container runtime. Keep this value >= the app's timeoutMs + margin; if
+    # one changes, change both.
+    stop_grace_period: 15s
+
+    # Mirrors the Dockerfile HEALTHCHECK (slim image has no curl; node fetch
+    # is used). Restated here so the deployment artifact is self-contained and
+    # so deploy.sh / the runbook can reason about the exact readiness window.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8990/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+    networks:
+      - osbornmodel_net
+
+    labels:
+      com.osbornmodel.product: "osbornmodel"
+      com.osbornmodel.component: "research-backend"
+      com.osbornmodel.colocation: "daoportal-prod-sg (ins-cyx2yhye) — DO NOT manage DaoPortal from this project"
+
+networks:
+  # Dedicated user-defined bridge, isolated from DaoPortal's networks: no
+  # shared network means no container-DNS discovery in either direction and no
+  # accidental cross-product traffic on a common bridge.
+  #
+  # NOT `internal: true` — the backend must reach LLM and search providers
+  # over outbound HTTPS (ADR-RM-001 context).
+  #
+  # The subnet is deliberately LEFT TO DOCKER'S ALLOCATOR. Hard-coding one
+  # risks colliding with DaoPortal's existing Docker networks or with the VPC
+  # CIDR of vpc-nzcqgmwt/subnet-omeo3nam — a collision would blackhole routes
+  # for BOTH products. Auto-allocation picks a free pool or fails closed.
+  # The runbook's pre-flight step records the allocated subnet and asserts it
+  # does not overlap the VPC or DaoPortal's networks before traffic is cut in.
+  osbornmodel_net:
+    name: osbornmodel_net
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-osbornmodel

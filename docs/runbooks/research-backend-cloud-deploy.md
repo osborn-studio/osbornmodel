@@ -12,6 +12,17 @@
   **ADR-RM-003**.
 - Supersedes the Render/Oregon version of this runbook (git history at `6700253`).
   Render Gates B1/B2 are **void**.
+- **SUPERSEDED IN PART, 2026-07-26 — read
+  [`research-backend-colocation-deploy.md`](./research-backend-colocation-deploy.md)
+  FIRST.** The revised Owner Gate B1 chose **Option A: co-location on
+  `daoportal-prod-sg` (`ins-cyx2yhye`), another product's production host**
+  (ADR-RM-004). For that deployment the co-location runbook **replaces** §2 (compute),
+  §3 (CBS mount) and §6 (network / reverse proxy) below, and adds a billable spec
+  sheet, DaoPortal-safety checks, and a co-location rollback. §1 (account/billing),
+  §4 (TCR), §5 (SSM), §7 (shadow verification), §8 (monitoring) and §9 (rollback)
+  below still apply as written. The reuse candidate `ubuntu-z1Ze` referenced
+  throughout this document does **not** exist as an instance — it is the OS hostname
+  of `daoportal-prod-sg`.
 - Marking convention: every step tagged **[OWNER]** may only be performed by the
   owner, by hand, in the Tencent console / CloudShell / `tccli` under the owner's
   identity. Untagged steps are agent-side and touch no secrets and no billable

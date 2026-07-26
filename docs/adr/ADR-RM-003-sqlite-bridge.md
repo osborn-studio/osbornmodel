@@ -1,7 +1,8 @@
 # ADR-RM-003: Bounded SQLite Bridge for RM-2
 
 - Status: Accepted at Gate B0 (2026-07-26); **single-writer precondition affected by the
-  2026-07-26 Tencent pivot — see coherence note below.**
+  2026-07-26 Tencent pivot — see the coherence note below, now RESOLVED by the dated
+  reconciliation section that follows it.**
 - Date: 2026-07-26
 - Deciders: Owner (Gate B0); drafted by RM-2 maker, independently reviewed by Codex
 - Plan authority: `2026-07-26-osbornmodel-rm2-cloud-backend-deployment.md` (sha `027f2125`), Section 7 Step 3
@@ -17,6 +18,119 @@
 > is the honest delta recorded in ADR-RM-001; it strengthens (does not weaken) the case
 > for the ≤90-day RM-3 PostgreSQL exit. RM-3 target tightened to ~30 days per the pivot
 > directive. All other bridge terms carry forward unchanged.
+
+---
+
+## RECONCILIATION — 2026-07-26 (Tencent pivot + Option A co-location)
+
+This dated section **resolves** the coherence note above and adds the consequences of
+**ADR-RM-004** (co-location on the DaoPortal production host). It **amends** the body
+without rewriting it: where this section and the body disagree, **this section
+governs**, and the body is retained so the Gate B0 approval and its reasoning remain
+auditable.
+
+### 1. BRIDGE EXPIRY — UNCHANGED
+
+Stated first because it is the term most at risk of drifting: **nothing about the
+bridge expiry changes.** The ≤90-day clock from Gate C0 cutover, the tracked
+`bridge-expiry.json` and its computed `expiryDate`, the required CI check that warns
+within 14 days and **FAILS** after expiry (blocking every merge through branch
+protection), the `bridgeExpired: true` field on `/ready` with its UptimeRobot keyword
+alert, the deliberate choice **not** to make production refuse to serve after T+90,
+the single permitted renewal of at most 45 days under an explicit owner gate, and the
+mandatory stop before a second renewal — **all unchanged and all still binding.**
+`deploy.sh` surfaces `bridgeExpired: true` as a warning at every deploy.
+
+The pivot directive's tightened **RM-3 target of ~30 days** stands, and co-location
+strengthens the case for it (§3).
+
+### 2. Single-writer enforcement: operator-enforced **on a shared host**
+
+The progression, recorded honestly:
+
+| | Render (superseded) | Tencent CVM, dedicated (ADR-RM-001) | **Tencent CVM, co-located (ADR-RM-004)** |
+|---|---|---|---|
+| Enforcement | **Platform** refuses a second instance on a disk-attached service | **Operator + code** | **Operator + code, on a host shared with another product** |
+| Second-writer probability | Effectively zero | Low, discipline-dependent | **Higher** — two products, potentially two operators, one host |
+
+The concrete enforcement layers that **do** exist under co-location, each with its
+artifact:
+
+1. **One CBS attach.** The dedicated data disk is attached to `ins-cyx2yhye` only;
+   attaching it to any second instance is a **forbidden action**.
+2. **One container.** Compose project pinned to `osbornmodel`, one service,
+   `container_name: osbornmodel-research-backend`; every documented command carries
+   `-p osbornmodel` (`deploy/tencent/docker-compose.yml`, runbook §H/§R).
+3. **Code refuses an out-of-root database path.** `src/db-path-guard.ts` under
+   `NODE_ENV=production` (unchanged, and now more load-bearing).
+4. **Docker refuses to invent the data root.** `bind.create_host_path: false` means a
+   missing CBS mount fails the deploy instead of creating a second, divergent database
+   on the system disk.
+5. **The deploy refuses a wrong or unattested mount.** `deploy.sh` verifies the mount
+   point, that it is on a **different physical disk from `/`**, that it is ext4, and
+   that the `disk-setup.sh` attestation marker's UUID matches the mounted filesystem.
+6. **The RM-1 startup single-writer guard** (unchanged).
+
+**New co-location-specific forbidden actions**, added to the body's §6 list:
+
+- Bind-mounting `/var/lib/osbornmodel` into any DaoPortal container, or into any
+  second OsbornModel container, for any reason including "read-only analysis".
+- Running `rm2:inventory`, `rm2:backup`, or any ad-hoc `sqlite3` session against the
+  **live** file from the host shell while the container is running, other than through
+  the SQLite **online backup** path that `rm2:backup` already implements. Read-only
+  analysis happens against backup copies (unchanged body rule), and on a shared host
+  that rule now has a second reader who might not know it.
+- Any host-wide Docker operation — `docker system prune`, `docker network prune`,
+  `docker image prune -a`, bare `docker compose down`, `docker stop $(docker ps -q)` —
+  which would hit DaoPortal as well.
+
+### 3. Effect on the bridge recommendation itself
+
+The body's counterfactual lists **"no enforced single-writer platform"** as one of
+four conditions that would have made direct PostgreSQL the better RM-2 call. That
+condition is now **partially true**: single-writer is enforced by discipline and code
+on a host shared with another product.
+
+Honest assessment: this **weakens** the bridge's margin without overturning the
+decision. The other three conditions still point the same way — search parity is
+pinned (`corpus-parity.json`, 17 trigram queries, sha256 `dad571e4…06cf93`), the data
+is ~8 MB, and the ports landed in PR #31 are merged and CI-guarded. Reimplementing
+FTS5 on `pg_trgm`/`pgroonga` inside RM-2's critical path would add more new risk to
+the Mac-removal path than it removes. The correct response is not to reopen the bridge
+decision but to **hold the RM-3 exit tight**: ~30 days, with "split the workloads"
+added to RM-3's scope alongside PostgreSQL and the durable queue.
+
+### 4. Backup and restore mechanism (body §3) — restated for Tencent + co-location
+
+- Online backups via `rm2:backup` → **COS encrypted bucket**, on the ADR-RM-002
+  retention schedule. Unchanged in mechanism; this is the **independent** backup path
+  required by ADR-RM-004 mitigation 7, and it must not depend on any DaoPortal backup
+  arrangement.
+- Platform layer: "Render encrypted daily disk snapshots (≥7-day retention)" →
+  **Tencent CBS snapshot policy bound to the dedicated OsbornModel data disk ONLY**,
+  never to the shared system disk, with owner-controlled retention (7 days as
+  specified in the runbook). See ADR-RM-002's reconciliation §7 — this makes the D3
+  deletion promise stronger, not weaker.
+- Every restore is still verified with `rm2:restore-verify` before being trusted.
+  Unchanged.
+
+### 5. Write-freeze cutover (body §4) and rollback boundary (body §5)
+
+**Unchanged.** One move, under freeze, no dual-write, no reconciliation logic. The
+ledger must still record the last Mac-authoritative write time, the first
+cloud-authoritative write time, and the maximum lossless-rollback window. One
+co-location addition: the rollback rehearsal must confirm that removing OsbornModel
+leaves DaoPortal untouched — the runbook's §R sequence and §J impact checklist are the
+evidence.
+
+### 6. Unchanged by this reconciliation
+
+Everything else: the bridge's scope and rationale, the RM-3 follow-up ownership, the
+`JobStorage`/corpus port seams, the evidence base, the counterfactual analysis (as
+qualified in §3), and the body's consequence that this ADR returns to the owner for
+re-confirmation if no Gate C0 date exists by 2026-10-31.
+
+---
 
 ## Context
 

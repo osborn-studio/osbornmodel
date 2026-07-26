@@ -15,6 +15,16 @@
 - Companion: **[ADR-RM-001-pricing-appendix.md](./ADR-RM-001-pricing-appendix.md)** —
   live ap-singapore pricing captured 2026-07-26, with the two cost scenarios and
   the US$30 ceiling verdicts referenced below.
+- **AMENDED 2026-07-26 by [ADR-RM-004](./ADR-RM-004-colocation-risk-acceptance.md)
+  (Option A co-location).** The revised Owner Gate B1 found that the reuse candidate
+  is **`daoportal-prod-sg` (`ins-cyx2yhye`), another product's PRODUCTION host** —
+  there is no separate `ubuntu-z1Ze` instance. The owner chose to co-locate with
+  binding isolation mitigations rather than provision a dedicated CVM. **This ADR's
+  "dedicated instance" assumption, and reuse-checklist item 3, are amended by that
+  decision — see ADR-RM-004 §7 for the exact list of amended statements.** The US$30
+  ceiling, the STOP rule, requirement 3's operator-enforced status, the TKE/SCF and
+  class rejections, the region choice, and the monitoring independence requirement all
+  carry forward unchanged.
 
 > **Scope of this pivot PR:** documentation + read-only preflight + a live-pricing
 > sheet only. **No Tencent resource is created, no account/billing action is taken,
