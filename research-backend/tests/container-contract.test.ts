@@ -24,7 +24,19 @@ symlinkSync(outsideDir, join(dataRoot, "link"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 const base = { BACKEND_API_KEY: "k" };
-const prod = { ...base, NODE_ENV: "production", DATA_ROOT: dataRoot };
+// RM-2 Gate B2：生产模式下 mock/缺省 provider 已是硬性拒绝（src/provider-guard.ts），
+// 因此本文件的生产夹具必须配齐真实 provider，才能把失败面隔离到【数据库路径守卫】本身。
+// 注：路径守卫在 loadConfig 的最前面执行、provider 守卫在最后，
+// 所以下面所有"期望抛错"的用例仍然是因为路径原因抛错（其正则已点名 DATA_ROOT/绝对路径等）。
+const realProviders = {
+  PRIMARY_PROVIDER: "anthropic",
+  PRIMARY_API_KEY: "pk",
+  VERIFIER_PROVIDER: "openai-compat",
+  VERIFIER_API_KEY: "vk",
+  SEARCH_PROVIDER: "router",
+  BRAVE_SEARCH_API_KEY: "bs",
+};
+const prod = { ...base, ...realProviders, NODE_ENV: "production", DATA_ROOT: dataRoot };
 
 describe("Node 运行时契约", () => {
   it("测试运行于 Node 主版本 22，且 runtime.json / engines 均钉在 22", () => {
