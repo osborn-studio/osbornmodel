@@ -199,31 +199,49 @@ Gate B1. Reuse is authorized **only** if every item below is verified:
    fixed owner IP; no broad 22/0.0.0.0/0. If reuse would require loosening this, that
    is a reason to provision new instead.
 
+**How each item is verified (the read-only preflight cannot answer all of them):**
+
+- **API-discoverable by `tencent-preflight.sh` (read-only Describe\* calls):** items 1
+  (`DescribeInstances`), 2 (`DescribeInstances` + `DescribeInstanceTypeConfigs`), and 6
+  (`DescribeSecurityGroups` → `DescribeSecurityGroupPolicies` for the actual 443/22
+  ingress rules).
+- **Owner on-host inspection required (NOT visible to a control-plane Describe call):**
+  items 3 (running processes/ports/containers), 4 (mount isolation), and 5 (Docker/
+  Compose presence). These need the owner to look **inside** `ubuntu-z1Ze` (via the
+  Tencent console VNC / the owner's own SSH session), which is **out of scope for this
+  preflight** (the preflight does not SSH anywhere). The owner performs these three at
+  Gate B1 before deciding reuse.
+
 **Decision rule:** if all six are YES → reuse `ubuntu-z1Ze` with a new dedicated CBS
 disk (cheapest, appendix "reuse" scenario). If any is NO → provision a **new** CVM
-(appendix "new CVM" scenario). The preflight script only *reads* this inventory; it
-creates nothing. Owner makes the call at Gate B1.
+(appendix "new CVM" scenario). The preflight script only *reads* the API inventory (and
+prints the on-host checks for the owner); it creates nothing and SSHes nowhere. Owner
+makes the call at Gate B1.
 
 ### Recommended CVM spec candidates
 
 Priced live in the appendix (ap-singapore, 2026-07-26). Recommendation ranks **2C2G
 first**:
 
-- **2C2G — Standard S5.MEDIUM2 (recommended).** The backend is a single Node process
-  with an ~8 MB database and concurrency-3 in-process queue; steady-state memory is
-  small. 2 GB covers Node + the container + occasional FTS5 index rebuilds for a
-  200-document corpus. **Fits the US$30 ceiling in every billing mode**, including the
-  full new-CVM stack (see verdicts below). This is the default recommendation.
+- **2C2G — Standard S5.MEDIUM2 (recommended for a new CVM).** The backend is a single
+  Node process with an ~8 MB database and concurrency-3 in-process queue; steady-state
+  memory is small. 2 GB covers Node + the container + occasional FTS5 index rebuilds
+  for a 200-document corpus. **Fits the US$30 all-in ceiling only with annual prepay**
+  (S5, ~$29/mo) **or on the cheaper SA2 (AMD) 2C2G** on subscription (~$26-27/mo); a new
+  S5 2C2G on monthly/PAYG billing is **over** the ceiling once monitoring is counted
+  (see the appendix). Default recommendation **if not reusing `ubuntu-z1Ze`**.
   - Reasoning for/against: cheapest tier that clears the floor; risk is that a large
     future corpus rebuild pressures 2 GB. Mitigation: the corpus is 200 docs today
     and RM-3 moves search to PostgreSQL; if 2 GB proves tight in the shadow phase,
-    resize to 2C4G is a live, non-destructive CVM operation.
-- **2C4G — Standard S5.MEDIUM4 (headroom option, cost-gated).** Doubles RAM for FTS5
-  rebuild comfort. **Over the US$30 ceiling on flexible/monthly billing** once CBS +
-  SSM + CLS + EIP are added, and only ~at the ceiling with an annual prepay commit
-  (see verdicts). Choosing 2C4G therefore **triggers the cost-ceiling stop rule** and
-  requires explicit owner re-approval at Gate B1, ideally with an annual-commit
-  decision.
+    resize to 2C4G is a live, non-destructive CVM operation (but 2C4G breaches the
+    ceiling — see below).
+- **2C4G — Standard S5.MEDIUM4 (headroom option, over ceiling).** Doubles RAM for FTS5
+  rebuild comfort. **Over the US$30 all-in ceiling in every billing mode and every CPU
+  family** (S5 or SA2) once the CBS + SSM + CLS + EIP stack and UptimeRobot are counted
+  (~$33-53/mo; see the appendix). Choosing any 2C4G therefore **triggers the
+  cost-ceiling STOP rule** and requires explicit owner re-approval at Gate B1. If 4 GB
+  is genuinely needed, the owner must either raise the ceiling or accept reuse of
+  `ubuntu-z1Ze` (whose existing spec may already provide the RAM).
 
 CPU family note: Standard **S5** (Intel) is the mainstream current-gen line and the
 priced recommendation. Standard **SA2** (AMD) is materially cheaper in ap-singapore
@@ -234,18 +252,24 @@ maturity/availability. Final family/spec is an owner choice at Gate B1.
 ### Monthly cost ceiling and STOP rule
 
 **US$30/month** for Tencent platform + external monitoring combined, measured at the
-Tencent invoice. This ceiling is **unchanged** from the Render decision.
+Tencent invoice **plus UptimeRobot**. This ceiling is **unchanged** from the Render
+decision. All-in figures below **include UptimeRobot ($9/mo)** and a $1/mo KMS
+contingency, because the ceiling is defined as platform + monitoring together:
 
-- **Reuse `ubuntu-z1Ze` scenario** (CBS + EIP + COS + SSM + CLS only, no new CVM
-  line): ~**US$8/month** incremental. **UNDER US$30.** ✅
-- **New CVM 2C2G scenario** (full stack): ~**US$21-25/month** depending on billing
-  mode. **UNDER US$30.** ✅
-- **New CVM 2C4G scenario** (full stack): ~**US$36-43/month** on flexible/monthly
-  billing, ~**US$30-32/month** with annual prepay. **OVER US$30 on flexible billing.** ❌
-- External monitor: **UptimeRobot** (unchanged); its plan cost is part of this ceiling
-  as before.
+- **Reuse `ubuntu-z1Ze` scenario** (dedicated CBS + EIP + COS + SSM + CLS + monitor,
+  no new CVM line): ~**US$18/month** all-in. **UNDER US$30.** ✅ (clear cheapest path)
+- **New CVM 2C2G scenario** (full stack + monitor): **UNDER US$30 only with annual
+  prepay** (~$29/mo all-in, S5) or on the cheaper **SA2 (AMD) 2C2G** on subscription
+  (~$26-27/mo); **OVER US$30 on S5 monthly/PAYG billing** (~$31-35/mo). ⚠️ so a new S5
+  2C2G on flexible billing **triggers the STOP rule**.
+- **New CVM 2C4G scenario** (full stack + monitor): **OVER US$30 in every billing mode
+  and every CPU family** (~$33-53/mo). ❌ 4 GB RAM does not fit under the ceiling with
+  a new CVM.
+- External monitor: **UptimeRobot** Solo $9/mo (unchanged; part of this ceiling).
 
-Exact line items, sources, and dates are in the pricing appendix.
+Exact line items, sources, dates, and the full scenario tables are in the pricing
+appendix. **The earlier informal "2C2G under $30 in every mode" reading was corrected
+once UptimeRobot was counted in the ceiling — see the appendix.**
 
 **STOP rule (binding):** if the priced monthly total for the chosen configuration
 exceeds US$30/month, **STOP and obtain explicit owner re-approval before provisioning.**

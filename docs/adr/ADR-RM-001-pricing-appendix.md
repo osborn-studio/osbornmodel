@@ -131,56 +131,80 @@ accessed 2026-07-26.
   fetched") — treat the $0 as an assumption to confirm at B1; even the paid tier for a
   single host is small and inside the ceiling headroom.
 
+### KMS contingency for SSM
+
+- SSM encrypts with **KMS**, which can add a small **CMK charge (~$1/mo)** not shown on
+  the SSM page. **Not fetched live** — carried as a **$1/mo contingency** in the totals
+  below so they are conservative, and flagged for B1.
+
+### External monitor — UptimeRobot (part of the US$30 ceiling)
+
+Source: `https://uptimerobot.com/pricing/`, accessed 2026-07-26.
+
+- **UptimeRobot Solo: $9/month** (monthly; annual ~$108/yr ≈ same). This is the
+  external availability monitor (ADR-RM-001), and the US$30 ceiling is defined as
+  **Tencent platform + external monitoring combined** — so UptimeRobot **is** part of
+  every all-in total below. Budgeted at **$9/mo**.
+
 ## Cost scenarios vs the US$30/month ceiling
 
-"Non-CVM stack" = CBS Balanced SSD 20 GB ($2.20) + CBS snapshot ($0.36) + EIP traffic
-~10 GB ($0.81) + COS backups ($0.05) + SSM ($3.00) + CLS ($1.50) + Cloud Monitor
-($0.00) = **$7.92/mo**.
+The ceiling is **Tencent platform + external monitoring combined**, so **every all-in
+total below includes UptimeRobot ($9/mo)**. Two building blocks:
+
+- **Non-CVM Tencent stack** = CBS Balanced SSD 20 GB ($2.20) + CBS snapshot ($0.36) +
+  EIP traffic ~10 GB ($0.81) + COS backups ($0.05) + SSM ($3.00) + CLS ($1.50) + Cloud
+  Monitor ($0.00) + **KMS contingency ($1.00)** = **$8.92/mo**.
+- **Monitoring** = UptimeRobot Solo **$9.00/mo** (in the ceiling by definition).
 
 ### Scenario A — REUSE `ubuntu-z1Ze` (no new CVM line)
 
 Only the incremental non-CVM stack is charged (the CVM already exists and runs the
 owner's current workload; the backend adds a dedicated CBS disk + EIP traffic + SSM +
-CLS + COS on top).
+CLS + COS on top), plus monitoring.
 
 | Line item | Monthly (USD) |
 |---|---|
-| CBS Balanced SSD 20 GB | 2.20 |
-| CBS snapshot 20 GB | 0.36 |
-| EIP bill-by-traffic (~10 GB) | 0.81 |
-| COS backups | 0.05 |
-| SSM (~7 credentials) | 3.00 |
-| CLS (~1 GB/mo, 7-day) | 1.50 |
-| Cloud Monitor | 0.00 |
-| **TOTAL (reuse)** | **≈ 7.92** |
+| Non-CVM Tencent stack (incl. KMS contingency) | 8.92 |
+| UptimeRobot Solo (external monitor) | 9.00 |
+| **TOTAL (reuse, all-in)** | **≈ 17.92** |
 
-**Verdict: ≈ US$8/month — UNDER US$30.** ✅ (Could be ~$7 if the existing box already
-has an EIP+bandwidth package absorbing the egress.) **Cheapest path — but valid only
-if the reuse verification checklist in ADR-RM-001 is all-YES.**
+**Verdict: ≈ US$18/month all-in — UNDER US$30.** ✅ (Nearer ~$17 if the existing box
+already has an EIP+bandwidth package absorbing the egress.) **Cheapest path — but valid
+only if the reuse verification checklist in ADR-RM-001 is all-YES.**
 
-### Scenario B — NEW CVM, full stack
+### Scenario B — NEW CVM, full stack (all-in incl. monitoring)
 
-| Config | CVM line (USD/mo) | + Non-CVM stack | TOTAL (USD/mo) | vs $30 |
+All-in = CVM + $8.92 non-CVM stack + $9.00 UptimeRobot.
+
+| Config | CVM (USD/mo) | + stack $8.92 + UptimeRobot $9 | ALL-IN (USD/mo) | vs $30 |
 |---|---|---|---|---|
-| **2C2G S5** PAYG monthly-list | 17.50 | 7.92 | **25.42** | **UNDER** ✅ |
-| **2C2G S5** 1-month subscription | 13.48 | 7.92 | **21.40** | **UNDER** ✅ |
-| **2C2G S5** 1-year prepay | 11.20 | 7.92 | **19.12** | **UNDER** ✅ |
-| **2C4G S5** PAYG monthly-list | 35.00 | 7.92 | **42.92** | **OVER** ❌ |
-| **2C4G S5** 1-month subscription | 26.95 | 7.92 | **34.87** | **OVER** ❌ |
-| **2C4G S5** 1-year prepay | 22.40 | 7.92 | **30.32** | **OVER** ❌ (by $0.32) |
-| 2C4G **SA2 (AMD)** 1-month sub | 18.72 | 7.92 | 26.64 | UNDER ✅ |
-| 2C4G **SA2 (AMD)** 1-year prepay | 15.56 | 7.92 | 23.48 | UNDER ✅ |
+| **2C2G S5** PAYG monthly-list | 17.50 | +17.92 | **35.42** | **OVER** ❌ |
+| **2C2G S5** 1-month subscription | 13.48 | +17.92 | **31.40** | **OVER** ❌ |
+| **2C2G S5** 1-year prepay | 11.20 | +17.92 | **29.12** | **UNDER** ✅ (tight) |
+| **2C4G S5** (any billing mode) | 22.40–35.00 | +17.92 | **40.32–52.92** | **OVER** ❌ |
+| 2C2G **SA2 (AMD)** 1-month sub | 9.36 | +17.92 | 27.28 | UNDER ✅ |
+| 2C2G **SA2 (AMD)** 1-year prepay | 7.78 | +17.92 | 25.70 | UNDER ✅ |
+| 2C4G **SA2 (AMD)** 1-year prepay | 15.56 | +17.92 | 33.48 | OVER ❌ |
 
-**Verdicts:**
+**Verdicts (corrected to include monitoring — this is the material finding):**
 
-- **New CVM 2C2G (S5): UNDER US$30 in every billing mode (~$19-25/mo).** ✅ This is the
-  recommended new-provision spec.
-- **New CVM 2C4G (S5): OVER US$30 in every billing mode**, including annual prepay
-  ($30.32, marginally over). ❌ Choosing S5 2C4G **triggers the ADR-RM-001 STOP rule**
-  and requires explicit owner re-approval at Gate B1.
-- **If 4 GB RAM is wanted within budget:** the **SA2 (AMD) 2C4G** family fits under
-  US$30 on 1-month subscription ($26.64) or annual ($23.48) — a documented cost-down
-  path, subject to SA2 availability in ap-singapore at B1.
+- **REUSE `ubuntu-z1Ze`: ≈$18/mo all-in — comfortably UNDER US$30.** ✅ The clear
+  cheapest path.
+- **New CVM 2C2G (S5): fits under US$30 ONLY with annual prepay ($29.12 all-in, tight).
+  On monthly / PAYG billing it is OVER ($31-35).** ⚠️ So a new S5 2C2G on flexible
+  billing **triggers the ADR-RM-001 STOP rule** — it is not unconditionally under the
+  ceiling once monitoring is counted.
+- **New CVM 2C4G: OVER US$30 in every billing mode and every family** (S5 or SA2), once
+  the stack + monitoring are included. ❌ 4 GB RAM does **not** fit under the ceiling
+  with a new CVM.
+- **Cost-down within budget for a new CVM:** **SA2 (AMD) 2C2G** fits on subscription
+  ($25.70-27.28 all-in), giving more headroom than S5 2C2G — subject to SA2
+  availability in ap-singapore at B1.
+
+Bottom line: **reuse is the only comfortably-under-$30 path; a new CVM stays under $30
+only as 2C2G with annual prepay (S5) or 2C2G on the cheaper SA2 family.** Anything with
+4 GB RAM, or a new S5 2C2G on flexible billing, breaches the ceiling and must STOP for
+owner re-approval.
 
 ## Pages not fetched / gaps (recorded honestly)
 
@@ -193,7 +217,10 @@ if the reuse verification checklist in ADR-RM-001 is all-YES.**
   figure is an assumption to confirm at B1. Even a paid single-host tier is small and
   inside ceiling headroom.
 - **KMS charge for SSM** (CMK ~$1/mo) is **not** on the SSM page and was **not**
-  separately fetched; flagged for B1.
+  separately fetched; carried as a **$1/mo contingency** in the totals and flagged for
+  B1.
+- **UptimeRobot** pricing **was** fetched live ($9/mo Solo, `uptimerobot.com/pricing`,
+  2026-07-26) and is included in every all-in total.
 - **TCR (container registry)** storage/pull cost was **not** priced separately; for a
   single small image with infrequent pulls it is negligible-to-free-tier, but confirm
   at B1.

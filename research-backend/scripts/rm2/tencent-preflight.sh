@@ -135,8 +135,14 @@ run_inventory() {
   echo "## 7. Existing EIPs (is one already available to reuse?)"
   ro_tccli vpc DescribeAddresses || true
 
-  echo "## 8. Security groups (inventory; confirm 443-only + SSH-fixed-IP posture)"
+  echo "## 8. Security groups (inventory the groups themselves)"
   ro_tccli vpc DescribeSecurityGroups || true
+
+  echo "## 8b. Security-group RULES (the actual 443/22 ingress — needs a group id)"
+  echo "   # DescribeSecurityGroups above lists SecurityGroupId values; for each one that"
+  echo "   # applies to ${TARGET_INSTANCE_NAME}, read its inbound rules with (read-only):"
+  echo "   #   tccli vpc DescribeSecurityGroupPolicies --region ${REGION} --SecurityGroupId <sg-id>"
+  echo "   # Confirm: 443 open to 0.0.0.0/0, 22 restricted to the owner's fixed IP, no 8990 public."
 
   echo
   echo "NOTE: This was READ-ONLY. Record the NON-SECRET findings (does ${TARGET_INSTANCE_NAME}"
@@ -179,18 +185,22 @@ usage() {
 }
 
 # -- arg parse ----------------------------------------------------------------
-ARGS=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --print-commands|--dry-run) MODE="print" ;;
     --selftest) MODE="selftest" ;;
     -h|--help) usage; exit 0 ;;
-    *) ARGS+=("$1") ;;
+    *)
+      # The script takes NO positional arguments. Reject EVERY unrecognized token
+      # (defense in depth: this also blocks any credential value passed positionally,
+      # e.g. a raw SecretId, which would not match a --secret-* pattern).
+      refuse_credential_args "$1"   # gives the credential-specific message when it matches
+      echo "REFUSED: unrecognized argument '$1'. This script takes no positional args." >&2
+      echo "         Valid flags: --print-commands | --dry-run | --selftest | --help" >&2
+      exit 2 ;;
   esac
   shift
 done
-# Guard: no credentials may be passed as arguments.
-if [ "${#ARGS[@]}" -gt 0 ]; then refuse_credential_args "${ARGS[@]}"; fi
 
 # -- dispatch -----------------------------------------------------------------
 if [ "$MODE" = "selftest" ]; then
