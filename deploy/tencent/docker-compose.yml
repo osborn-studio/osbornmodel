@@ -95,6 +95,12 @@ services:
       PORT: "8990"
       DATA_ROOT: /var/lib/osbornmodel
       DATABASE_PATH: /var/lib/osbornmodel/research.db
+      # With a read-only root filesystem the only writable scratch is the
+      # capped tmpfs below. Point TMPDIR at it explicitly so any tooling that
+      # wants a scratch file (tsx's transform cache, Node diagnostics) lands
+      # there — in RAM, inside the container's memory limit — instead of
+      # failing with EROFS or probing the shared system disk.
+      TMPDIR: /tmp
 
     # ---------------------------------------------------------------------
     # DATA — dedicated ENCRYPTED CBS disk only
