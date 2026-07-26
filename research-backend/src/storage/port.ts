@@ -1,0 +1,45 @@
+// RM-2 Task 2（plan §6 Step 2）：存储端口（JobStorage port）。
+// 这里只有类型与契约，不允许出现任何底层数据库驱动细节；
+// 唯一实现在 ./sqlite.ts。业务代码一律面向本端口编程。
+export type JobStatus = "queued" | "running" | "done" | "failed";
+
+export interface JobRow {
+  id: string;
+  company: string;
+  notes: string | null;
+  task_type: string;
+  input_json: string | null;
+  status: JobStatus;
+  stage: string | null;
+  progress: number;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SectionRow {
+  job_id: string;
+  idx: number;
+  title: string;
+  draft_md: string | null;
+  verify_status: string | null;
+  verify_notes: string | null;
+  citations_json: string;
+}
+
+/** updateJob 允许修改的列集合（其余列不可经 patch 注入）。 */
+export type JobPatch = Partial<Pick<JobRow, "status" | "stage" | "progress" | "error">>;
+
+export interface JobStorage {
+  createResearchJob(taskType: string, title: string, inputJson: string): JobRow;
+  createJob(company: string, notes?: string): JobRow;
+  getJob(id: string): JobRow | undefined;
+  listJobs(taskType?: string, limit?: number): JobRow[];
+  updateJob(id: string, patch: JobPatch): void;
+  saveSection(section: SectionRow): void;
+  listSections(jobId: string): SectionRow[];
+  saveReport(jobId: string, html: string): void;
+  getReport(jobId: string): string | undefined;
+  failInterrupted(): void;
+  health(): { ok: true; backend: "sqlite" };
+}

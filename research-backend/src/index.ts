@@ -4,12 +4,12 @@ import { loadConfig } from "./config";
 import { Db } from "./db";
 import { runJob } from "./pipeline/run";
 import { buildLlm, buildSearch } from "./providers/router";
-import { ResearchStore, ResearchStoreProvider } from "./providers/search/research-store";
+import { createSqliteCorpus, ResearchStoreProvider } from "./providers/search/sqlite-corpus";
 import { JobQueue } from "./queue";
 import { createApp } from "./routes";
 import { initOrExit } from "./startup";
 
-// RM-1：任何事之前先做运行时/ABI 门禁（runtime.json 钉死 + better-sqlite3 实载验证）。
+// RM-1：任何事之前先做运行时/ABI 门禁（runtime.json 钉死 + 原生 SQLite 驱动实载验证）。
 // 不匹配 → exit(78)，launchd 不得带坏原生模块对外服务（见 docs/rm0/ 崩溃循环证据）。
 assertRuntime();
 
@@ -26,8 +26,9 @@ const db = initOrExit("sqlite", () => {
 const { primary, verifier, researchStore, search } = initOrExit("corpus", () => {
   const primary = buildLlm(config.primary);
   const verifier = buildLlm(config.verifier);
-  // v2c：本地研究沉淀库复用同一 better-sqlite3 句柄；作为 router 的最后一道兜底 + 实时结果写入沉淀
-  const researchStore = new ResearchStore(db.raw);
+  // v2c：本地研究沉淀库经 corpus 端口工厂复用 JobStorage 的同一 SQLite 连接（RM-2：组合根不再触碰 raw 句柄）；
+  // 作为 router 的最后一道兜底 + 实时结果写入沉淀
+  const researchStore = createSqliteCorpus(db);
   const search = buildSearch(config.search, {
     store: new ResearchStoreProvider(researchStore),
     sink: (q, rs) => researchStore.ingest(rs, q),
