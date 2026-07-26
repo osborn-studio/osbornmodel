@@ -1,9 +1,26 @@
 # ADR-RM-002: Data Governance for the Cloud research-backend
 
-- Status: Proposed (awaiting Owner Gate B0)
+- Status: Accepted at Gate B0 (2026-07-26); **platform-specific facts affected by the
+  2026-07-26 Tencent pivot — see coherence note below.**
 - Date: 2026-07-26
 - Deciders: Owner (Gate B0); drafted by RM-2 maker, independently reviewed by Codex
 - Plan authority: `2026-07-26-osbornmodel-rm2-cloud-backend-deployment.md` (sha `027f2125`), Section 7 Step 2
+
+> **Coherence note — Tencent pivot (2026-07-26T08:09Z, ADR-RM-001).** The owner
+> repointed the platform from Render/Oregon to **Tencent Cloud CVM, ap-singapore**.
+> This changes two governance facts stated below, which are otherwise carried forward
+> unchanged and are fully reconciled in a later PR (not silently rewritten here):
+> 1. **Residency:** data at rest now lives in **Singapore** (Tencent ap-singapore),
+>    **not** the United States (Render/Oregon). Every "United States / Oregon" residency
+>    statement below should be read as **Singapore** under the active decision.
+> 2. **Platform trust dependency:** the new processor/trust dependency is **Tencent
+>    Cloud** (its security/compliance program, personnel-access controls), **not**
+>    Render. The "no new human access" rule and the D3 residual-risk analysis apply
+>    identically, with Tencent substituted for Render; re-verify Tencent's SOC 2/
+>    personnel-access posture at Gate B1.
+> 3. **Secret store:** "Render secret manager" → **Tencent Secrets Manager (SSM)**.
+>    Encryption-at-rest control point → **CBS encrypted disk + CBS snapshots** (and COS
+>    encrypted bucket for backups).
 
 ## Context
 

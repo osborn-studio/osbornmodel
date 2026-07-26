@@ -1,9 +1,22 @@
 # ADR-RM-003: Bounded SQLite Bridge for RM-2
 
-- Status: Proposed (awaiting Owner Gate B0)
+- Status: Accepted at Gate B0 (2026-07-26); **single-writer precondition affected by the
+  2026-07-26 Tencent pivot — see coherence note below.**
 - Date: 2026-07-26
 - Deciders: Owner (Gate B0); drafted by RM-2 maker, independently reviewed by Codex
 - Plan authority: `2026-07-26-osbornmodel-rm2-cloud-backend-deployment.md` (sha `027f2125`), Section 7 Step 3
+
+> **Coherence note — Tencent pivot (2026-07-26T08:09Z, ADR-RM-001).** The bounded
+> SQLite bridge, its ≤90-day expiry, machine-enforced CI gate, and `bridgeExpired`
+> readiness field are all **unchanged**. One precondition changes: the platform chosen
+> in ADR-RM-001 no longer **enforces** "exactly one writer" the way Render did (Render
+> refused a second instance on a disk-attached service). On **Tencent Cloud CVM** the
+> single-writer property is **operator-and-code-enforced** — one CVM, one CBS attach,
+> one container, plus the RM-1 startup single-writer guard — not platform-enforced.
+> This slightly raises the accidental-second-writer risk the bridge assumes away, and
+> is the honest delta recorded in ADR-RM-001; it strengthens (does not weaken) the case
+> for the ≤90-day RM-3 PostgreSQL exit. RM-3 target tightened to ~30 days per the pivot
+> directive. All other bridge terms carry forward unchanged.
 
 ## Context
 

@@ -1,78 +1,127 @@
-# Runbook: research-backend cloud deploy (Render) — Gates B1/B2 provisioning
+# Runbook: research-backend cloud deploy (Tencent Cloud CVM, ap-singapore) — Gates B1/B2
 
-- Status: SKELETON — no provisioning has happened. Owner Gates B1 (platform
-  account/billing) and B2 (secret rotation) are **CLOSED** as of this commit.
+- Status: **SKELETON — no provisioning has happened.** Owner Gates **B1** (CVM/CBS/
+  bandwidth/COS/SSM specs + billing) and **B2** (secret rotation into SSM) are
+  **CLOSED** as of this commit. This runbook is documentation only.
 - Authority: RM-2 plan `2026-07-26-osbornmodel-rm2-cloud-backend-deployment.md`
-  (sha `027f2125`) §9; platform decision ADR-RM-001 (Render Starter + 5 GB
-  encrypted disk, region Oregon US-West, ceiling US$30/mo incl. monitoring,
-  UptimeRobot primary monitor); data governance ADR-RM-002; SQLite bridge
-  ADR-RM-003.
-- Marking convention: every step tagged **[OWNER]** may only be performed by
-  the owner, by hand, in the platform UI/CLI under the owner's identity.
-  Untagged steps are agent-side and touch no secrets. **No secret value may
-  ever transit chat, git, osstack events, command arguments, or logs.**
+  (sha `027f2125`) §9; platform decision **ADR-RM-001** (Tencent Cloud CVM,
+  ap-singapore, 2C2G S5 recommended, dedicated CBS Balanced SSD, EIP + Caddy/Nginx TLS
+  + `research-api.osbornmodel.com`, SSM secrets, TCR image, COS backups, CLS+Cloud
+  Monitor, UptimeRobot external monitor, US$30/mo ceiling with STOP rule); pricing in
+  **ADR-RM-001-pricing-appendix.md**; data governance **ADR-RM-002**; SQLite bridge
+  **ADR-RM-003**.
+- Supersedes the Render/Oregon version of this runbook (git history at `6700253`).
+  Render Gates B1/B2 are **void**.
+- Marking convention: every step tagged **[OWNER]** may only be performed by the
+  owner, by hand, in the Tencent console / CloudShell / `tccli` under the owner's
+  identity. Untagged steps are agent-side and touch no secrets and no billable
+  resource. **No secret value (SecretId/SecretKey, bearer, provider key) may ever
+  transit chat, git, osstack events, command arguments, or logs.**
 
 ## 0. Preconditions (verify before starting)
 
-- [ ] PR E merged: `scripts/rm2/shadow-smoke.ts` + inert
-      `.github/workflows/rm2-synthetic-proof.yml` are on `main`.
-- [ ] `research-backend` CI green on `main` (both required jobs + bridge-expiry
-      gate PASS).
+- [ ] This docs/preflight PR merged: ADR-RM-001 pivot + pricing appendix + Tencent
+      runbooks + `scripts/rm2/tencent-preflight.sh` on `main`.
+- [ ] Read-only preflight run by the **owner** (in CloudShell, preferred, or locally
+      with a ReadOnlyAccess CAM identity) and its non-secret inventory recorded in the
+      ledger: does `ubuntu-z1Ze` exist, what is it, and is ap-singapore confirmed for
+      CVM/CBS/EIP.
+- [ ] **Reuse-vs-new decision made** per the ADR-RM-001 checklist (all six YES → reuse
+      `ubuntu-z1Ze`; any NO → new CVM).
+- [ ] **Priced monthly total** for the chosen config confirmed under **US$30/mo**; if
+      over (e.g. S5 2C4G), the ADR-RM-001 **STOP rule** applies — owner re-approval
+      required before continuing.
+- [ ] `research-backend` CI green on `main` (required jobs + bridge-expiry gate PASS).
 - [ ] Production image builds locally from `research-backend/Dockerfile`
-      (digest-pinned `node:22.22.1-slim` base, non-root `node` user,
-      abi-gate entrypoint, HEALTHCHECK `/ready`).
-- [ ] Owner explicitly re-opens Gates B1/B2 in writing. Without that, STOP.
+      (digest-pinned `node:22.22.1-slim`, non-root `node` user, abi-gate entrypoint,
+      HEALTHCHECK `/ready`).
+- [ ] Owner explicitly re-opens Gates B1/B2 **in writing**. Without that, STOP.
 
-## 1. Gate B1 — Render account, workspace, billing [OWNER]
+## 1. Gate B1 — account, region, billing, spend limit [OWNER]
 
-1. **[OWNER]** Create/sign in to the Render account with the owner identity;
-   enable 2FA. Do not create shared logins; agent access, if ever granted, is
-   a separate restricted service identity (ADR-RM-002).
-2. **[OWNER]** Create (or reuse) a workspace on the Hobby tier ($0 base).
-   Restrict membership to the owner + service identities only.
-3. **[OWNER]** Attach billing. Re-verify at this moment that published prices
-   still match ADR-RM-001 (Starter $7/mo, disk $0.25/GB-mo; >25% adverse
-   change reopens only the cost-ceiling section of the ADR).
-4. **[OWNER]** Confirm the monthly ceiling: platform + monitoring ≤ US$30/mo
-   (expected ≈ $8.25 Render + UptimeRobot Solo).
+1. **[OWNER]** Sign in to the Tencent Cloud **international** account
+   (`intl.cloud.tencent.com`) with the owner identity; enable MFA. ap-singapore is
+   billed in **USD** on the international site (ADR-RM-001-pricing-appendix FX note).
+2. **[OWNER]** Confirm region **ap-singapore** and an availability zone (e.g.
+   Singapore Zone 1).
+3. **[OWNER]** Attach/verify billing; re-verify published prices still match the
+   pricing appendix (>25% adverse change reopens only the cost-ceiling section).
+4. **[OWNER]** Set a **billing alert / spend limit** at the US$30/mo ceiling (Tencent
+   "Budget"/"Billing alarm"). Confirm the chosen config's priced total is under it.
+5. **[OWNER]** Create a **minimal-privilege CAM sub-user / role** for any automation
+   (e.g. CI): least privilege for TCR push/pull and, if used, deploy — **never** the
+   root account keys. Do not create long-lived main-account keys for agents.
 
-## 2. Gate B1 — service provisioning (deploy-from-Docker-image flow)
+## 2. Gate B1 — compute: reuse `ubuntu-z1Ze` OR provision new CVM [OWNER]
 
-1. **[OWNER]** New Web Service → deploy the repo's `research-backend/Dockerfile`
-   (Render builds the image from the Dockerfile; the base image is
-   digest-pinned so the build is reproducible) — or push a locally built image
-   to a registry Render can pull, if the image-registry flow is preferred.
-2. **[OWNER]** Region: **Oregon (US-West)** (ADR-RM-001; latency-critical peer
-   is Vercel `sfo`).
-3. **[OWNER]** Instance type: **Starter (512 MB / 0.5 CPU)** — never
-   scale-to-zero. Upgrade path Standard 2 GB stays inside the ceiling.
-4. **[OWNER]** Attach a **5 GB persistent disk**, mount path
-   `/var/lib/osbornmodel`. (Render enforces single-instance for disk-backed
-   services — this is our required single-writer property; do not attempt to
-   scale out.)
-5. **[OWNER]** Health check path: **`/ready`**.
-6. **[OWNER]** Keep platform access restricted to owner + service identities.
-7. Agent-side (docs only): record service name, region, instance type, disk
-   size, and the stable `*.onrender.com` origin (non-secret) in
-   `docs/evidence/rm2/EXECUTION_LEDGER.md`.
+**If REUSE (`ubuntu-z1Ze`, checklist all-YES):**
 
-## 3. Gate B2 — secrets (names only; values ONLY into Render's secret manager)
+1. **[OWNER]** Confirm the instance has headroom for the backend (≥2C2G effective,
+   memory for FTS5 rebuilds) and no conflicting workload (port/memory/residency).
+2. **[OWNER]** Attach a **new dedicated CBS Balanced SSD data disk** (e.g. 20 GB) to
+   `ubuntu-z1Ze`; **do not** reuse an existing shared disk. This disk is the
+   single-writer data root and belongs to the backend container only.
+3. Skip to §3 (CBS mount).
 
-**[OWNER]** Generate NEW values (do not reuse Mac-era values) directly in the
-Render dashboard environment editor. Set, by name (per
-`research-backend/src/config.ts`):
+**If NEW CVM:**
+
+1. **[OWNER]** Create a CVM: **Standard S5.MEDIUM2 (2C2G)** recommended (S5.MEDIUM4
+   2C4G only after the STOP-rule re-approval; SA2 AMD is the documented cost-down
+   alt), image **Ubuntu LTS**, region **ap-singapore**, Zone 1.
+2. **[OWNER]** System disk: default; **add a dedicated CBS Balanced SSD data disk**
+   (e.g. 20 GB) — this is the mounted data root, separate from the system disk.
+3. **[OWNER]** Assign an **EIP (Elastic IP)** to the instance (bill-by-traffic per the
+   pricing appendix).
+4. **[OWNER]** Never enable auto-scaling / scaling groups — RM-2 requires **exactly
+   one** writable instance (ADR-RM-001 req 3). The single-writer property is
+   **operator-enforced** on CVM (unlike Render); attaching this data disk to any
+   second instance is a **forbidden action**.
+
+Agent-side (docs only): record instance ID, region/zone, spec, disk size, and the EIP
+(non-secret) in `docs/evidence/rm2/EXECUTION_LEDGER.md`.
+
+## 3. Gate B1 — CBS mount, single data root [OWNER]
+
+1. **[OWNER]** On the CVM, partition/format the CBS data disk (ext4) and mount it at
+   **`/var/lib/osbornmodel`**; add an `/etc/fstab` entry (mount by UUID) so it
+   survives reboot.
+2. **[OWNER]** Ensure the mount is owned by the container's non-root runtime user and
+   is the **only** writable location for the database (`DATABASE_PATH` lives under it).
+   The container contract (Task 4) refuses to start with a DB path outside this root.
+3. **[OWNER]** Confirm the disk is a real POSIX filesystem (not a network/FUSE mount) —
+   required for `better-sqlite3` WAL.
+
+## 4. Gate B1 — image: GitHub Actions → TCR → CVM pull [OWNER + agent]
+
+1. Agent-side: the GitHub Actions build (existing `research-backend-ci.yml` image job,
+   extended in Task 4) builds the exact digest-pinned production image.
+2. **[OWNER]** Create a **TCR** (Tencent Container Registry) instance/namespace in
+   ap-singapore; create a **push** credential for CI (store as a GitHub Actions secret,
+   never in git) and a **pull** credential for the CVM (store only on the CVM /
+   in SSM).
+3. **[OWNER]** On the CVM, `docker login` to TCR with the pull credential and pull the
+   pinned image tag. The image contains **no source-time secrets** (Task 4 contract).
+4. Rollback lever: redeploying a **prior image tag** from TCR is the container-level
+   rollback (see the rollback runbook).
+
+## 5. Gate B2 — secrets into SSM (names only here; values only into SSM) [OWNER]
+
+**[OWNER]** Generate **NEW** values (do not reuse Mac-era values) and store them in
+**Tencent Secrets Manager (SSM)** — never in the image, never in a plaintext
+`.env` committed anywhere, never in chat/git/logs. Inject them into the container at
+runtime (Compose reads from SSM via an entrypoint fetch or a sidecar, resolved on the
+CVM only). Set, by name (per `research-backend/src/config.ts`):
 
 Required:
 
-- `BACKEND_API_KEY` — newly generated high-entropy bearer for this shadow.
+- `BACKEND_API_KEY` — newly generated high-entropy bearer for this deployment.
 - `NODE_ENV` = `production` (activates the db-path guard).
 - `DATABASE_PATH` = `/var/lib/osbornmodel/research.db`.
 - `DATA_ROOT` = `/var/lib/osbornmodel`.
 
-LLM providers (as decided by the owner's provider setup):
+LLM providers (per the owner's provider setup):
 
-- `PRIMARY_PROVIDER`, `PRIMARY_API_KEY`, `PRIMARY_BASE_URL` (optional),
-  `PRIMARY_MODEL`.
+- `PRIMARY_PROVIDER`, `PRIMARY_API_KEY`, `PRIMARY_BASE_URL` (optional), `PRIMARY_MODEL`.
 - `VERIFIER_PROVIDER`, `VERIFIER_API_KEY`, `VERIFIER_BASE_URL` (optional),
   `VERIFIER_MODEL`.
 
@@ -86,51 +135,72 @@ Optional tuning: `PORT` (default 8990), `JOB_TIMEOUT_MS`, `JOB_CONCURRENCY`.
 
 Rules:
 
-- **[OWNER]** Values are typed/pasted only into Render's encrypted env editor.
-  Never into chat, git, terminal commands visible to the agent, or logs.
-- **[OWNER]** Retain old Mac credentials only through the bounded rollback
-  window (plan §9 Step 2), then revoke them.
+- **[OWNER]** Values are created/typed only in SSM (or via `tccli ssm CreatePmSecret`
+  with the value entered through a hidden prompt). Never into chat, git, terminal
+  history visible to the agent, or logs.
+- **[OWNER]** Retain old Mac credentials only through the bounded rollback window
+  (plan §9 Step 2), then revoke them.
 
-## 4. Agent-side verification (after B1/B2, no secrets seen)
+## 6. Gate B1 — network: EIP + Caddy/Nginx TLS + domain + security group [OWNER]
 
-1. Owner exports `ORIGIN` (non-secret) and `SHADOW_BEARER` into the agent's
-   process environment via a secret-safe channel (e.g. typed by owner into the
-   shell env of the run, never into chat/git). Then:
+1. **[OWNER]** Point DNS **`research-api.osbornmodel.com`** (A record) at the EIP.
+2. **[OWNER]** Install **Caddy** (auto-TLS via Let's Encrypt) or **Nginx + certbot** on
+   the CVM as the TLS-terminating reverse proxy in front of the container
+   (`localhost:8990`). Caddy is preferred for automatic certificate management.
+3. **[OWNER]** Security group (Tencent firewall) — **least privilege**:
+   - inbound **443/tcp from 0.0.0.0/0** (public HTTPS origin);
+   - inbound **22/tcp from the owner's fixed IP only** (never `0.0.0.0/0`);
+   - **no** inbound 8990 from the internet (only the local reverse proxy reaches it);
+   - **no** inbound 80 except the ACME challenge if the TLS tool needs it (Caddy can
+     use TLS-ALPN on 443).
+4. **[OWNER]** Confirm the backend Bearer is enforced on every route except
+   `/health` + `/ready` (PR #26 fail-closed contract).
+
+## 7. Agent-side verification (after B1/B2, no secrets seen)
+
+1. Owner exports `ORIGIN` (non-secret, `https://research-api.osbornmodel.com`) and
+   `SHADOW_BEARER` into the agent run's environment via a secret-safe channel (typed
+   by owner into the shell env, never into chat/git). Then:
 
    ```sh
    cd research-backend
-   ORIGIN=https://<service>.onrender.com SHADOW_BEARER=… \
+   ORIGIN=https://research-api.osbornmodel.com SHADOW_BEARER=… \
      npx tsx scripts/rm2/shadow-smoke.ts --out shadow-smoke-report.json
    ```
 
-   Full run (includes the LLM-spending diligence job journey). For spend-free
-   re-runs add `--skip-jobs`.
-2. Restart behavior: run with `--wait-restart`, and while the script waits,
-   **[OWNER]** trigger a service restart in the Render dashboard. The script
-   must observe `/ready` 503→200 within the bounded window.
-3. Append to `docs/evidence/rm2/EXECUTION_LEDGER.md`: timestamps, status
-   codes, latencies, correlation IDs, output digests — **never payload bodies
-   or secrets** (the report JSON already satisfies this).
+   Full run (includes the LLM-spending diligence job journey). For spend-free re-runs
+   add `--skip-jobs`. The script refuses any `trycloudflare.com` origin and never
+   prints the bearer.
+2. Restart behavior: run with `--wait-restart`, and while the script waits, **[OWNER]**
+   `docker compose restart` the backend on the CVM. The script must observe `/ready`
+   503→200 within the bounded window, and the CBS-mounted DB must remain intact.
+3. Append to `docs/evidence/rm2/EXECUTION_LEDGER.md`: timestamps, status codes,
+   latencies, correlation IDs, output digests — **never payload bodies or secrets**
+   (the report JSON already enforces this).
 
-## 5. Monitoring wiring (ADR-RM-001)
+## 8. Monitoring wiring (ADR-RM-001)
 
-1. **[OWNER]** UptimeRobot (Solo plan) — PRIMARY monitor, outside Mac /
-   Vercel / Cloudflare / Render:
-   - keyword monitor on `GET https://<service>.onrender.com/ready`
-     asserting `"ready":true`;
+1. **[OWNER]** **UptimeRobot** — PRIMARY external monitor, outside Mac / Vercel /
+   Cloudflare / **Tencent**:
+   - keyword monitor on `GET https://research-api.osbornmodel.com/ready` asserting
+     `"ready":true`;
    - keyword alert on `"bridgeExpired":true` (ADR-RM-003 red flag);
    - alert contacts: owner.
-2. **[OWNER]** GitHub repo secrets (Settings → Secrets and variables →
-   Actions): set `SHADOW_ORIGIN` and `SHADOW_BEARER`. This un-inerts
-   `.github/workflows/rm2-synthetic-proof.yml` (supplemental proof runner,
-   every 6 h, spend-free `--skip-jobs`, report artifact only).
-3. Agent-side: trigger one `workflow_dispatch` run, confirm PASS and that the
-   uploaded artifact contains no secrets; ledger the run URL + conclusion.
+2. **[OWNER]** **Cloud Monitor** (Tencent) — CVM CPU/mem/disk alarms and a restart
+   alarm; supplemental to UptimeRobot, not the sole monitor. **CLS** — ship container
+   logs with short (7-day) retention (cost lever, ADR-RM-001-pricing-appendix).
+3. **[OWNER]** GitHub repo secrets (Settings → Secrets → Actions): set `SHADOW_ORIGIN`
+   and `SHADOW_BEARER` to un-inert `.github/workflows/rm2-synthetic-proof.yml`
+   (supplemental proof runner, every 6 h, spend-free `--skip-jobs`, report artifact).
+4. Agent-side: trigger one `workflow_dispatch` run, confirm PASS and that the uploaded
+   artifact contains no secrets; ledger the run URL + conclusion.
 
-## 6. Rollback / abort
+## 9. Rollback / abort
 
-- Provisioning failure at any B1/B2 step: stop, ledger the failure
-  (non-secret), leave Gates closed; Fly.io `sjc` is the priced fallback
-  (ADR-RM-001) and requires a fresh owner go-decision, not an ad-hoc swap.
-- **[OWNER]** If aborting after secrets were set: delete the Render service
-  and disk, revoke the new provider keys, keep Mac-era credentials in place.
+- Provisioning failure at any B1/B2 step: stop, ledger the failure (non-secret), leave
+  Gates closed. See `research-backend-cloud-rollback.md` for the Vercel-origin rollback
+  to the Mac.
+- **[OWNER]** If aborting after secrets were set: disable/delete the SSM secrets,
+  revoke the new provider keys, detach/delete the new CBS data disk (and the CVM if
+  newly provisioned), keep Mac-era credentials in place.
+- Container-level rollback: redeploy a prior TCR image tag (see rollback runbook).
