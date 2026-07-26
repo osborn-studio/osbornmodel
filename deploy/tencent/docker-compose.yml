@@ -1,0 +1,56 @@
+# RM-2 Task 6 —— OsbornModel research-backend, Tencent Lighthouse SHADOW.
+#
+# 这份文件刻意住在宿主的加密卷上（/var/lib/osbornmodel/compose/），而不是仓库里：
+# 仓库副本要等 shadow 被证明之后再入库（deploy/tencent/）。
+#
+# 密钥：**一个都不在这里**。容器入口自己读 /run/secrets/backend.env（只读挂载），
+# 所以 /var/lib/docker/.../config.v2.json（未加密系统盘）里一个密钥值都不会出现。
+# 下面 environment: 里只有非密钥（路径），它们出现在 docker inspect 里是好事。
+name: osbornmodel-shadow
+
+services:
+  research-backend:
+    image: osbornmodel-research-backend:e4410fc
+    container_name: osbornmodel-research-backend
+    restart: unless-stopped
+
+    # 127.0.0.1 前缀是**承重**的：docker 的 DNAT 在 ufw 之前，写成 8990:8990
+    # 会把后端直接暴露到公网，防火墙拦不住。只有 nginx（同宿主）能连它。
+    ports:
+      - "127.0.0.1:8990:8990"
+
+    networks:
+      - osbornmodel-shadow
+
+    # 非密钥。DATABASE_PATH 必须显式给：镜像 ENV 把它钉在 /var/lib/osbornmodel/research.db，
+    # 而 config.ts 里 DATABASE_PATH 优先于密钥文件里的 legacy DB_PATH ——
+    # 不覆盖的话数据库会落到容器可写层（未加密、重建即丢），而不是加密卷。
+    # 这里的值与密钥文件里的 DB_PATH 是同一条路径，无歧义。
+    environment:
+      DATABASE_PATH: /var/lib/osbornmodel/data/research.db
+      SECRETS_ENV_FILE: /run/secrets/backend.env
+
+    volumes:
+      - /var/lib/osbornmodel/secrets/backend.env:/run/secrets/backend.env:ro
+      - /var/lib/osbornmodel/data:/var/lib/osbornmodel/data
+
+    # 7.5 GiB 的机器上还住着 work-monitor 与 fove-app：给后端封顶，
+    # 且 memswap 等于 mem（不许靠 swap 偷跑），OOM 时优先杀它而不是邻居。
+    mem_limit: 768m
+    memswap_limit: 768m
+    mem_reservation: 256m
+    oom_score_adj: 500
+
+    # src/shutdown.ts 的排水窗口默认 10s（超时强杀 exit(1)），留 15s 让它自己收尾。
+    stop_grace_period: 15s
+
+    # 日志封顶：这块盘是三个服务共用的，日志永远不许把它写满。
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  osbornmodel-shadow:
+    name: osbornmodel-shadow
