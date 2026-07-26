@@ -460,12 +460,14 @@ export async function runShadowSmoke(opts: SmokeOptions): Promise<SmokeReport> {
         record({ id: "jobs-journey", name: "diligence job create→poll→report", ok: false, statusCode: lastHit?.status, detail: `job 终态=${status}（有界超时或失败）` });
       } else {
         const rep = await hit(`/jobs/${createdJobId}/report`, { headers: auth });
+        // Content-Type 是服务端可控头（codex P1 round 2）：detail 只记闭枚举分类，绝不原样插值。
+        const ctClass = rep.contentType.includes("text/html") ? "text/html" : "unexpected";
         record({
           id: "jobs-journey", name: "diligence job create→poll→report",
           ok: rep.status === 200 && rep.contentType.includes("text/html"),
           statusCode: rep.status, latencyMs: rep.latencyMs, correlationId: rep.correlationId,
           digestSha256: sha256(rep.body), bytes: rep.body.length,
-          detail: rep.error ?? `report content-type=${rep.contentType || "?"}`,
+          detail: rep.error ?? `report content-type=${ctClass}`,
         });
       }
     }

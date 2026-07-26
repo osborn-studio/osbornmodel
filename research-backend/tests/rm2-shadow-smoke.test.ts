@@ -234,6 +234,32 @@ describe("rm2 shadow-smoke · fixture 实例端到端", () => {
     expect(logged.join("\n")).not.toContain(MARKER);
   });
 
+  it("响应头不得进入 detail/日志：report 的 Content-Type 携带标记 → 不泄漏", { timeout: 60_000 }, async () => {
+    // codex P1（round 2）：Content-Type 是服务端可控头，曾被原样插值进 detail。
+    const MARKER = "HEADER-MARKER-must-not-leak-QQ";
+    const app = fixtureApp();
+    const reflecting: Fetchable = async (req) => {
+      const res = await app.fetch(req);
+      if (/\/jobs\/[^/]+\/report$/.test(new URL(req.url).pathname) && res.status === 200) {
+        const body = await res.text();
+        return new Response(body, { status: 200, headers: { "Content-Type": `text/html; ${MARKER}` } });
+      }
+      return res;
+    };
+    const origin = await listen(reflecting);
+    const logged: string[] = [];
+    const report = await runShadowSmoke({
+      origin,
+      bearer: BEARER,
+      skipJobs: false,
+      jobTimeoutMs: 30_000,
+      jobPollIntervalMs: 100,
+      log: (line) => logged.push(line),
+    });
+    expect(JSON.stringify(report)).not.toContain(MARKER);
+    expect(logged.join("\n")).not.toContain(MARKER);
+  });
+
   it("golden 漂移检测：篡改 fcffAdj（BASE 无 nonRecurring 时应等于 fcff）→ dcf-golden 红", async () => {
     // codex P1（round 1）：tests/dcf-engine.test.ts 断言无 nonRecurring 时
     // forecast[0].fcffAdj ≈ fcff —— shadow golden 不得弱于权威测试。
