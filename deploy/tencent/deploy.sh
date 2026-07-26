@@ -578,15 +578,11 @@ guard_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.
 	|| die "unauthenticated GET /jobs returned ${guard_code}, expected 401. REFUSING — the Bearer guard is not enforcing."
 log "auth guard: unauthenticated /jobs -> 401 ✔"
 
-if [[ $SHRED_ENV -eq 1 ]]; then
-	if command -v shred >/dev/null 2>&1 && shred -u "$ENV_FILE" 2>/dev/null; then
-		log "env file shredded (re-run this script before any future \`compose up\`)"
-	elif rm -f "$ENV_FILE"; then
-		log "env file removed (it lived on tmpfs, so no persistent remnant exists)"
-	else
-		warn "could not remove ${ENV_FILE} — remove it by hand"
-	fi
-fi
+# NOTE: --shred-env deliberately runs AFTER the transactional boundary closes
+# (below), not here. Removing the env file while the withdrawal trap is still
+# armed would break the rollback: `docker compose down`/`up` re-parses this
+# compose file and errors on a missing env_file, so the safety net would fail
+# exactly when it is needed.
 
 # ---------------------------------------------------------------------
 # 12. DaoPortal impact proof — and automatic withdrawal if we broke it
@@ -629,6 +625,17 @@ log "host headroom: ${free_mem} MiB RAM available, ${root_free} MiB free on /"
 # Everything proved. Commit the deployment and disarm the withdrawal trap.
 DEPLOY_COMMITTED=1
 trap - EXIT
+
+# Only now is it safe to destroy the env file: no rollback can need it.
+if [[ $SHRED_ENV -eq 1 ]]; then
+	if command -v shred >/dev/null 2>&1 && shred -u "$ENV_FILE" 2>/dev/null; then
+		log "env file shredded (re-run this script before any future \`compose up\`)"
+	elif rm -f "$ENV_FILE"; then
+		log "env file removed (it lived on tmpfs, so no persistent remnant exists)"
+	else
+		warn "could not remove ${ENV_FILE} — remove it by hand"
+	fi
+fi
 
 cat <<SUMMARY
 
