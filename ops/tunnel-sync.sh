@@ -1,41 +1,18 @@
 #!/bin/zsh
-# RE-Fund-AI cloudflared 隧道 + 自动回写 Vercel（EdgeOne 旧址已于 2026-07-03 下线）（managed by launchd com.refundai.tunnel）。
-# 起一条 quick tunnel → 解析公网 URL → 若与上次不同则同步两个平台的 RESEARCH_BACKEND_URL 并重部署。
-# cloudflared 在前台运行；它退出则本脚本退出，launchd 自动重启（新 URL → 再次同步）。
+# RE-Fund-AI cloudflared quick tunnel 运行器（launchd com.refundai.tunnel）。
+# 仅负责起隧道并写日志：Vercel RESEARCH_BACKEND_URL 的回写/校验由 com.refundai.health 独占，
+# 避免「隧道启动一次性同步」失败即静默漂移的老坑（2026-07-25 事故根因之一）。
+# 隧道退出 → 本脚本退出 → launchd 重启（得到新 URL）→ health 周期检测轮换并重推 Vercel。
+#
+# 注：quick tunnel 每次重启都换 URL，是本架构的固有脆弱点。永久解法是「具名隧道 + 固定自定义域名」，
+# 需 Cloudflare 账号登录 + 域名托管在 Cloudflare（当前 osbornmodel/osbornhub 均在阿里云 DNS）。
+# 待用户裁决后切换；切换后本文件与 health.sh 的 URL 回写逻辑可整体退役。
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 
 REPO=/Volumes/AIMATE_WORK/Developer/ClaudeCode/01_active/RE-Fund-AI
 LOG=/tmp/refundai-tunnel.log
-SYNC=/tmp/refundai-sync.log
-STATE="$HOME/.refundai-tunnel-url"
 
 until [ -d "$REPO/portal-v2" ]; do sleep 5; done
 : > "$LOG"
-
-# 后台：等 URL 出现，变化则同步到 Vercel + EdgeOne
-(
-  url=""
-  for i in $(seq 1 90); do
-    u=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" "$LOG" 2>/dev/null | head -1)
-    [ -n "$u" ] && { url="$u"; break; }
-    sleep 2
-  done
-  [ -z "$url" ] && exit 0
-  last=$(cat "$STATE" 2>/dev/null)
-  if [ "$url" != "$last" ]; then
-    cd "$REPO/portal-v2" || exit 0
-    echo "[$(date '+%F %T')] tunnel URL changed: $last -> $url" >> "$SYNC"
-
-    # ── Vercel（主站 osbornmodel.com，项目 osborn-model；portal-v2/.vercel 已 link）──
-    vercel env rm RESEARCH_BACKEND_URL production --yes >> "$SYNC" 2>&1
-    printf '%s' "$url" | vercel env add RESEARCH_BACKEND_URL production >> "$SYNC" 2>&1
-    vercel deploy --prod --yes >> "$SYNC" 2>&1 \
-      && echo "[$(date '+%F %T')] vercel synced" >> "$SYNC" \
-      || echo "[$(date '+%F %T')] vercel sync FAILED" >> "$SYNC"
-
-
-    echo "$url" > "$STATE"
-  fi
-) &
 
 exec cloudflared tunnel --url http://localhost:8990 >> "$LOG" 2>&1

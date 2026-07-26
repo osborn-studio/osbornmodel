@@ -12,6 +12,7 @@
 export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH
 
 NODE=/opt/homebrew/opt/node@22/bin/node
+NPM=/opt/homebrew/opt/node@22/bin/npm
 BE=/Volumes/AIMATE_WORK/Developer/ClaudeCode/01_active/RE-Fund-AI/research-backend
 
 if [ ! -x "$NODE" ]; then
@@ -24,6 +25,19 @@ for i in $(seq 1 24); do [ -e "$BE/src/index.ts" ] && break; sleep 5; done
 
 # 切到后端目录，使 node 能从 $BE/node_modules 解析 tsx（launchd 默认 cwd 为 /）
 cd "$BE" || exit 1
+
+# RM-1b 原生模块 ABI 自愈：只在 better-sqlite3 无法加载时（node 大版本变动导致 ABI 不匹配）
+# 重建一次，绝不每次启动盲目重建。require 检查 ~100ms；崩溃循环的根因（ABI 147 vs 127）由此兜底。
+# 正常路径下钉死 node@22 已保证 ABI 稳定，本段只在升级/装机后触发。
+if ! "$NODE" -e "require('better-sqlite3')" >/dev/null 2>&1; then
+  echo "[backend.sh] better-sqlite3 无法在 node@22(ABI $("$NODE" -e 'process.stdout.write(process.versions.modules)')) 加载 → 重建一次…" >&2
+  if [ -x "$NPM" ]; then
+    PATH=/opt/homebrew/opt/node@22/bin:$PATH "$NPM" rebuild better-sqlite3 >&2 2>&1 \
+      || { echo "[backend.sh] FATAL 原生模块重建失败（exit 70）" >&2; exit 70; }
+  else
+    echo "[backend.sh] FATAL npm@22 缺失，无法重建（exit 78）" >&2; exit 78
+  fi
+fi
 
 # node 已在「完全磁盘访问」中授权 → 由钉死的 node 读取 SSD 上的 .env 与 TS 源码
 exec "$NODE" --env-file=.env --import tsx src/index.ts
