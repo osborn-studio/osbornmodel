@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
-import type { Db, JobRow } from "./db";
+import type { JobRow, JobStorage } from "./db";
 import { buildDcfResponse } from "./dcf";
 import { computeComposite } from "./dcf/engine";
 import { extractAssumptions, coerceAssumptions } from "./dcf/extract";
@@ -22,7 +22,7 @@ function deriveTitle(taskType: string, input: Record<string, unknown>): string {
 }
 
 export function createApp(opts: {
-  db: Db;
+  db: JobStorage;
   enqueue: (jobId: string) => void;
   apiKey: string;
   primary?: LlmProvider;

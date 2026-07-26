@@ -7,7 +7,8 @@ export interface CorpusSearch {
   /**
    * 全文检索。契约（由 corpus-parity.test.ts 金样钉死）：
    * - 空白切词；全部检索词 <3 字符 → 返回 []（trigram 最小 token 长度）；
-   * - 结果按相关度（rank）排序，同分排序稳定；
+   * - 结果按相关度（rank）排序；同分（tie）顺序不是跨 SQLite/FTS5 版本的契约保证，
+   *   仅在钉死的驱动版本 + 固定写入顺序下可复现（由金样快照钉住，checker P2 已记录）；
    * - 本地库永不阻断整体检索：任何内部异常 → 返回 []，不抛错。
    */
   search(query: string, maxResults: number): SearchResult[];

@@ -1,4 +1,4 @@
-import type { Db } from "../db";
+import type { JobStorage } from "../db";
 import type { LlmProvider, SearchProvider } from "../providers/types";
 import type { Entity } from "./entity";
 import { assembleReport } from "./report";
@@ -8,7 +8,7 @@ import { verifySection, type VerifyResult } from "./verify";
 import { getTask } from "../tasks/registry";
 
 export interface PipelineDeps {
-  db: Db;
+  db: JobStorage;
   primary: LlmProvider;
   verifier: LlmProvider;
   search: SearchProvider | undefined;
