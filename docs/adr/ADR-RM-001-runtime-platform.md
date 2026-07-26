@@ -67,6 +67,30 @@ Tencent Secrets Manager (SSM), image built by GitHub Actions and pulled from
 TCR, backups to COS, and metrics/logs to Cloud Monitor + CLS.** External
 availability monitoring stays on UptimeRobot (off-Tencent), unchanged.
 
+> **AMENDED 2026-07-26 (post-implementation).** Two parts of this decision were
+> changed by the owner during execution and this ADR must be read with the
+> amendments:
+>
+> 1. **Compute is Tencent Lighthouse (`lhins-hok407rj`), not CVM.** At Gate B1 the
+>    owner chose to reuse the existing prepaid Lighthouse instance (2 vCPU / 8 GiB,
+>    paid to 2027-07-13, US$0 marginal, 200 Mbps unlimited-traffic) rather than buy a
+>    CVM. Consequential substitutions: a **LUKS file-backed encrypted volume** on the
+>    system disk instead of a dedicated CBS disk; **host-local `docker build`** instead
+>    of TCR; and secrets in a **root-owned file on the encrypted volume, mounted
+>    read-only into the container** instead of SSM — chosen because Docker persists
+>    `-e` values into container metadata on the unencrypted system disk, which would
+>    have defeated the encrypted volume. Lighthouse can still reach VPC resources via
+>    **CCN**, so the RM-3 PostgreSQL path is not blocked (see ADR-RM-004).
+> 2. **UptimeRobot is NOT used.** The owner declined paid monitoring. The replacement
+>    is a three-layer free stack: **L1** Tencent Cloud Monitor for host metrics
+>    (explicitly NOT an independent failure domain — it runs on the platform it
+>    watches); **L2** a Cloudflare Worker cron probing `/ready` every 5 minutes with KV
+>    state and Telegram alerts only on DOWN/RECOVERED transitions (this is the
+>    independent-failure-domain layer); **L3** the existing GitHub Actions
+>    `rm2-synthetic-proof` workflow for deep authenticated business verification every
+>    6 hours. Uptime Kuma on the same host was explicitly rejected — it would merely be
+>    a second L1.
+
 Why the pivot: owner directive. The owner operates from a China/US context, already
 runs Tencent Cloud infrastructure in ap-singapore (candidate reuse host `ubuntu-z1Ze`),
 and has chosen to consolidate the OsbornModel backend onto Tencent Cloud rather than
@@ -84,7 +108,7 @@ Hub, and osstack do **not** migrate here.
 | Stable HTTPS origin | **CVM + EIP (Elastic IP)** + Caddy/Nginx managed TLS, domain **`research-api.osbornmodel.com`** | Req 4: stable public HTTPS endpoint |
 | Metrics / logs | **Cloud Monitor** (metrics/alarms) + **CLS** (Cloud Log Service) | Observability; supports the outage budget below |
 | Snapshots / backup export | **CBS snapshot** (platform layer) + **SQLite online backup (`rm2:backup`) → COS** (encrypted bucket) | Req 7: two independent export paths off the live disk |
-| External availability monitor | **UptimeRobot** — stays OFF Tencent (and off Mac/Vercel/Cloudflare) | Independence requirement; unchanged from the Render decision |
+| External availability monitor | ~~UptimeRobot~~ → **AMENDED 2026-07-26: Cloudflare Worker cron (independent domain, free) + GitHub Actions synthetic-proof (deep, authenticated) + Tencent Cloud Monitor (host metrics only, NOT independent)** | Independence requirement met without paid monitoring; see the amendment above |
 
 ### Why CVM, not TKE (Kubernetes) or SCF (serverless)
 

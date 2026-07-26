@@ -8,6 +8,24 @@
 
 ## Currency / FX assumption
 
+> ## ⚠️ 修正 2026-07-26(实测推翻本附录的 CBS 单价)
+>
+> 本附录记载的 Balanced SSD **US$0.11/GiB·月** 与 ap-singapore 实测报价相差 **3–7 倍**。
+> `tccli cbs InquiryPriceCreateDisks` 实测(10GB 数据盘):
+>
+> | 类型 | 包月 | 按量(线性,经 10/50/100/500GB 四点验证) |
+> |---|---|---|
+> | CLOUD_PREMIUM | **$3.50** | $3.60($0.36/GB·月) |
+> | CLOUD_BSSD | **$7.50** | $7.20($0.72/GB·月) |
+> | CLOUD_SSD | **$12.50** | — |
+>
+> 即有效费率约为 BSSD **$0.75/GB·月**、PREMIUM **$0.35/GB·月**,附录原值既非小时价也非月价。
+>
+> **但这已不影响预算**:B1 最终决定复用已包年付的 Lighthouse 实例,**未采购任何 CBS 云硬盘**,
+> 数据落在系统盘上的 LUKS 加密卷(4GB 文件),边际存储成本为 **$0**。同时 UptimeRobot($9/月)
+> 也被免费监控方案取代。**实际 RM-2 边际月成本 ≈ $0。**
+
+
 Tencent Cloud's **international** site (`intl.cloud.tencent.com` and
 `tencentcloud.com`) publishes and **bills ap-singapore in USD**. Every figure below is
 read directly from those USD pages — **no FX conversion is applied.** The mainland
