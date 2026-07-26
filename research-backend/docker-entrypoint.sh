@@ -49,12 +49,24 @@ fatal_config() {
 load_secrets_env_file() {
   f="$1"
 
+  # 符号链接一律拒绝（codex round-3 P1）：NUL 预检与解析循环各自 open 一次路径，
+  # 若路径是符号链接，能重指它的人可以让预检看到干净文件、解析读到含 NUL 的文件。
+  # 我们的 compose 是对普通文件的 bind mount，禁掉符号链接不损失任何功能。
+  # 注意写成 if：`[ -L "$f" ] && fatal` 在测试为假时整条 && 列表返回 1，set -e 会直接杀掉 shell。
+  if [ -L "$f" ]; then
+    fatal_config "密钥文件 $f 是符号链接 —— 只接受普通文件（请直接 bind mount 该文件）"
+  fi
   [ -f "$f" ] || fatal_config "密钥文件 $f 存在但不是普通文件（目录？设备？）—— 拒绝启动"
   [ -r "$f" ] || fatal_config "密钥文件 $f 不可读 —— 检查宿主属主/权限（应为 root:1000 0640）"
-  # 已知残余（刻意不做）：若权限在这两个测试与下面唯一那次 open 之间被改掉，
-  # open 失败会让 shell 以自身状态码退出（非 78、无 FATAL 行）。仍然 fail-closed
-  # ——服务器绝不会被 exec——只是退出码不同。文件是 LUKS 卷上的 root 属主、
-  # 以只读方式挂进容器，构造该竞态需要宿主 root，那时已无信任边界可言。
+  # 已知残余（刻意不做，威胁模型已论证）：
+  #   (a) 若权限在上面的测试与下面的 open 之间被改掉，open 失败会让 shell 以自身
+  #       状态码退出（非 78、无 FATAL 行）；仍然 fail-closed，服务器绝不被 exec。
+  #   (b) 禁掉符号链接后仍剩一种竞态：有人在 NUL 预检与解析之间**原地重写同一个
+  #       inode**，可让一个含 NUL 的值蒙混进来（值被截断，不是代码执行——文件内容
+  #       在任何路径上都不会被执行）。
+  # 两者都要求宿主 root：文件是 LUKS 卷上 root 属主、以只读方式挂进容器，容器自身
+  # （uid 1000）根本改不动它。拿到宿主 root 的人可以换镜像、换 compose、换内核，
+  # 此时已无信任边界可谈，为此引入 /dev/fd 之类的启动期脆弱性不划算。
 
   # NUL 预检（codex round-2 P1）：shell 变量无法表示 NUL —— `read` 会把
   # `A=a\0b` 在 dash 下读成 "ab"、在 bash 下读成 "a"，该行照样通过校验并被 export，

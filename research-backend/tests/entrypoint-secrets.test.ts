@@ -9,7 +9,7 @@
 //   (a) 门禁先于密钥加载运行（顺序决策），
 //   (b) 服务器进程最终看到的环境（优先级规则），
 //   (c) 失败路径上服务器**从未**被 exec（fail-closed，不带半套配置起服务）。
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -69,13 +69,13 @@ function parseEnvBlock(block: string): Record<string, string> {
   return out;
 }
 
-function run(opts: { secretsFile?: string; env?: Record<string, string> } = {}): Run {
+function run(opts: { secretsFile?: string; env?: Record<string, string>; shell?: string } = {}): Run {
   const env: Record<string, string> = {
     PATH: `${binDir}:/usr/bin:/bin`,
     ...(opts.secretsFile === undefined ? {} : { SECRETS_ENV_FILE: opts.secretsFile }),
     ...(opts.env ?? {}),
   };
-  const res = spawnSync("/bin/sh", [entrypoint], { cwd: tmp, env, encoding: "utf8" });
+  const res = spawnSync(opts.shell ?? "/bin/sh", [entrypoint], { cwd: tmp, env, encoding: "utf8" });
   const stdout = res.stdout ?? "";
   const gateIdx = stdout.indexOf("MARK:abi-gate");
   const serverIdx = stdout.indexOf("MARK:server");
@@ -272,10 +272,33 @@ describe("fail-closed：文件存在但不可用 → exit 78，且服务器绝�
   // codex round-2 P2：bash 的只读变量（SHELLOPTS/UID/EUID…）会让 bash 在
   // `|| fatal_config` 生效之前就以自身状态码终止 —— 没有 FATAL 行、退出码不是 78。
   // 容器里 /bin/sh 是 dash，但脚本声明的是 /bin/sh 契约，按可移植处理。
-  it("bash 只读/特殊变量名 → 78（脚本在 bash 与 dash 下行为一致）", () => {
-    for (const n of ["SHELLOPTS", "BASHOPTS", "UID", "EUID", "GROUPS", "FUNCNAME", "BASH_VERSION", "BASH_SOURCE"]) {
-      expectFailClosed(run({ secretsFile: fixture(`${n}=x\n`) }));
+  // codex round-3 P3：只跑 /bin/sh 并不能证明"bash 下也一致"（Linux CI 上 /bin/sh 是 dash）。
+  // 这里在 /bin/sh 之外**显式**再跑一遍 bash（存在时），两种 shell 都必须 78。
+  it("bash 只读/特殊变量名 → 78（在 /bin/sh 与 bash 下各验一遍）", () => {
+    const shells = ["/bin/sh", ...(existsSync("/bin/bash") ? ["/bin/bash"] : [])];
+    for (const shell of shells) {
+      for (const n of ["SHELLOPTS", "BASHOPTS", "UID", "EUID", "GROUPS", "FUNCNAME", "BASH_VERSION", "BASH_SOURCE"]) {
+        expectFailClosed(run({ secretsFile: fixture(`${n}=x\n`), shell }));
+      }
     }
+  });
+
+  // codex round-3 P1：NUL 预检与解析循环各开一次**路径**，两次之间换掉符号链接的
+  // 指向就能让预检看到干净文件、解析读到含 NUL 的文件。密钥文件必须是普通文件，
+  // 不接受符号链接 —— 我们的 compose 是对普通文件的 bind mount，这不损失任何功能。
+  it("SECRETS_ENV_FILE 是符号链接 → 78（消除「预检看 A、解析读 B」的重指向变体）", () => {
+    const target = fixture("A=1\n");
+    const link = join(tmp, `secrets-link-${seq++}.env`);
+    symlinkSync(target, link);
+    expectFailClosed(run({ secretsFile: link }));
+  });
+
+  it("悬空符号链接 → 78（挂载坏掉必须响，不能被当成「文件不存在」静默跳过）", () => {
+    const link = join(tmp, `secrets-dangling-${seq++}.env`);
+    symlinkSync(join(tmp, "no-such-target"), link);
+    const r = run({ secretsFile: link });
+    expect(r.status).toBe(78);
+    expect(r.serverEnv).toBeUndefined();
   });
 
   it("路径指向目录而非普通文件", () => {
