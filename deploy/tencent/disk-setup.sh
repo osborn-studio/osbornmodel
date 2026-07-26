@@ -1,5 +1,27 @@
 #!/usr/bin/env bash
 # =====================================================================
+# ⚠️  SUPERSEDED 2026-07-26 — DO NOT EXECUTE AGAINST daoportal-prod-sg
+# =====================================================================
+# Ledger row `rm2-CORRECTION-z1Ze-is-a-real-separate-lighthouse-server`
+# (main `eb89b13`) supersedes Option A. The earlier preflight queried only
+# `cvm DescribeInstances`; Tencent **Lighthouse** is a separate product line
+# invisible to CVM APIs. `Ubuntu-z1Ze` = `lhins-hok407rj` is a REAL,
+# INDEPENDENT server (2 vCPU / 1.9 GiB, 40 GB CLOUD_SSD, Ubuntu 24.04,
+# prepaid to 2027-07-13, 43.160.240.156) already running Docker 29.1.3 +
+# Compose 2.40.3 and nginx, carrying only a lightweight loopback-bound
+# monitor. Deploying there is strictly better than co-locating on DaoPortal
+# production, so THIS FILE'S TARGET HOST IS WRONG.
+#
+# Retained for the reusable hardening it encodes, NOT as an instruction.
+# Retargeting to z1Ze is a redesign, not an edit: 1.9 GiB total RAM makes the
+# 2 GiB limit impossible, there is no CBS data disk or encrypted volume (an
+# open ADR-RM-002 question on main), the proxy is nginx not Caddy, access is
+# via TAT not SSH, and the firewall is Lighthouse's not `sg-8vvmtet2`.
+# See docs/runbooks/research-backend-colocation-deploy.md for the full
+# supersession note and what carries over.
+# =====================================================================
+
+# =====================================================================
 # OsbornModel research-backend — one-time CBS data-disk setup
 # =====================================================================
 #

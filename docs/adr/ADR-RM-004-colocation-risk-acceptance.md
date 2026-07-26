@@ -1,8 +1,34 @@
 # ADR-RM-004: Co-location of the research-backend on the DaoPortal production host
 
-- Status: **Accepted at the revised Owner Gate B1 (2026-07-26)** — Option A.
-  Provisioning has **not** started; the concrete billable spec is awaiting owner
-  confirmation (runbook §A) and agent host access does not yet exist.
+- Status: **SUPERSEDED 2026-07-26, before any provisioning.** Accepted at the revised
+  Owner Gate B1 as Option A, then superseded the same day by ledger row
+  `rm2-CORRECTION-z1Ze-is-a-real-separate-lighthouse-server` (main `eb89b13`) — see
+  the supersession note below. Nothing was provisioned and nothing was billed.
+
+> **SUPERSESSION NOTE (2026-07-26).** The preflight underpinning this ADR queried only
+> `cvm DescribeInstances`. Tencent **Lighthouse** is a separate product line invisible
+> to CVM APIs, so the finding that "`ubuntu-z1Ze` does not exist as an instance" was an
+> agent error. `Ubuntu-z1Ze` = **`lhins-hok407rj`** is a real, independent server
+> (2 vCPU / 1.9 GiB, 40 GB CLOUD_SSD, Ubuntu 24.04, prepaid to 2027-07-13, already
+> running Docker + Compose + nginx with only a lightweight loopback-bound monitor).
+> Deploying there is strictly better than co-locating on DaoPortal production, so
+> **the decision in §2 no longer stands** and **the amendment to ADR-RM-001 in §7 is
+> withdrawn** — ADR-RM-001's dedicated-instance assumption and reuse-checklist item 3
+> are **restored to full force**, and z1Ze must be evaluated against that checklist on
+> its own merits before anything is deployed to it.
+>
+> **What survives.** The risk framework here is not wasted: z1Ze is *also* a shared
+> host (it runs `work-monitor`), so §3's blast-radius analysis, §4's mitigation
+> pattern, §5's compensating controls for co-resident client-confidential data, and
+> residual risks R4 (root-account `tccli` key), R8 (second-writer), R9 (secrets in
+> container metadata) and R10 (disk/IO) all transfer. Three items change materially on
+> z1Ze: the memory limit (1.9 GiB total makes 2 GiB impossible), the encrypted-volume
+> mitigation (**no CBS data disk exists** — ADR-RM-002's encryption-at-rest requirement
+> becomes an open question needing a Lighthouse data disk, file-level encryption, or a
+> documented amendment), and R1 (its 40 GB system disk, not DaoPortal's 80 GB).
+>
+> A successor ADR should be written **for z1Ze**, reusing this structure. This one is
+> retained as the record of a decision that was made and then correctly reversed.
 - Date: 2026-07-26
 - Deciders: Owner (revised Gate B1); drafted by the RM-2 maker, independently reviewed
   by Codex

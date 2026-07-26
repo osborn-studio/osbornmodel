@@ -1,6 +1,51 @@
 # Runbook: research-backend Option-A co-location deploy on `daoportal-prod-sg`
 
-- Status: **DESIGN COMPLETE — NOTHING PROVISIONED, NOTHING BILLED.** This runbook
+> # ⚠️ SUPERSEDED 2026-07-26 — DO NOT EXECUTE THIS RUNBOOK
+>
+> Ledger row `rm2-CORRECTION-z1Ze-is-a-real-separate-lighthouse-server`
+> (main `eb89b13`) **supersedes Option A**, and it landed while this design was
+> being written. Nothing here has been executed, and nothing here should be.
+>
+> **What was wrong.** The preflight that produced Option A queried only
+> `cvm DescribeInstances`. Tencent **Lighthouse** (轻量应用服务器) is a separate
+> product line invisible to CVM APIs, so the conclusion that "`ubuntu-z1Ze` is
+> merely the OS hostname of `daoportal-prod-sg`" was an agent error.
+> `Ubuntu-z1Ze` = **`lhins-hok407rj`** is a real, independent server:
+> 2 vCPU / **1.9 GiB RAM**, 40 GB CLOUD_SSD (16 GB free), Ubuntu 24.04, RUNNING,
+> public **43.160.240.156**, **prepaid through 2027-07-13**, already running
+> **Docker 29.1.3 + Compose 2.40.3** and **nginx**, carrying only a lightweight
+> loopback-bound `work-monitor` container.
+>
+> **Why it supersedes Option A.** z1Ze is strictly better: separate from
+> DaoPortal production, compute already paid for, tooling already present. The
+> entire shared-fate argument this runbook exists to mitigate largely evaporates.
+>
+> **Retargeting is a redesign, not an edit.** Every one of these changes:
+> 1.9 GiB total RAM makes the 2 GiB memory limit **impossible** (needs roughly
+> 1 CPU / 768 MiB); there is **no CBS data disk and no encrypted volume**, so
+> ADR-RM-002's encryption-at-rest requirement needs a Lighthouse data disk,
+> file/volume-level encryption, or a documented amendment — an **open question
+> on main**, not something to assume; the proxy is **nginx**, not Caddy; access
+> is via **TAT** (`tat_agent` online), not SSH; the firewall is **Lighthouse's**
+> (22 open to `0.0.0.0/0` — a hardening candidate; **443 not open**), not
+> security group `sg-8vvmtet2`. Those are owner decisions, so this branch stops
+> here rather than guessing at them.
+>
+> **What still carries over, and is why this branch was kept rather than
+> deleted:** the ADR-RM-002 and ADR-RM-003 dated reconciliations (residency,
+> trust boundary, single-writer on *any* shared host, bridge expiry unchanged)
+> are host-agnostic and remain correct; ADR-RM-004's risk framework applies to
+> z1Ze too, since that host is also shared (with `work-monitor`); and the
+> hardening in `deploy/tencent/` — loopback-only publication, transactional
+> deploy with automatic withdrawal, the disk-setup destructive-safety gates,
+> bounded writable storage, the read-back-the-limits assertions — is reusable
+> almost verbatim against a re-parameterised host.
+>
+> **This PR must not be merged as an instruction.** See the report accompanying
+> it; the owner decides whether to retarget, keep this as a superseded record,
+> or discard it.
+
+- Status: **SUPERSEDED (see above). DESIGN COMPLETE — NOTHING PROVISIONED, NOTHING BILLED.** This runbook
   and the artifacts under `deploy/tencent/` prepare the deployment so that execution
   is mechanical once the two blockers below clear. No step in this document has been
   executed.
@@ -58,16 +103,36 @@ outage.
 
 ## A. [OWNER] BILLABLE SPEC SHEET — confirm before anything is created
 
-Every figure is sourced from `docs/adr/ADR-RM-001-pricing-appendix.md` (live capture
-2026-07-26, ap-singapore, USD on the Tencent **international** site). Where the
+> **⚠️ SUPERSEDED TWICE — this sheet is retained only as a worked method.**
+> (1) Its target host is superseded (see the note at the top of this runbook).
+> (2) Its **CBS figures were wrong**: ledger row `rm2-cbs-pricing-correction`
+> (main `e63b652`) records a **live read-only `InquiryPriceCreateDisks`** that
+> **contradicts the ADR-RM-001 pricing appendix by 3-7×**. The appendix's
+> "0.11 USD/GiB/mo Balanced SSD" is neither the hourly nor the monthly rate for
+> ap-singapore. Actual quotes for a **10 GB** data disk: `CLOUD_PREMIUM` **$3.50/mo**
+> prepaid ($3.60 postpaid), `CLOUD_BSSD` **$7.50/mo** prepaid ($7.20 postpaid),
+> `CLOUD_SSD` **$12.50/mo** prepaid — i.e. effective **~$0.75/GB-mo for BSSD** and
+> **~$0.35/GB-mo for PREMIUM**, verified linear at 10/50/100/500 GB.
+> **The corrected marginal total is US$5.3-11.3/mo Tencent + $9 UptimeRobot =
+> US$14.3-20.3/mo all-in — still UNDER the US$30 ceiling, so the STOP rule is still
+> not triggered**, but the disk **tier** (PREMIUM vs BSSD) is an open owner decision
+> and a 20 GB BSSD would have cost ~$15/mo, not $2.20. **ADR-RM-001's pricing appendix
+> needs correcting** — that is a separate change, not made on this superseded branch.
+>
+> The uncorrected table below is left intact so the error is auditable. **Do not use
+> its CBS numbers.** Everything else in it (the SSM one-JSON-credential optimization,
+> the honestly-recorded gaps, the ceiling arithmetic method) still stands.
+
+Every figure below is sourced from `docs/adr/ADR-RM-001-pricing-appendix.md` (live
+capture 2026-07-26, ap-singapore, USD on the Tencent **international** site). Where the
 appendix has no figure, this sheet says so rather than inventing one.
 
 ### Line items — recommended configuration
 
 | # | Line item | Spec to create | Unit price (appendix) | USD/mo |
 |---|---|---|---|---|
-| 1 | **CBS data disk** | **20 GB `CLOUD_BSSD` (Balanced SSD), ENCRYPTION ENABLED**, ap-singapore-2, attached to `ins-cyx2yhye` | 0.11 USD/GiB/mo | **2.20** |
-| 2 | **CBS snapshot policy** | Daily snapshot of that disk, 7-day retention | 0.0182 USD/GiB/mo | **0.36** |
+| 1 | **CBS data disk** ❌ *price wrong, see banner* | **20 GB `CLOUD_BSSD` (Balanced SSD), ENCRYPTION ENABLED**, ap-singapore-2, attached to `ins-cyx2yhye` | 0.11 USD/GiB/mo — **contradicted; actual ~0.75** | **2.20** → *actually ~15.00* |
+| 2 | **CBS snapshot policy** ❌ *price wrong* | Daily snapshot of that disk, 7-day retention | 0.0182 USD/GiB/mo | **0.36** → *~0.2 per the live inquiry* |
 | 3 | **COS bucket** | One private, encrypted bucket, ap-singapore, for `rm2:backup` exports (~8 MB each, rolling 35 days per ADR-RM-002) | 0.016 USD/GB/mo + negligible requests | **0.05** |
 | 4 | **SSM credential** | **ONE credential holding all backend secrets as a single JSON document** — see the optimization note below | 0.40 USD/credential/mo | **0.40** |
 | 5 | **CLS log ingest** | Container logs, ~1 GB/mo indexed, **7-day retention** (retention is the cost lever) | 0.032/GB write + 0.066/GB index + 0.00243/GB/day storage | **1.50** |
@@ -80,10 +145,12 @@ appendix has no figure, this sheet says so rather than inventing one.
 | 11 | **UptimeRobot Solo** | External monitor, off-Tencent — **part of the US$30 ceiling by ADR-RM-001's definition** | 9.00 USD/mo | **9.00** |
 | | **TOTAL, ALL-IN** | | | **≈ US$15.32 / month** |
 
-**Verdict: ≈ US$15.32/mo all-in vs the US$30/mo ceiling — UNDER, with ≈US$14.68
-of headroom.** The ADR-RM-001 STOP rule is not triggered. This is cheaper than the
-appendix's ~US$17.92 reuse scenario because co-location adds no CVM line and the
-one-JSON-credential design cuts SSM from ~$2.80 to $0.40.
+**Verdict as originally computed: ≈US$15.32/mo all-in vs the US$30 ceiling.**
+**CORRECTED verdict using the live disk quotes: US$14.3-20.3/mo all-in** (10 GB;
+PREMIUM at the low end, BSSD at the high end) — **still UNDER US$30, so the
+ADR-RM-001 STOP rule is still not triggered**, but the headroom is roughly $10-16
+rather than $14.68, and the disk **tier** is an unresolved owner decision. The
+one-JSON-credential design (SSM ~$2.80 → $0.40) holds in both versions.
 
 ### Cheaper option, if the owner prefers the minimum
 
