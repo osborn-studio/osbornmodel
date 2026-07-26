@@ -50,5 +50,9 @@ export function resolveProductionDbPath(rawDbPath: string, rawDataRoot: string):
         `拒绝：${rawDbPath} → ${candidate}`,
     );
   }
-  return resolve(rawDbPath);
+  // checker P1（TOCTOU 缩面）：返回并让调用方打开【校验过的规范路径】而非原始路径 ——
+  // 已存在的符号链接组件在此处已被解掉，open 时不再重走原始链接。
+  // 剩余竞态（校验后有人在容器内换链接）需要容器内并存的写者；本容器单进程 + 非 root，
+  // 且平台层（Render disk 单实例）禁止第二写者（ADR-RM-003 §6），残余风险接受并记录。
+  return candidate;
 }

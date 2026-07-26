@@ -67,9 +67,11 @@ const app = createApp({
 const server = serve({ fetch: app.fetch, port: config.port });
 isReady = true;
 
-// RM-2 Task 4：SIGTERM 优雅停机 —— 先停收新工作（ready 翻 503 + 停收新连接），
+// RM-2 Task 4：SIGTERM 优雅停机 —— 先停收新工作（ready 翻 503、POST /jobs 拒收 + 停收新连接），
 // 在途连接收尾后 exit(0)，超时强杀 exit(1)。进行中任务按现行契约允许失败：
 // 下次启动 failInterrupted() 判失败（见上）。
+// checker P2 处置：handler 安装与 serve() 在同一同步 tick 内，Node 信号回调要等事件循环
+// 转起来才会派发，因此不存在"已 listen 但 handler 未装"的可观测窗口；不做代码改动。
 installGracefulShutdown({
   server,
   onDraining: () => {

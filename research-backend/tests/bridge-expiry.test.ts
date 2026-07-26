@@ -37,6 +37,32 @@ describe("parseBridgeExpiry", () => {
     expect(s.expiryDate).toBe("2026-12-14");
   });
 
+  it("checker P1：拒绝伪日期与越权期限 —— 9999-99-99、expiry≠cutover+90（无续期）、续期>45 天、续期不晚于基线", () => {
+    // 伪日期（正则能过但不是真实日历日）
+    expect(() =>
+      parseBridgeExpiry('{"cutoverDate":"2026-08-01","expiryDate":"9999-99-99","renewedOnce":false}'),
+    ).toThrow();
+    // 无续期时 expiryDate 必须恰为 cutover+90（ADR-RM-003 T+90，不允许自选到期日）
+    expect(() =>
+      parseBridgeExpiry('{"cutoverDate":"2026-08-01","expiryDate":"2027-06-30","renewedOnce":false}'),
+    ).toThrow(/\+90|90 天/);
+    expect(() =>
+      parseBridgeExpiry('{"cutoverDate":"2026-08-01","expiryDate":"2026-10-29","renewedOnce":false}'),
+    ).toThrow(/\+90|90 天/);
+    // 续期至多 45 天：base=2026-10-30，上限 2026-12-14；12-15 越界
+    expect(() =>
+      parseBridgeExpiry(
+        '{"cutoverDate":"2026-08-01","expiryDate":"2026-12-15","renewedOnce":true,"renewal":{"date":"2026-10-25","reason":"x","newExpiryDate":"2026-12-15"}}',
+      ),
+    ).toThrow(/45/);
+    // 续期必须晚于基线（否则不是续期）
+    expect(() =>
+      parseBridgeExpiry(
+        '{"cutoverDate":"2026-08-01","expiryDate":"2026-10-01","renewedOnce":true,"renewal":{"date":"2026-09-25","reason":"x","newExpiryDate":"2026-10-01"}}',
+      ),
+    ).toThrow();
+  });
+
   it("非法输入全部抛错（fail-closed）：坏 JSON / 缺字段 / 坏日期格式 / renewal 与 renewedOnce 矛盾 / expiry 无 cutover", () => {
     expect(() => parseBridgeExpiry("not json")).toThrow();
     expect(() => parseBridgeExpiry('{"cutoverDate":null,"expiryDate":null}')).toThrow();

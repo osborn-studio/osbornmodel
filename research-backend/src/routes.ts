@@ -139,6 +139,11 @@ export function createApp(opts: {
   });
 
   app.post("/jobs", async (c) => {
+    // RM-2 Task 4（checker P1）：SIGTERM 排水期间拒收新工作。server.close 只停新连接，
+    // keep-alive 连接上的请求仍会到达 —— 写入口必须显式按就绪位拒绝，绝不入队后弃单。
+    if (opts.ready && !opts.ready()) {
+      return c.json({ error: "服务正在停机排水，暂不接受新任务，请稍后重试" }, 503);
+    }
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     // 兼容旧 {companyName, notes}
     let taskType: string;

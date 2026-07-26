@@ -15,6 +15,11 @@ on:
     paths:
       - "research-backend/**"
       - ".github/workflows/research-backend-ci.yml"
+  # ADR-RM-003 daily scheduled proof: once the bridge expires, this produces a
+  # visible red run on main EVERY DAY even with zero pushes/PRs (the required-check
+  # freeze alone only bites when someone tries to merge).
+  schedule:
+    - cron: "0 6 * * *"
 
 concurrency:
   group: rb-ci-${{ github.ref }}

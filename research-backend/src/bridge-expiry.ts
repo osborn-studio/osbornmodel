@@ -25,9 +25,25 @@ export interface BridgeExpirySpec {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-function isIsoDateOrNull(v: unknown): v is string | null {
-  return v === null || (typeof v === "string" && ISO_DATE.test(v));
+/** 真实日历日校验：正则 + UTC 解析回写必须逐字相等（挡 9999-99-99 这类伪日期，checker P1）。 */
+function isRealIsoDate(v: unknown): v is string {
+  if (typeof v !== "string" || !ISO_DATE.test(v)) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
 }
+
+function isIsoDateOrNull(v: unknown): v is string | null {
+  return v === null || isRealIsoDate(v);
+}
+
+/** UTC 日历加天数（YYYY-MM-DD 进出）。 */
+export function addDaysUtc(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** ADR-RM-003 约束常量：到期 = 切换 + 90 天；至多一次续期 ≤ 45 天。 */
+export const BRIDGE_TERM_DAYS = 90;
+export const MAX_RENEWAL_DAYS = 45;
 
 /** 解析并校验 bridge-expiry.json 内容；任何非法形态抛错（fail-closed）。 */
 export function parseBridgeExpiry(raw: string): BridgeExpirySpec {
@@ -60,6 +76,27 @@ export function parseBridgeExpiry(raw: string): BridgeExpirySpec {
       throw new Error("bridge-expiry.json：expiryDate 必须等于 renewal.newExpiryDate");
     }
     renewal = { date: r.date, reason: r.reason, newExpiryDate: r.newExpiryDate };
+  }
+  // checker P1：期限本身机器校验（不能自选到期日 / 不能无界续期，ADR-RM-003）。
+  if (o.expiryDate !== null && o.cutoverDate !== null) {
+    const base = addDaysUtc(o.cutoverDate, BRIDGE_TERM_DAYS);
+    if (!renewal) {
+      if (o.expiryDate !== base) {
+        throw new Error(
+          `bridge-expiry.json：无续期时 expiryDate 必须恰为 cutoverDate+90 天（应为 ${base}，得到 ${o.expiryDate}）`,
+        );
+      }
+    } else {
+      if (o.expiryDate <= base) {
+        throw new Error(`bridge-expiry.json：续期必须晚于基线到期日 ${base}（得到 ${o.expiryDate}）`);
+      }
+      const ceiling = addDaysUtc(base, MAX_RENEWAL_DAYS);
+      if (o.expiryDate > ceiling) {
+        throw new Error(
+          `bridge-expiry.json：续期至多 45 天（上限 ${ceiling}，得到 ${o.expiryDate}）—— 第二次续期是强制停线，回 owner 重排 RM-3`,
+        );
+      }
+    }
   }
   const spec: BridgeExpirySpec = {
     cutoverDate: o.cutoverDate,

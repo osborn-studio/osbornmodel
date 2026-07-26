@@ -3,7 +3,7 @@
 // 生产模式拒绝 :memory: 与数据根（DATA_ROOT，默认 /var/lib/osbornmodel）之外的任何路径
 // （含相对路径、.. 逃逸、符号链接逃逸）；Dockerfile 固定不可变镜像 digest、
 // 非 root 运行、挂载点可写、HEALTHCHECK 打 /ready、入口先跑 abi 门禁。
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,9 +62,9 @@ describe("DATABASE_PATH / DATA_ROOT 配置契约", () => {
 });
 
 describe("生产模式数据根强制（fail-closed）", () => {
-  it("数据根内的绝对路径 → 通过，且解析为绝对路径", () => {
+  it("数据根内的绝对路径 → 通过，且返回符号链接解析后的规范路径（缩小 TOCTOU 面：打开的就是校验过的实体路径）", () => {
     const cfg = loadConfig({ ...prod, DATABASE_PATH: join(dataRoot, "research.db") });
-    expect(cfg.dbPath).toBe(join(dataRoot, "research.db"));
+    expect(cfg.dbPath).toBe(join(realpathSync(dataRoot), "research.db"));
   });
 
   it("拒绝 :memory:", () => {
@@ -110,6 +110,27 @@ describe("生产模式数据根强制（fail-closed）", () => {
     // 本机/CI 不存在该目录 → 报错信息必须点名缺省数据根（证明缺省值生效）
     expect(() => loadConfig({ ...base, NODE_ENV: "production", DATABASE_PATH: "/var/lib/osbornmodel/research.db" }))
       .toThrow(/\/var\/lib\/osbornmodel/);
+  });
+});
+
+describe("停机排水拒收新工作（checker P1：keep-alive 连接不得在 drain 后继续入队）", () => {
+  it("draining（ready()=false）时 POST /jobs → 503 且不入队", async () => {
+    const { Db } = await import("../src/db");
+    const { createApp } = await import("../src/routes");
+    const enqueued: string[] = [];
+    const app = createApp({
+      db: new Db(":memory:"),
+      enqueue: (id) => enqueued.push(id),
+      apiKey: "secret",
+      ready: () => false,
+    });
+    const res = await app.request("/jobs", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "Drain Co" }),
+    });
+    expect(res.status).toBe(503);
+    expect(enqueued).toEqual([]);
   });
 });
 
