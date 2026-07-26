@@ -1,0 +1,97 @@
+name: RM-2 synthetic proof (supplemental)
+
+# RM-2 Task 5 (plan §9 Step 4, sha 027f2125) — SUPPLEMENTAL auditable proof
+# runner ONLY. The primary availability monitor is UptimeRobot per ADR-RM-001;
+# this workflow must never become the sole monitor.
+#
+# Inert-by-design until Owner Gates B1/B2 open: while the repository secrets
+# SHADOW_ORIGIN / SHADOW_BEARER are absent, every run (scheduled or manual)
+# no-ops cleanly with a log line and a green conclusion. Merging this file
+# before provisioning is therefore safe and side-effect free.
+#
+# Hard rules:
+#   - never print credentials or response bodies (the smoke script's report
+#     contains only timestamps, status codes, latencies, correlation IDs and
+#     sha256 output digests; a belt-and-braces leak gate re-checks below);
+#   - default run is spend-free (--skip-jobs): no LLM-consuming job journeys.
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    # every 6 hours; no-ops until SHADOW_ORIGIN / SHADOW_BEARER exist
+    - cron: "17 */6 * * *"
+
+concurrency:
+  group: rm2-synthetic-proof
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-proof:
+    name: shadow smoke (spend-free)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # secrets are not available inside `if:` expressions, so surface
+      # presence (never the value) through job env for step conditions.
+      HAS_SHADOW_SECRETS: ${{ secrets.SHADOW_ORIGIN != '' && secrets.SHADOW_BEARER != '' }}
+
+    steps:
+      - name: No-op — Gates B1/B2 still closed (secrets absent)
+        if: env.HAS_SHADOW_SECRETS != 'true'
+        run: |
+          echo "SHADOW_ORIGIN / SHADOW_BEARER are not configured."
+          echo "Owner Gates B1/B2 are closed — skipping cleanly. This inert state is by design (plan 027f2125 §9 Step 4)."
+
+      - name: Checkout
+        if: env.HAS_SHADOW_SECRETS == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22.22.x (match runtime.json pin)
+        if: env.HAS_SHADOW_SECRETS == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.x
+          cache: npm
+          cache-dependency-path: research-backend/package-lock.json
+
+      - name: Install (npm ci)
+        if: env.HAS_SHADOW_SECRETS == 'true'
+        working-directory: research-backend
+        run: npm ci
+
+      - name: Run shadow smoke (spend-free, --skip-jobs)
+        if: env.HAS_SHADOW_SECRETS == 'true'
+        working-directory: research-backend
+        env:
+          ORIGIN: ${{ secrets.SHADOW_ORIGIN }}
+          SHADOW_BEARER: ${{ secrets.SHADOW_BEARER }}
+        run: npx tsx scripts/rm2/shadow-smoke.ts --skip-jobs --out shadow-smoke-report.json > /dev/null
+
+      - name: Leak gate — report must not contain the bearer
+        if: always() && env.HAS_SHADOW_SECRETS == 'true'
+        working-directory: research-backend
+        env:
+          SHADOW_BEARER: ${{ secrets.SHADOW_BEARER }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            if (!fs.existsSync("shadow-smoke-report.json")) { console.log("no report file (earlier step failed before writing)"); process.exit(0); }
+            const report = fs.readFileSync("shadow-smoke-report.json", "utf8");
+            if (process.env.SHADOW_BEARER && report.includes(process.env.SHADOW_BEARER)) {
+              console.error("::error::report contains the bearer — refusing to upload");
+              process.exit(1);
+            }
+            console.log("leak gate clean");
+          '
+
+      - name: Upload report artifact
+        if: always() && env.HAS_SHADOW_SECRETS == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rm2-shadow-smoke-report
+          path: research-backend/shadow-smoke-report.json
+          if-no-files-found: ignore
+          retention-days: 30

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "rm2:inventory": "tsx scripts/rm2/inventory.ts",
     "rm2:backup": "tsx scripts/rm2/backup.ts",
-    "rm2:restore-verify": "tsx scripts/rm2/restore-verify.ts"
+    "rm2:restore-verify": "tsx scripts/rm2/restore-verify.ts",
+    "rm2:shadow-smoke": "tsx scripts/rm2/shadow-smoke.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
