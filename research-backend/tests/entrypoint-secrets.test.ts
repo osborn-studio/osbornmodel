@@ -247,6 +247,15 @@ describe("fail-closed：文件存在但不可用 → exit 78，且服务器绝�
     }
   });
 
+  // codex round-1 P2：dash 对某些名字有特殊语义（OPTIND=abc → "Illegal number"，
+  // 进程以 2 退出且没有 FATAL 行），会让"失败必然是 78"的契约变成假话。
+  // 这些名字属于 shell 自身，不是应用密钥 —— 一律在校验期拒绝。
+  it("shell 自用的保留名 → 78（而不是 shell 自己以别的码崩掉）", () => {
+    for (const n of ["OPTIND", "OPTARG", "PPID", "PWD", "OLDPWD", "LINENO", "RANDOM", "SECONDS", "CDPATH", "PS1", "PS2", "PS4"]) {
+      expectFailClosed(run({ secretsFile: fixture(`${n}=abc\n`) }));
+    }
+  });
+
   it("路径指向目录而非普通文件", () => {
     const d = join(tmp, "a-directory");
     mkdirSync(d, { recursive: true });
@@ -273,6 +282,11 @@ describe("fail-closed：文件存在但不可用 → exit 78，且服务器绝�
 
 describe("入口脚本静态契约", () => {
   const src = readFileSync(entrypoint, "utf8");
+  // 结构性断言只看**代码**，不看注释（注释里会引用 source/eval 等词来解释为何不用它们）。
+  const code = src
+    .split("\n")
+    .filter((l) => !/^\s*#/.test(l))
+    .join("\n");
 
   it("默认路径为 /run/secrets/backend.env，且可用 SECRETS_ENV_FILE 覆盖", () => {
     expect(src).toContain("/run/secrets/backend.env");
@@ -280,15 +294,29 @@ describe("入口脚本静态契约", () => {
   });
 
   it("加载发生在 abi 门禁之后、exec 服务器之前（门禁不依赖密钥）", () => {
-    const gate = src.indexOf("node --import tsx scripts/abi-gate.ts");
-    const load = src.indexOf('. "$SECRETS_ENV_FILE"');
-    const server = src.indexOf("exec node --import tsx src/index.ts");
+    const gate = code.indexOf("node --import tsx scripts/abi-gate.ts");
+    const load = code.indexOf('export "$name=$value"');
+    const server = code.indexOf("exec node --import tsx src/index.ts");
     expect(gate).toBeGreaterThanOrEqual(0);
     expect(load).toBeGreaterThan(gate);
     expect(server).toBeGreaterThan(load);
   });
 
+  // codex round-1 P1（TOCTOU）：先校验、再 `. file` 会开两次文件——攻击者可在两次
+  // 打开之间把内容/符号链接换掉，让良性内容通过校验、恶意内容被执行。
+  // 结构性修复：**从不** source/eval 文件内容，且只打开一次。
+  it("绝不 source / eval 密钥文件内容（消灭 TOCTOU 与执行面）", () => {
+    expect(code).not.toMatch(/^\s*\.\s+["$]/m); // 无 `. "$f"` / `. $f`
+    expect(code).not.toMatch(/\bsource\s+["$]/);
+    expect(code).not.toMatch(/\beval\b/);
+  });
+
+  it("密钥文件只被打开一次（单次 done < 文件 重定向，无第二遍读取）", () => {
+    const reads = code.match(/<\s*"\$f"/g) ?? [];
+    expect(reads).toHaveLength(1);
+  });
+
   it("启动路径不从网络拉取任何东西", () => {
-    expect(src).not.toMatch(/npx |npm install|curl |wget /);
+    expect(code).not.toMatch(/npx |npm install|curl |wget /);
   });
 });

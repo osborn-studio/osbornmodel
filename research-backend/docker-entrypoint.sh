@@ -18,6 +18,8 @@
 #   静默地赢过加密卷上的值。file-wins 也正是 `set -a; . file; set +a` 的天然语义，
 #   不需要任何"保留既有值"的花活。文件里**没有**的变量原样保留
 #   （镜像 ENV 的 NODE_ENV/PORT/DATA_ROOT 等照常生效）。
+#   实现上我们保留这套**可观测语义**，但不真的 source：文件内容从不被 shell 执行
+#   （见下方 TOCTOU/注入说明），而是逐行解析后 `export "$name=$value"`。
 #
 # 失败模型：文件缺失 → 静默跳过（本机/CI 完全不受影响）。文件存在但不可读、
 #   不是普通文件、或任一行不合法 → 一行 FATAL + exit 78（EX_CONFIG），
@@ -49,12 +51,23 @@ load_secrets_env_file() {
 
   [ -f "$f" ] || fatal_config "密钥文件 $f 存在但不是普通文件（目录？设备？）—— 拒绝启动"
   [ -r "$f" ] || fatal_config "密钥文件 $f 不可读 —— 检查宿主属主/权限（应为 root:1000 0640）"
+  # 已知残余（刻意不做）：若权限在这两个测试与下面唯一那次 open 之间被改掉，
+  # open 失败会让 shell 以自身状态码退出（非 78、无 FATAL 行）。仍然 fail-closed
+  # ——服务器绝不会被 exec——只是退出码不同。文件是 LUKS 卷上的 root 属主、
+  # 以只读方式挂进容器，构造该竞态需要宿主 root，那时已无信任边界可言。
 
-  # --- 先校验、再 source ---------------------------------------------------
-  # source 会**执行** shell 语法，所以在 `.` 之前逐行做严格白名单校验：
-  # 只允许 空行 / # 注释 / NAME=VALUE。任一行不合法 → 整个文件不加载。
-  # 这把「注入」面收敛到零：能执行代码的构造（$、反引号，以及未加引号值里的
-  # 空白与 ; & | < > ( ) ' " \）在 source 之前就已被拒绝。
+  # --- 单遍读取：校验 + 导出，绝不 source ----------------------------------
+  # 文件内容**从不**交给 shell 执行（无 `.`、无 source、无 eval）；每行自己解析成
+  # NAME/VALUE 后用 `export "$name=$value"` 落地——值只是一个字符串参数，不是代码。
+  # 只允许 空行 / # 注释 / NAME=VALUE，任一行不合法即 exit 78。
+  #
+  # codex round-1 P1（TOCTOU）：早先的"先逐行校验、再 `. 文件`"要打开文件两次，
+  # 能改写文件（或重指符号链接）的攻击者可以让良性内容通过校验、恶意内容被执行。
+  # 这里只打开一次（下面 `done < "$f"` 是唯一的读），校验与落地作用于同一份字节流，
+  # 且由于从不执行文件内容，即便换掉文件也不存在可执行面。
+  #
+  # 半套配置不可观测：某行非法时前面的行可能已经 export 到**本 shell**，但我们随即
+  # exit 78、绝不 exec 服务器，那些变量随 shell 一起消失，没有任何进程能看到它们。
   n=0
   count=0
   while IFS= read -r line || [ -n "$line" ]; do
@@ -92,6 +105,12 @@ load_secrets_env_file() {
     case "$name" in
       PATH | IFS | ENV | BASH_ENV | SHELL | NODE_OPTIONS | LD_PRELOAD | LD_LIBRARY_PATH | LD_AUDIT)
         fatal_config "密钥文件 $f 第 $n 行试图设置进程启动变量 $name —— 拒绝启动"
+        ;;
+      # shell 自用的保留名（codex round-1 P2）：dash 对其中一些有特殊语义
+      # （如 OPTIND=abc → "Illegal number"，shell 会以 2 而非 78 退出，
+      # "失败必然是 78 且必有 FATAL 行"的契约就成了假话）。它们属于 shell，不是密钥。
+      OPTIND | OPTARG | PPID | PWD | OLDPWD | LINENO | RANDOM | SECONDS | CDPATH | PS1 | PS2 | PS4)
+        fatal_config "密钥文件 $f 第 $n 行试图设置 shell 保留名 $name —— 拒绝启动"
         ;;
     esac
 
@@ -139,14 +158,19 @@ load_secrets_env_file() {
         ;;
     esac
 
+    # 去掉成对引号（引号是文件语法，不是值的一部分）。
+    case "$value" in
+      '"'*) value="${value#\"}"; value="${value%\"}" ;;
+      "'"*) value="${value#\'}"; value="${value%\'}" ;;
+    esac
+
+    # 落地。name 已被限制为 [A-Za-z0-9_]，value 是被引号保护的单个参数：
+    # 这里没有任何 shell 解析发生在文件内容之上（等价于 `set -a; . file` 的
+    # **可观测语义**——导出给子进程、后来的赋值覆盖先前的值——但没有执行面）。
+    export "$name=$value" || fatal_config "密钥文件 $f 第 $n 行导出失败 —— 拒绝启动"
+
     count=$((count + 1))
   done < "$f"
-
-  # 校验通过 → 才真正 source。set -a 使所有赋值自动导出给 exec 出来的服务器进程。
-  set -a
-  # shellcheck disable=SC1090
-  . "$SECRETS_ENV_FILE"
-  set +a
 
   echo "[entrypoint] 已从 $f 加载 $count 个变量（值不打印）" >&2
 }
