@@ -1,0 +1,141 @@
+// RM-2 Task 2（plan §6 Step 2）：JobStorage 端口的 SQLite 实现。
+// 本文件是 src/ 里唯二允许 import better-sqlite3 / 暴露 raw 句柄的位置之一
+// （另一处是 providers/search/sqlite-corpus.ts；启动 ABI 门禁 abi-check.ts
+// 出于 dlopen 验证需要单独引用驱动，见 ledger 记录的允许例外）。
+import Database from "better-sqlite3";
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import type { JobPatch, JobRow, JobStorage, SectionRow } from "./port";
+
+export class SqliteJobStorage implements JobStorage {
+  private d: Database.Database;
+
+  /**
+   * 底层 better-sqlite3 句柄。仅限两类消费者：
+   * 1) providers/search/sqlite-corpus.ts 的 createSqliteCorpus —— 复用同一连接，
+   *    避免同一文件被打开两次（单写者约束）；
+   * 2) 测试夹具（tests/helpers）。
+   * 业务代码不得触碰；CI 侧由 plan §6 Step 3 的 rg 检查兜底。
+   */
+  get raw(): Database.Database {
+    return this.d;
+  }
+
+  constructor(path: string) {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+    this.d = new Database(path);
+    this.d.pragma("journal_mode = WAL");
+    this.d.exec(`
+      CREATE TABLE IF NOT EXISTS jobs (
+        id TEXT PRIMARY KEY,
+        company TEXT NOT NULL,
+        notes TEXT,
+        task_type TEXT NOT NULL DEFAULT 'diligence',
+        input_json TEXT,
+        status TEXT NOT NULL DEFAULT 'queued',
+        stage TEXT,
+        progress INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sections (
+        job_id TEXT NOT NULL,
+        idx INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        draft_md TEXT,
+        verify_status TEXT,
+        verify_notes TEXT,
+        citations_json TEXT NOT NULL DEFAULT '[]',
+        PRIMARY KEY (job_id, idx)
+      );
+      CREATE TABLE IF NOT EXISTS reports (
+        job_id TEXT PRIMARY KEY,
+        html TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `);
+    for (const col of ["task_type TEXT NOT NULL DEFAULT 'diligence'", "input_json TEXT"]) {
+      try { this.d.exec(`ALTER TABLE jobs ADD COLUMN ${col}`); } catch { /* 已存在 */ }
+    }
+  }
+
+  createResearchJob(taskType: string, title: string, inputJson: string): JobRow {
+    const now = new Date().toISOString();
+    const row: JobRow = {
+      id: randomUUID(), company: title, notes: null,
+      task_type: taskType, input_json: inputJson,
+      status: "queued", stage: null, progress: 0, error: null,
+      created_at: now, updated_at: now,
+    };
+    this.d.prepare(
+      `INSERT INTO jobs (id, company, notes, task_type, input_json, status, stage, progress, error, created_at, updated_at)
+       VALUES (@id, @company, @notes, @task_type, @input_json, @status, @stage, @progress, @error, @created_at, @updated_at)`,
+    ).run(row);
+    return row;
+  }
+
+  createJob(company: string, notes?: string): JobRow {
+    return this.createResearchJob("diligence", company, JSON.stringify({ company, notes: notes ?? undefined }));
+  }
+
+  getJob(id: string): JobRow | undefined {
+    return this.d.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
+  }
+
+  listJobs(taskType?: string, limit = 50): JobRow[] {
+    if (taskType) {
+      return this.d.prepare("SELECT * FROM jobs WHERE task_type = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(taskType, limit) as JobRow[];
+    }
+    return this.d.prepare("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?").all(limit) as JobRow[];
+  }
+
+  updateJob(id: string, patch: JobPatch): void {
+    const cur = this.getJob(id);
+    if (!cur) return;
+    const next = { ...cur, ...patch, updated_at: new Date().toISOString() };
+    this.d.prepare(
+      "UPDATE jobs SET status=@status, stage=@stage, progress=@progress, error=@error, updated_at=@updated_at WHERE id=@id",
+    ).run(next);
+  }
+
+  saveSection(s: SectionRow): void {
+    this.d.prepare(
+      `INSERT INTO sections (job_id, idx, title, draft_md, verify_status, verify_notes, citations_json)
+       VALUES (@job_id, @idx, @title, @draft_md, @verify_status, @verify_notes, @citations_json)
+       ON CONFLICT(job_id, idx) DO UPDATE SET
+         title=@title, draft_md=@draft_md, verify_status=@verify_status,
+         verify_notes=@verify_notes, citations_json=@citations_json`,
+    ).run(s);
+  }
+
+  listSections(jobId: string): SectionRow[] {
+    return this.d.prepare("SELECT * FROM sections WHERE job_id = ? ORDER BY idx").all(jobId) as SectionRow[];
+  }
+
+  saveReport(jobId: string, html: string): void {
+    this.d.prepare(
+      `INSERT INTO reports (job_id, html, created_at) VALUES (?, ?, ?)
+       ON CONFLICT(job_id) DO UPDATE SET html=excluded.html, created_at=excluded.created_at`,
+    ).run(jobId, html, new Date().toISOString());
+  }
+
+  getReport(jobId: string): string | undefined {
+    const row = this.d.prepare("SELECT html FROM reports WHERE job_id = ?").get(jobId) as { html: string } | undefined;
+    return row?.html;
+  }
+
+  /** 服务重启时调用：中断态任务直接判失败（用户可重新提交） */
+  failInterrupted(): void {
+    this.d.prepare(
+      "UPDATE jobs SET status='failed', error='服务重启，任务中断，请重新提交', updated_at=? WHERE status IN ('queued','running')",
+    ).run(new Date().toISOString());
+  }
+
+  /** 端口健康检查：连接可用（SELECT 1 成功）才返回；失败让异常向上抛。 */
+  health(): { ok: true; backend: "sqlite" } {
+    this.d.prepare("SELECT 1").get();
+    return { ok: true, backend: "sqlite" };
+  }
+}

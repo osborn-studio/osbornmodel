@@ -1,0 +1,606 @@
+{
+  "fixtureDocCount": 200,
+  "fixtureSha256": "2e99eb33cb838801175357fa301b386ed8fbc174fc19c13cd391bc4dacca03aa",
+  "queries": [
+    {
+      "query": "宁德时代",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 41,
+          "url": "https://fixture.invalid/41-catl-sc-1"
+        },
+        {
+          "id": 42,
+          "url": "https://fixture.invalid/42-catl-sc-2"
+        },
+        {
+          "id": 43,
+          "url": "https://fixture.invalid/43-catl-sc-3"
+        },
+        {
+          "id": 44,
+          "url": "https://fixture.invalid/44-catl-sc-4"
+        },
+        {
+          "id": 45,
+          "url": "https://fixture.invalid/45-catl-sc-5"
+        },
+        {
+          "id": 46,
+          "url": "https://fixture.invalid/46-catl-sc-6"
+        },
+        {
+          "id": 47,
+          "url": "https://fixture.invalid/47-catl-sc-7"
+        },
+        {
+          "id": 48,
+          "url": "https://fixture.invalid/48-catl-sc-8"
+        },
+        {
+          "id": 49,
+          "url": "https://fixture.invalid/49-catl-sc-9"
+        },
+        {
+          "id": 50,
+          "url": "https://fixture.invalid/50-catl-sc-10"
+        }
+      ]
+    },
+    {
+      "query": "寧德時代",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 81,
+          "url": "https://fixture.invalid/81-catl-tc-1"
+        },
+        {
+          "id": 82,
+          "url": "https://fixture.invalid/82-catl-tc-2"
+        },
+        {
+          "id": 83,
+          "url": "https://fixture.invalid/83-catl-tc-3"
+        },
+        {
+          "id": 84,
+          "url": "https://fixture.invalid/84-catl-tc-4"
+        },
+        {
+          "id": 85,
+          "url": "https://fixture.invalid/85-catl-tc-5"
+        },
+        {
+          "id": 86,
+          "url": "https://fixture.invalid/86-catl-tc-6"
+        },
+        {
+          "id": 87,
+          "url": "https://fixture.invalid/87-catl-tc-7"
+        },
+        {
+          "id": 88,
+          "url": "https://fixture.invalid/88-catl-tc-8"
+        },
+        {
+          "id": 89,
+          "url": "https://fixture.invalid/89-catl-tc-9"
+        },
+        {
+          "id": 90,
+          "url": "https://fixture.invalid/90-catl-tc-10"
+        }
+      ]
+    },
+    {
+      "query": "宁德时光",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 171,
+          "url": "https://fixture.invalid/171-nearmiss-sc-1"
+        },
+        {
+          "id": 172,
+          "url": "https://fixture.invalid/172-nearmiss-sc-2"
+        },
+        {
+          "id": 173,
+          "url": "https://fixture.invalid/173-nearmiss-sc-3"
+        },
+        {
+          "id": 174,
+          "url": "https://fixture.invalid/174-nearmiss-sc-4"
+        },
+        {
+          "id": 175,
+          "url": "https://fixture.invalid/175-nearmiss-sc-5"
+        },
+        {
+          "id": 176,
+          "url": "https://fixture.invalid/176-nearmiss-sc-6"
+        },
+        {
+          "id": 177,
+          "url": "https://fixture.invalid/177-nearmiss-sc-7"
+        },
+        {
+          "id": 178,
+          "url": "https://fixture.invalid/178-nearmiss-sc-8"
+        },
+        {
+          "id": 179,
+          "url": "https://fixture.invalid/179-nearmiss-sc-9"
+        },
+        {
+          "id": 180,
+          "url": "https://fixture.invalid/180-nearmiss-sc-10"
+        }
+      ]
+    },
+    {
+      "query": "比亚迪 销量",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 56,
+          "url": "https://fixture.invalid/56-byd-sc-1"
+        },
+        {
+          "id": 57,
+          "url": "https://fixture.invalid/57-byd-sc-2"
+        },
+        {
+          "id": 58,
+          "url": "https://fixture.invalid/58-byd-sc-3"
+        },
+        {
+          "id": 59,
+          "url": "https://fixture.invalid/59-byd-sc-4"
+        },
+        {
+          "id": 60,
+          "url": "https://fixture.invalid/60-byd-sc-5"
+        },
+        {
+          "id": 61,
+          "url": "https://fixture.invalid/61-byd-sc-6"
+        },
+        {
+          "id": 62,
+          "url": "https://fixture.invalid/62-byd-sc-7"
+        },
+        {
+          "id": 63,
+          "url": "https://fixture.invalid/63-byd-sc-8"
+        },
+        {
+          "id": 64,
+          "url": "https://fixture.invalid/64-byd-sc-9"
+        },
+        {
+          "id": 65,
+          "url": "https://fixture.invalid/65-byd-sc-10"
+        }
+      ]
+    },
+    {
+      "query": "台積電",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 96,
+          "url": "https://fixture.invalid/96-tsmc-tc-1"
+        },
+        {
+          "id": 97,
+          "url": "https://fixture.invalid/97-tsmc-tc-2"
+        },
+        {
+          "id": 98,
+          "url": "https://fixture.invalid/98-tsmc-tc-3"
+        },
+        {
+          "id": 99,
+          "url": "https://fixture.invalid/99-tsmc-tc-4"
+        },
+        {
+          "id": 100,
+          "url": "https://fixture.invalid/100-tsmc-tc-5"
+        },
+        {
+          "id": 101,
+          "url": "https://fixture.invalid/101-tsmc-tc-6"
+        },
+        {
+          "id": 102,
+          "url": "https://fixture.invalid/102-tsmc-tc-7"
+        },
+        {
+          "id": 103,
+          "url": "https://fixture.invalid/103-tsmc-tc-8"
+        },
+        {
+          "id": 104,
+          "url": "https://fixture.invalid/104-tsmc-tc-9"
+        },
+        {
+          "id": 105,
+          "url": "https://fixture.invalid/105-tsmc-tc-10"
+        }
+      ]
+    },
+    {
+      "query": "Tesla annual",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 1,
+          "url": "https://fixture.invalid/1-tesla-annual-1"
+        },
+        {
+          "id": 2,
+          "url": "https://fixture.invalid/2-tesla-annual-2"
+        },
+        {
+          "id": 3,
+          "url": "https://fixture.invalid/3-tesla-annual-3"
+        },
+        {
+          "id": 4,
+          "url": "https://fixture.invalid/4-tesla-annual-4"
+        },
+        {
+          "id": 5,
+          "url": "https://fixture.invalid/5-tesla-annual-5"
+        },
+        {
+          "id": 6,
+          "url": "https://fixture.invalid/6-tesla-annual-6"
+        },
+        {
+          "id": 7,
+          "url": "https://fixture.invalid/7-tesla-annual-7"
+        },
+        {
+          "id": 8,
+          "url": "https://fixture.invalid/8-tesla-annual-8"
+        },
+        {
+          "id": 9,
+          "url": "https://fixture.invalid/9-tesla-annual-9"
+        },
+        {
+          "id": 10,
+          "url": "https://fixture.invalid/10-tesla-annual-10"
+        }
+      ]
+    },
+    {
+      "query": "Teslo",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 181,
+          "url": "https://fixture.invalid/181-nearmiss-en-1"
+        },
+        {
+          "id": 182,
+          "url": "https://fixture.invalid/182-nearmiss-en-2"
+        },
+        {
+          "id": 183,
+          "url": "https://fixture.invalid/183-nearmiss-en-3"
+        },
+        {
+          "id": 184,
+          "url": "https://fixture.invalid/184-nearmiss-en-4"
+        },
+        {
+          "id": 185,
+          "url": "https://fixture.invalid/185-nearmiss-en-5"
+        },
+        {
+          "id": 186,
+          "url": "https://fixture.invalid/186-nearmiss-en-6"
+        },
+        {
+          "id": 187,
+          "url": "https://fixture.invalid/187-nearmiss-en-7"
+        },
+        {
+          "id": 188,
+          "url": "https://fixture.invalid/188-nearmiss-en-8"
+        },
+        {
+          "id": 189,
+          "url": "https://fixture.invalid/189-nearmiss-en-9"
+        },
+        {
+          "id": 190,
+          "url": "https://fixture.invalid/190-nearmiss-en-10"
+        }
+      ]
+    },
+    {
+      "query": "NVIDIA datacenter",
+      "maxResults": 5,
+      "results": [
+        {
+          "id": 21,
+          "url": "https://fixture.invalid/21-nvidia-earnings-1"
+        },
+        {
+          "id": 22,
+          "url": "https://fixture.invalid/22-nvidia-earnings-2"
+        },
+        {
+          "id": 23,
+          "url": "https://fixture.invalid/23-nvidia-earnings-3"
+        },
+        {
+          "id": 24,
+          "url": "https://fixture.invalid/24-nvidia-earnings-4"
+        },
+        {
+          "id": 25,
+          "url": "https://fixture.invalid/25-nvidia-earnings-5"
+        }
+      ]
+    },
+    {
+      "query": "CATL",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 141,
+          "url": "https://fixture.invalid/141-catl-en-1"
+        },
+        {
+          "id": 142,
+          "url": "https://fixture.invalid/142-catl-en-2"
+        },
+        {
+          "id": 143,
+          "url": "https://fixture.invalid/143-catl-en-3"
+        },
+        {
+          "id": 144,
+          "url": "https://fixture.invalid/144-catl-en-4"
+        },
+        {
+          "id": 145,
+          "url": "https://fixture.invalid/145-catl-en-5"
+        },
+        {
+          "id": 146,
+          "url": "https://fixture.invalid/146-catl-en-6"
+        },
+        {
+          "id": 147,
+          "url": "https://fixture.invalid/147-catl-en-7"
+        },
+        {
+          "id": 148,
+          "url": "https://fixture.invalid/148-catl-en-8"
+        },
+        {
+          "id": 149,
+          "url": "https://fixture.invalid/149-catl-en-9"
+        },
+        {
+          "id": 150,
+          "url": "https://fixture.invalid/150-catl-en-10"
+        }
+      ]
+    },
+    {
+      "query": "S&P 500",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 121,
+          "url": "https://fixture.invalid/121-spx-1"
+        },
+        {
+          "id": 122,
+          "url": "https://fixture.invalid/122-spx-2"
+        },
+        {
+          "id": 123,
+          "url": "https://fixture.invalid/123-spx-3"
+        },
+        {
+          "id": 124,
+          "url": "https://fixture.invalid/124-spx-4"
+        },
+        {
+          "id": 125,
+          "url": "https://fixture.invalid/125-spx-5"
+        }
+      ]
+    },
+    {
+      "query": "C++",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 126,
+          "url": "https://fixture.invalid/126-cpp-1"
+        },
+        {
+          "id": 127,
+          "url": "https://fixture.invalid/127-cpp-2"
+        },
+        {
+          "id": 128,
+          "url": "https://fixture.invalid/128-cpp-3"
+        },
+        {
+          "id": 129,
+          "url": "https://fixture.invalid/129-cpp-4"
+        },
+        {
+          "id": 130,
+          "url": "https://fixture.invalid/130-cpp-5"
+        }
+      ]
+    },
+    {
+      "query": "R&D 投入",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 131,
+          "url": "https://fixture.invalid/131-rnd-1"
+        },
+        {
+          "id": 132,
+          "url": "https://fixture.invalid/132-rnd-2"
+        },
+        {
+          "id": 133,
+          "url": "https://fixture.invalid/133-rnd-3"
+        },
+        {
+          "id": 134,
+          "url": "https://fixture.invalid/134-rnd-4"
+        },
+        {
+          "id": 135,
+          "url": "https://fixture.invalid/135-rnd-5"
+        }
+      ]
+    },
+    {
+      "query": "Moutai",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 151,
+          "url": "https://fixture.invalid/151-moutai-1"
+        },
+        {
+          "id": 152,
+          "url": "https://fixture.invalid/152-moutai-2"
+        },
+        {
+          "id": 153,
+          "url": "https://fixture.invalid/153-moutai-3"
+        },
+        {
+          "id": 154,
+          "url": "https://fixture.invalid/154-moutai-4"
+        },
+        {
+          "id": 155,
+          "url": "https://fixture.invalid/155-moutai-5"
+        },
+        {
+          "id": 156,
+          "url": "https://fixture.invalid/156-moutai-6"
+        },
+        {
+          "id": 157,
+          "url": "https://fixture.invalid/157-moutai-7"
+        },
+        {
+          "id": 158,
+          "url": "https://fixture.invalid/158-moutai-8"
+        },
+        {
+          "id": 159,
+          "url": "https://fixture.invalid/159-moutai-9"
+        },
+        {
+          "id": 160,
+          "url": "https://fixture.invalid/160-moutai-10"
+        }
+      ]
+    },
+    {
+      "query": "lithium battery",
+      "maxResults": 10,
+      "results": [
+        {
+          "id": 31,
+          "url": "https://fixture.invalid/31-lithium-outlook-1"
+        },
+        {
+          "id": 32,
+          "url": "https://fixture.invalid/32-lithium-outlook-2"
+        },
+        {
+          "id": 33,
+          "url": "https://fixture.invalid/33-lithium-outlook-3"
+        },
+        {
+          "id": 34,
+          "url": "https://fixture.invalid/34-lithium-outlook-4"
+        },
+        {
+          "id": 35,
+          "url": "https://fixture.invalid/35-lithium-outlook-5"
+        },
+        {
+          "id": 36,
+          "url": "https://fixture.invalid/36-lithium-outlook-6"
+        },
+        {
+          "id": 37,
+          "url": "https://fixture.invalid/37-lithium-outlook-7"
+        },
+        {
+          "id": 38,
+          "url": "https://fixture.invalid/38-lithium-outlook-8"
+        },
+        {
+          "id": 39,
+          "url": "https://fixture.invalid/39-lithium-outlook-9"
+        },
+        {
+          "id": 40,
+          "url": "https://fixture.invalid/40-lithium-outlook-10"
+        }
+      ]
+    },
+    {
+      "query": "鴻海精密",
+      "maxResults": 5,
+      "results": [
+        {
+          "id": 111,
+          "url": "https://fixture.invalid/111-honhai-tc-1"
+        },
+        {
+          "id": 112,
+          "url": "https://fixture.invalid/112-honhai-tc-2"
+        },
+        {
+          "id": 113,
+          "url": "https://fixture.invalid/113-honhai-tc-3"
+        },
+        {
+          "id": 114,
+          "url": "https://fixture.invalid/114-honhai-tc-4"
+        },
+        {
+          "id": 115,
+          "url": "https://fixture.invalid/115-honhai-tc-5"
+        }
+      ]
+    },
+    {
+      "query": "A B",
+      "maxResults": 10,
+      "results": []
+    },
+    {
+      "query": "完全不存在的查询词组合",
+      "maxResults": 10,
+      "results": []
+    }
+  ]
+}
