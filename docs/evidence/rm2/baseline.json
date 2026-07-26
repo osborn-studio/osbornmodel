@@ -1,0 +1,49 @@
+{
+  "database": {
+    "name": "synthetic-fixture.db",
+    "pathDigest": "a439b2ed1cef8438",
+    "sizeBytes": 53248,
+    "walSidecarBytes": 0
+  },
+  "dbSha256": "80b916f94d3eb2cd9d48a87756d37f6c6fc0bd05534e7288b85d4e6eb61baec3",
+  "ftsShadowTables": [
+    "corpus_fts_config",
+    "corpus_fts_data",
+    "corpus_fts_docsize",
+    "corpus_fts_idx"
+  ],
+  "ftsTables": [
+    "corpus_fts"
+  ],
+  "indexes": [],
+  "integrityCheck": "ok",
+  "journalMode": "wal",
+  "pageCount": 13,
+  "pageSize": 4096,
+  "rowCounts": {
+    "corpus_docs": 2,
+    "jobs": 2,
+    "reports": 1,
+    "sections": 1
+  },
+  "schema": {
+    "schemaVersion": 12,
+    "userVersion": 0
+  },
+  "tables": [
+    "corpus_docs",
+    "jobs",
+    "reports",
+    "sections"
+  ],
+  "triggerTables": {
+    "corpus_docs_ad": "corpus_docs",
+    "corpus_docs_ai": "corpus_docs",
+    "corpus_docs_au": "corpus_docs"
+  },
+  "triggers": [
+    "corpus_docs_ad",
+    "corpus_docs_ai",
+    "corpus_docs_au"
+  ]
+}
