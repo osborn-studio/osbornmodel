@@ -40,6 +40,18 @@ LIVE=$(grep -oE "https://[a-z0-9-]+\.trycloudflare\.com" /tmp/refundai-tunnel.lo
 LAST=$(cat "$STATE" 2>/dev/null)
 [ "$LIVE" = "$LAST" ] && exit 0
 
+# 速率限制：轮换后的 Vercel 重推最多每 300s 一次。防止「持续 deploy 失败」时每 60s 刷一次
+# Vercel 部署（STATE 只在验证成功后才写 → 失败会重试，故必须给重试加冷却）。
+COOL="$HOME/.refundai-reconcile-attempt"
+if [ -f "$COOL" ]; then
+  AGE=$(( $(date +%s) - $(stat -f %m "$COOL" 2>/dev/null || echo 0) ))
+  if [ "$AGE" -lt 300 ]; then
+    echo "[$(ts)] URL 轮换但距上次重推 ${AGE}s(<300s)→ 冷却中跳过" >> "$LOG"
+    exit 0
+  fi
+fi
+: > "$COOL"   # 记录本次尝试时刻（无论成败）
+
 echo "[$(ts)] tunnel URL 轮换：${LAST:-<none>} -> $LIVE → 重推 Vercel" >> "$LOG"
 cd "$REPO/portal-v2" || exit 0
 vercel env rm RESEARCH_BACKEND_URL production --yes >>"$LOG" 2>&1
