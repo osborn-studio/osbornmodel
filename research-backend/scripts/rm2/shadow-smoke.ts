@@ -49,6 +49,13 @@ export const GOLDEN_DCF_ASSUMPTIONS = {
 const EPS = 1e-6;
 const close = (a: number, b: number) => Math.abs(a - b) <= EPS * Math.max(1, Math.abs(a), Math.abs(b));
 
+interface ForecastRowShape {
+  revenue: number;
+  fcff: number;
+  fcfExSbc: number;
+  fcffAdj?: number;
+}
+
 interface VariantShape {
   ev: number;
   equity: number;
@@ -70,7 +77,7 @@ export function checkDcfGolden(body: unknown): string[] {
   const bad: string[] = [];
   const b = body as {
     valuation?: Record<string, VariantShape> & { rangePerShare?: { min: number; median: number; max: number } };
-    forecast?: Array<{ revenue: number; fcff: number; fcfExSbc: number }>;
+    forecast?: ForecastRowShape[];
     sensitivity?: { rows: number[]; cols: number[]; grid: number[][] };
   };
   const v = b?.valuation;
@@ -93,6 +100,9 @@ export function checkDcfGolden(body: unknown): string[] {
   }
   for (let i = 0; i < f.length; i++) {
     if (!(f[i].fcfExSbc < f[i].fcff)) bad.push(`forecast[${i}]: fcfExSbc ≥ fcff`);
+    // BASE 无 nonRecurring：fcffAdj 必须逐年等于 fcff（tests/dcf-engine.test.ts「fcffAdj 受 nonRecurring 影响」的 r0 半边）
+    const adj = f[i].fcffAdj;
+    if (typeof adj !== "number" || !close(adj, f[i].fcff)) bad.push(`forecast[${i}]: fcffAdj ≠ fcff（BASE 无 nonRecurring）`);
   }
   if (v.exSbc && v.fcff && !(v.exSbc.perShare < v.fcff.perShare)) bad.push("exSbc.perShare ≥ fcff.perShare");
   const r = v.rangePerShare;
@@ -200,7 +210,8 @@ export async function waitForReadyFlip(
 
   const probe = async (): Promise<"ready" | "down"> => {
     try {
-      const res = await f(`${origin}/ready`, { signal: AbortSignal.timeout(5_000) });
+      // redirect:"manual"：与主套件同规——绝不跟随重定向（防被 302 引到未批准起源）
+      const res = await f(`${origin}/ready`, { signal: AbortSignal.timeout(5_000), redirect: "manual" });
       if (res.status === 200) {
         const j = (await res.json().catch(() => null)) as { ready?: boolean } | null;
         return j?.ready === true ? "ready" : "down";
@@ -257,13 +268,16 @@ export async function runShadowSmoke(opts: SmokeOptions): Promise<SmokeReport> {
   const hit = async (path: string, init: RequestInit = {}): Promise<Hit> => {
     const t0 = performance.now();
     try {
-      const res = await f(`${origin}${path}`, { ...init, signal: AbortSignal.timeout(reqTimeout) });
+      // redirect:"manual"（codex P1）：绝不跟随重定向 —— 被批准的起源不得把冒烟
+      // 流量 302 到任何别处（含 trycloudflare 二跳）；3xx 一律按检查失败处理。
+      const res = await f(`${origin}${path}`, { ...init, signal: AbortSignal.timeout(reqTimeout), redirect: "manual" });
       const body = await res.text();
       const latencyMs = Math.round(performance.now() - t0);
       let correlationId: string | undefined;
       for (const h of CORRELATION_HEADERS) {
         const val = res.headers.get(h);
-        if (val) { correlationId = `${h}=${val}`; break; }
+        // 响应头是服务端可控输入：截断，且绝不允许携带 bearer（防反射泄漏）
+        if (val && !val.includes(opts.bearer)) { correlationId = `${h}=${val.slice(0, 120)}`; break; }
       }
       return { status: res.status, latencyMs, correlationId, body, contentType: res.headers.get("content-type") ?? "" };
     } catch (e) {
@@ -278,6 +292,7 @@ export async function runShadowSmoke(opts: SmokeOptions): Promise<SmokeReport> {
   };
   const parse = (body: string): unknown => { try { return JSON.parse(body); } catch { return null; } };
   const record = (c: SmokeCheck) => {
+    if (c.detail) c.detail = c.detail.slice(0, 300); // 防御纵深：detail 一律截断
     checks.push(c);
     log(`[shadow-smoke] ${c.ok ? "PASS" : c.skipped ? "SKIP" : "FAIL"} ${c.id}${c.detail ? ` — ${c.detail}` : ""}`);
   };
@@ -299,10 +314,12 @@ export async function runShadowSmoke(opts: SmokeOptions): Promise<SmokeReport> {
     const h = await hit("/ready");
     const j = parse(h.body) as { ready?: boolean; bridgeExpired?: boolean } | null;
     const ok = h.status === 200 && j?.ready === true && typeof j?.bridgeExpired === "boolean";
+    // 响应载荷可控（codex P1）：非 boolean 值绝不插值进 detail/日志，只标 INVALID。
+    const bridgeDetail = typeof j?.bridgeExpired === "boolean" ? String(j.bridgeExpired) : "MISSING/INVALID";
     record({
       id: "ready", name: "GET /ready 200 ready:true + bridgeExpired 字段在场",
       ok, statusCode: h.status, latencyMs: h.latencyMs, correlationId: h.correlationId,
-      detail: h.error ?? `bridgeExpired=${j?.bridgeExpired ?? "MISSING"}`,
+      detail: h.error ?? `bridgeExpired=${bridgeDetail}`,
     });
   }
 
@@ -427,12 +444,15 @@ export async function runShadowSmoke(opts: SmokeOptions): Promise<SmokeReport> {
       createdJobId = cj.jobId;
       const deadline = Date.now() + (opts.jobTimeoutMs ?? 15 * 60_000);
       const interval = opts.jobPollIntervalMs ?? 3_000;
+      // 响应载荷可控（codex P1）：status 只接受闭枚举，未知值一律记 "unknown"，
+      // 防止服务端把任意字符串（乃至反射的凭据）注入 detail/日志。
+      const KNOWN_STATUS = new Set(["queued", "running", "done", "failed"]);
       let status = "queued";
       let lastHit: Hit | undefined;
       while (Date.now() < deadline) {
         lastHit = await hit(`/jobs/${createdJobId}`, { headers: auth });
         const pj = parse(lastHit.body) as { status?: string } | null;
-        status = pj?.status ?? "unknown";
+        status = typeof pj?.status === "string" && KNOWN_STATUS.has(pj.status) ? pj.status : "unknown";
         if (status === "done" || status === "failed") break;
         await new Promise((r) => setTimeout(r, interval));
       }

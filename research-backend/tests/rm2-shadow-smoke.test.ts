@@ -192,6 +192,70 @@ describe("rm2 shadow-smoke · fixture 实例端到端", () => {
     expect(jobs?.skipped).toBe(true);
   });
 
+  it("重定向不跟随：/health 302 到别处 → 检查红，重定向目标零请求（防 trycloudflare 二跳）", async () => {
+    // codex P1（round 1）：fetch 默认跟随重定向，允许被批准起源把冒烟流量 302 到
+    // 未批准的地方（含 quick tunnel）。契约：脚本永不跟随重定向，3xx 即失败。
+    let targetHits = 0;
+    const target = new Hono();
+    target.all("*", (c) => {
+      targetHits++;
+      return c.json({ ok: true, ready: true, bridgeExpired: false });
+    });
+    const targetOrigin = await listen(target.fetch);
+
+    const redirecting = new Hono();
+    redirecting.all("*", (c) => c.redirect(`${targetOrigin}${new URL(c.req.url).pathname}`, 302));
+    const origin = await listen(redirecting.fetch);
+
+    const report = await runShadowSmoke({ origin, bearer: BEARER, skipJobs: true });
+    expect(report.ok).toBe(false);
+    expect(report.failures).toContain("health");
+    expect(targetHits).toBe(0);
+  });
+
+  it("响应载荷不得进入 detail/日志：/ready 返回字符串 bridgeExpired → 只标记 INVALID", async () => {
+    // codex P1（round 1）：响应可控内容曾被插值进 detail 并先于报告红线打到 stderr。
+    const MARKER = "PAYLOAD-MARKER-must-not-leak-XYZ";
+    const evil = new Hono();
+    evil.get("/health", (c) => c.json({ ok: true }));
+    evil.get("/ready", (c) => c.json({ ready: true, bridgeExpired: MARKER }));
+    evil.all("*", (c) => c.json({ error: "未鉴权" }, 401));
+    const origin = await listen(evil.fetch);
+
+    const logged: string[] = [];
+    const report = await runShadowSmoke({
+      origin,
+      bearer: BEARER,
+      skipJobs: true,
+      log: (line) => logged.push(line),
+    });
+    expect(report.failures).toContain("ready"); // 非 boolean bridgeExpired = 契约失败
+    expect(JSON.stringify(report)).not.toContain(MARKER);
+    expect(logged.join("\n")).not.toContain(MARKER);
+  });
+
+  it("golden 漂移检测：篡改 fcffAdj（BASE 无 nonRecurring 时应等于 fcff）→ dcf-golden 红", async () => {
+    // codex P1（round 1）：tests/dcf-engine.test.ts 断言无 nonRecurring 时
+    // forecast[0].fcffAdj ≈ fcff —— shadow golden 不得弱于权威测试。
+    const app = fixtureApp();
+    const tampered: Fetchable = async (req) => {
+      const res = await app.fetch(req);
+      if (new URL(req.url).pathname === "/dcf/recompute" && res.status === 200) {
+        const j = (await res.json()) as { forecast: Array<{ fcffAdj: number }> };
+        j.forecast[0].fcffAdj += 5;
+        return new Response(JSON.stringify(j), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return res;
+    };
+    const origin = await listen(tampered);
+    const report = await runShadowSmoke({ origin, bearer: BEARER, skipJobs: true });
+    expect(report.ok).toBe(false);
+    expect(report.failures).toContain("dcf-golden");
+  });
+
   it("golden 漂移检测：篡改 /dcf/recompute 的 perShare → dcf-golden 红", async () => {
     const app = fixtureApp();
     const tampered: Fetchable = async (req) => {

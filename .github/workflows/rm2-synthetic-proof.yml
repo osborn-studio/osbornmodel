@@ -71,6 +71,7 @@ jobs:
         run: npx tsx scripts/rm2/shadow-smoke.ts --skip-jobs --out shadow-smoke-report.json > /dev/null
 
       - name: Leak gate — report must not contain the bearer
+        id: leak-gate
         if: always() && env.HAS_SHADOW_SECRETS == 'true'
         working-directory: research-backend
         env:
@@ -81,14 +82,19 @@ jobs:
             if (!fs.existsSync("shadow-smoke-report.json")) { console.log("no report file (earlier step failed before writing)"); process.exit(0); }
             const report = fs.readFileSync("shadow-smoke-report.json", "utf8");
             if (process.env.SHADOW_BEARER && report.includes(process.env.SHADOW_BEARER)) {
-              console.error("::error::report contains the bearer — refusing to upload");
+              // Quarantine: delete the tainted report BEFORE failing so no later
+              // step (or reviewer of the runner) can ever upload/read it.
+              fs.rmSync("shadow-smoke-report.json");
+              console.error("::error::report contained the bearer — report deleted, upload blocked");
               process.exit(1);
             }
             console.log("leak gate clean");
           '
 
       - name: Upload report artifact
-        if: always() && env.HAS_SHADOW_SECRETS == 'true'
+        # Upload ONLY when the leak gate ran and passed — a failed gate must
+        # block the artifact even though the report was already deleted above.
+        if: always() && env.HAS_SHADOW_SECRETS == 'true' && steps.leak-gate.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: rm2-shadow-smoke-report
