@@ -56,6 +56,16 @@ load_secrets_env_file() {
   # ——服务器绝不会被 exec——只是退出码不同。文件是 LUKS 卷上的 root 属主、
   # 以只读方式挂进容器，构造该竞态需要宿主 root，那时已无信任边界可言。
 
+  # NUL 预检（codex round-2 P1）：shell 变量无法表示 NUL —— `read` 会把
+  # `A=a\0b` 在 dash 下读成 "ab"、在 bash 下读成 "a"，该行照样通过校验并被 export，
+  # 服务器就带着**被悄悄截断的密钥**起来了。含 NUL = 损坏/二进制文件 → 直接 78。
+  # 这是对同一文件的第二次 open，但它只数字节、不解析、更不执行任何内容，
+  # 因此不会重新引入 round-1 的 TOCTOU（那个洞的要害是"校验过的字节"与
+  # "被执行的字节"可能不同；现在没有任何字节会被执行）。
+  if [ "$(LC_ALL=C tr -dc '\000' < "$f" | wc -c | tr -d ' ')" != "0" ]; then
+    fatal_config "密钥文件 $f 含 NUL 字节（二进制/损坏）—— 拒绝启动"
+  fi
+
   # --- 单遍读取：校验 + 导出，绝不 source ----------------------------------
   # 文件内容**从不**交给 shell 执行（无 `.`、无 source、无 eval）；每行自己解析成
   # NAME/VALUE 后用 `export "$name=$value"` 落地——值只是一个字符串参数，不是代码。
@@ -110,6 +120,12 @@ load_secrets_env_file() {
       # （如 OPTIND=abc → "Illegal number"，shell 会以 2 而非 78 退出，
       # "失败必然是 78 且必有 FATAL 行"的契约就成了假话）。它们属于 shell，不是密钥。
       OPTIND | OPTARG | PPID | PWD | OLDPWD | LINENO | RANDOM | SECONDS | CDPATH | PS1 | PS2 | PS4)
+        fatal_config "密钥文件 $f 第 $n 行试图设置 shell 保留名 $name —— 拒绝启动"
+        ;;
+      # codex round-2 P2：bash 的只读变量会让 bash 在 `|| fatal_config` 生效之前
+      # 就以自身状态码终止（无 FATAL 行、退出码非 78）。容器里 /bin/sh 是 dash，
+      # 但脚本声明的是 /bin/sh 契约，这里按可移植处理，两种 shell 下行为一致。
+      SHELLOPTS | BASHOPTS | UID | EUID | GROUPS | FUNCNAME | DIRSTACK | PIPESTATUS | BASH_* | HISTFILE)
         fatal_config "密钥文件 $f 第 $n 行试图设置 shell 保留名 $name —— 拒绝启动"
         ;;
     esac

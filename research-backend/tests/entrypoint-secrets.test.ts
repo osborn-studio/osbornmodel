@@ -256,6 +256,28 @@ describe("fail-closed：文件存在但不可用 → exit 78，且服务器绝�
     }
   });
 
+  // codex round-2 P1：`read` 无法表示 NUL —— dash 把 A=a\0b 读成 "ab"，bash 读成 "a"。
+  // 该行会顺利通过校验并被 export，服务器带着**被悄悄截断的密钥**启动。
+  // 二进制/含 NUL 的文件 = 损坏的文件，必须 78。
+  it("含 NUL 字节的文件（损坏/二进制）→ 78，绝不带着被截断的密钥启动", () => {
+    const p = join(tmp, `secrets-nul-${seq++}.env`);
+    writeFileSync(p, Buffer.concat([Buffer.from("BACKEND_API_KEY=a"), Buffer.from([0]), Buffer.from("b\n")]));
+    chmodSync(p, 0o600);
+    const r = run({ secretsFile: p });
+    expect(r.status).toBe(78);
+    expect(r.serverEnv).toBeUndefined();
+    expect(r.stderr).toMatch(/FATAL/);
+  });
+
+  // codex round-2 P2：bash 的只读变量（SHELLOPTS/UID/EUID…）会让 bash 在
+  // `|| fatal_config` 生效之前就以自身状态码终止 —— 没有 FATAL 行、退出码不是 78。
+  // 容器里 /bin/sh 是 dash，但脚本声明的是 /bin/sh 契约，按可移植处理。
+  it("bash 只读/特殊变量名 → 78（脚本在 bash 与 dash 下行为一致）", () => {
+    for (const n of ["SHELLOPTS", "BASHOPTS", "UID", "EUID", "GROUPS", "FUNCNAME", "BASH_VERSION", "BASH_SOURCE"]) {
+      expectFailClosed(run({ secretsFile: fixture(`${n}=x\n`) }));
+    }
+  });
+
   it("路径指向目录而非普通文件", () => {
     const d = join(tmp, "a-directory");
     mkdirSync(d, { recursive: true });
@@ -311,9 +333,11 @@ describe("入口脚本静态契约", () => {
     expect(code).not.toMatch(/\beval\b/);
   });
 
-  it("密钥文件只被打开一次（单次 done < 文件 重定向，无第二遍读取）", () => {
-    const reads = code.match(/<\s*"\$f"/g) ?? [];
-    expect(reads).toHaveLength(1);
+  it("解析只发生一次（唯一的 done < 文件 循环；另一次读取仅为不解析的 NUL 预检）", () => {
+    expect(code.match(/done\s*<\s*"\$f"/g) ?? []).toHaveLength(1);
+    // 全部对该文件的读取：解析循环 + NUL 预检，共 2 处，别的都不允许。
+    expect(code.match(/<\s*"\$f"/g) ?? []).toHaveLength(2);
+    expect(code).toMatch(/tr[^\n]*000[^\n]*<\s*"\$f"/); // 预检只数字节，不解析内容
   });
 
   it("启动路径不从网络拉取任何东西", () => {
