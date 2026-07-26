@@ -66,12 +66,24 @@ services:
     # ---------------------------------------------------------------------
     # The env file is written at deploy time by deploy.sh from an operator-
     # supplied SSM read command, mode 0600, root-owned, into tmpfs (/run).
-    # It is NOT committed and does NOT survive a reboot (which is intentional:
-    # secrets do not persist on the shared disk). A missing file is a hard
-    # compose error — fail closed.
+    # It is NOT committed. A missing file is a hard compose error — fail closed.
     #
-    # ADR-RM-002 D5: values exist only in Tencent Secrets Manager and in the
-    # provider consoles. See the runbook's one-JSON-credential recipe.
+    # HONEST LIMITATION, do not overclaim (ADR-RM-004 R9): although the env
+    # FILE lives on tmpfs, Docker copies these values into the container's
+    # own configuration under /var/lib/docker — which is on the SHARED,
+    # UNENCRYPTED system disk — where they persist across reboots and are
+    # readable via `docker inspect`. Anyone with root or Docker access on this
+    # host can therefore read every backend credential. That is true of any
+    # env-based injection and is not fixed by the tmpfs file; the tmpfs file
+    # only avoids a SECOND persistent copy. Consequences: never paste
+    # `docker inspect` output into a log, a ledger row, or chat; treat host
+    # root access as equivalent to credential disclosure; and rotate on any
+    # suspicion (ADR-RM-002 D5). Eliminating this requires file-based secret
+    # delivery, which needs an application change and is an RM-3 item.
+    #
+    # ADR-RM-002 D5: values of record exist only in Tencent Secrets Manager
+    # and in the provider consoles. See the runbook's one-JSON-credential
+    # recipe.
     env_file:
       - ${OSBORNMODEL_ENV_FILE:-/run/osbornmodel/osbornmodel.env}
 
@@ -175,6 +187,31 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+
+    # ---------------------------------------------------------------------
+    # BOUNDED WRITABLE STORAGE — the other way to fill the shared system disk
+    # ---------------------------------------------------------------------
+    # Log rotation alone does not bound disk growth: a container's writable
+    # layer also lives under /var/lib/docker on the SHARED 80 GB system disk
+    # and is unbounded by default. `read_only: true` reduces it to zero — the
+    # only writable paths become the CBS data bind and the capped tmpfs below.
+    # An application bug that wrote a large file outside the data root would
+    # then fail immediately (EROFS) instead of silently consuming DaoPortal's
+    # disk. `storage_opt.size` is deliberately NOT used: it requires an
+    # xfs+pquota / devicemapper backing store and errors on the usual
+    # overlay2-on-ext4 setup, which would fail the deploy.
+    #
+    # The workload supports this: the image installs dependencies at BUILD
+    # time (`npm ci`), and at run time it only reads code and writes the
+    # SQLite database inside /var/lib/osbornmodel. If a future dependency
+    # ever needs a writable path, add a named tmpfs for it — do NOT drop
+    # `read_only`. The runbook records the EROFS symptom and this fallback.
+    read_only: true
+    tmpfs:
+      # Node/V8 may want a scratch dir; 64 MiB, mode 1777, in RAM, counted
+      # against the container's own memory limit so it cannot grow the host's
+      # disk OR escape the memory cap.
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
 
     # No `init:` — docker-entrypoint.sh `exec`s node, so node is PID 1 and
     # SIGTERM reaches src/shutdown.ts directly. Inserting an init shim would

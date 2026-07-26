@@ -244,16 +244,55 @@ this design.
 
 ### G2. [AGENT] Capture the DaoPortal baseline — before any change
 
+**[OWNER]** must supply DaoPortal's public URL **and one representative functional
+request** (a real endpoint that exercises its stack, not just `/`). The agent must not
+guess either. A homepage 200 from a cached edge proves very little.
+
 ```sh
-# Record all of this to a file; it is the "before" half of the impact proof.
-curl -sS -o /dev/null -w 'DAOPORTAL %{http_code} %{time_total}s\n' https://<daoportal-host>/   # ×3
-docker ps --format '{{.Names}}\t{{.Status}}' | sort
+# Record all of this to a file; it is the "before" half of the impact evidence.
+# 30 samples over ~60s, not 3: a single probe cannot distinguish a healthy
+# service from an intermittently failing one.
+for i in $(seq 1 30); do
+  curl -sS -o /dev/null -w '%{http_code} %{time_total}\n' --max-time 10 https://<daoportal-host>/
+  sleep 2
+done | tee /root/daoportal-before.txt | awk '{c[$1]++; t[NR]=$2} END{for(k in c) printf "HTTP %s x%d\n",k,c[k]}'
+# …and the same for the owner-supplied functional endpoint.
+
+docker ps --format '{{.Names}}\t{{.Status}}\t{{.Image}}' | sort
+docker stats --no-stream            # per-container CPU / MEM / PIDS
 sudo ss -ltnp
-free -m ; df -h / ; uptime
+free -m ; df -h / ; uptime ; cat /proc/loadavg
+systemctl show -p ActiveEnterTimestamp caddy   # or nginx
+echo | openssl s_client -connect <daoportal-host>:443 -servername <daoportal-host> 2>/dev/null \
+  | openssl x509 -noout -serial            # certificate serial, for row 9
 sudo cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date -u +%Y%m%dT%H%M%SZ)   # or /etc/nginx/…
 ```
 
-**[OWNER]** must supply DaoPortal's public URL — the agent must not guess it.
+### G2'. [AGENT] MEASURE DAOPORTAL'S FOOTPRINT — blocking gate
+
+The resource limits are sized from the **host total** (4 vCPU / 8 GiB), not from
+DaoPortal's measured usage, which is unknown until now (ADR-RM-004 R7). Before the
+first deploy, sample DaoPortal at a **representative busy time** for **at least 15
+minutes**:
+
+```sh
+# ≥15 minutes of samples; run it during DaoPortal's normal load, not at 04:00.
+for i in $(seq 1 90); do
+  { date -u +%FT%TZ; cat /proc/loadavg; free -m | awk '/Mem:/{print "mem_avail_mb",$7}';
+    docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}} {{.PIDs}}'; }
+  sleep 10
+done | sudo tee /root/daoportal-footprint.txt
+```
+
+**BLOCKING RULE:** if DaoPortal's observed steady state exceeds **2.5 vCPU** or
+**6 GiB**, do **not** deploy. Either reduce OsbornModel's limits (and update
+`docker-compose.yml`, `deploy.sh`'s `EXPECT_*` constants and ADR-RM-004 together) or
+escalate to **Option B (a dedicated CVM)**. Record the measured peak in the ledger and
+in §J's "Before" column.
+
+`deploy.sh` enforces a point-in-time version of the same rule (MemAvailable ≥ 2.5 GiB
+and 15-minute load leaving 1.5 CPU free) and refuses to start otherwise — but a
+point-in-time check is not a substitute for this window.
 
 ### G3. [AGENT] Caddy path (preferred)
 
@@ -289,20 +328,28 @@ sudo cp -a /etc/caddy/Caddyfile /etc/caddy/Caddyfile.bak.$(date -u +%Y%m%dT%H%M%
    `reload` swaps config without dropping DaoPortal's listeners; `restart` drops them
    and is **forbidden** here.
 
-### G3'. [AGENT] nginx path
+### G3'. [AGENT] nginx path — THREE STAGES, in this order
 
-```sh
-sudo install -D -m 0644 deploy/tencent/nginx-osbornmodel.conf \
-     /etc/nginx/sites-available/research-api.osbornmodel.com.conf
-sudo ln -s /etc/nginx/sites-available/research-api.osbornmodel.com.conf \
-           /etc/nginx/sites-enabled/research-api.osbornmodel.com.conf
-sudo nginx -t                 # DaoPortal-safety gate — must pass
-sudo systemctl reload nginx   # reload, never restart
-sudo certbot --nginx -d research-api.osbornmodel.com \
-     --cert-name research-api.osbornmodel.com
-```
-Afterwards confirm certbot modified **only** this file — DaoPortal's file under
-`sites-available` must be byte-identical to its pre-change state.
+**Do not install `nginx-osbornmodel.conf` first.** It references certificate files
+that do not exist yet, so `nginx -t` would fail *and* leave a broken config enabled —
+which would also break the **next unrelated nginx reload**, turning a future routine
+DaoPortal change into a DaoPortal outage. The full commands are in the header of
+`deploy/tencent/nginx-osbornmodel.conf`; the shape is:
+
+1. **HTTP-only bootstrap** (an ACME-challenge server block with no `ssl_certificate`
+   directive) → symlink into `sites-enabled` → `nginx -t` **passes** → `reload`.
+2. **`certbot certonly --webroot -w /var/www/html -d research-api.osbornmodel.com
+   --cert-name research-api.osbornmodel.com`.** The **webroot** authenticator is
+   mandatory here: unlike `--nginx`, it writes **no** nginx configuration and triggers
+   **no** reload, so it cannot perturb DaoPortal.
+3. **Install the full file** over the bootstrap → `nginx -t` (now passes, the cert
+   exists) → `reload`.
+
+**On ANY `nginx -t` failure at any stage: remove the symlink, `nginx -t`, `reload`,
+re-probe DaoPortal, and STOP.** Never "fix forward" on this host.
+
+Afterwards confirm DaoPortal's own file under `sites-available` is byte-identical to
+the backup taken in §G2.
 
 ### G4. [AGENT] Immediate DaoPortal re-probe — and instant revert if it degrades
 
@@ -327,50 +374,97 @@ curl -sSI https://research-api.osbornmodel.com/ready
 
 ## H. Deploy — `deploy/tencent/deploy.sh`
 
-1. **[AGENT] Dry run first.** Every read-only gate runs; nothing is mutated:
+1. **[OWNER]** Put the SSM read command into a **root-owned 0600 file** (preferred
+   over passing it inline, which would place it in this script's world-readable
+   `/proc/<pid>/cmdline`). Reference recipe for the one-JSON credential — it contains
+   **no** secret value, it is a *read* command:
    ```sh
-   sudo ./deploy/tencent/deploy.sh \
-     --image <tcr-host>/<ns>/osbornmodel-research-backend@sha256:<digest> \
-     --env-command '<owner-supplied SSM read command>' \
-     --daoportal-probe https://<daoportal-host>/ \
-     --dry-run
-   ```
-2. **[OWNER]** Supply the env command. Reference recipe for the one-JSON credential
-   (contains **no** secret value — it is a *read* command):
-   ```sh
+   sudo install -m 0600 /dev/null /root/osbornmodel-env-cmd
+   sudo tee /root/osbornmodel-env-cmd >/dev/null <<'CMD'
    tccli ssm GetSecretValue --SecretName osbornmodel/research-backend/prod \
      --VersionId <version> --output json \
    | jq -r '.SecretString | fromjson | to_entries[] | "\(.key)=\(.value)"'
+   CMD
    ```
    `deploy.sh` redirects this command's stdout **straight into** a 0600 root-owned
-   file on tmpfs (`/run/osbornmodel/osbornmodel.env`). The value never enters a shell
-   variable, is never echoed, and the command string itself is never printed — not
-   even in `--dry-run`.
+   file on tmpfs (`/run/osbornmodel/osbornmodel.env`). No value enters a shell
+   variable, none is echoed, and the command string itself is never printed — not even
+   in `--dry-run`.
+2. **[AGENT] Dry run first.** Every read-only gate runs; nothing is mutated:
+   ```sh
+   sudo ./deploy/tencent/deploy.sh \
+     --image <tcr-host>/<ns>/osbornmodel-research-backend@sha256:<digest> \
+     --env-command-file /root/osbornmodel-env-cmd \
+     --daoportal-probe https://<daoportal-host>/ \
+     --dry-run
+   ```
+   `--daoportal-probe` is **required**; omitting it aborts with a usage error, and the
+   only way past that is the deliberate `--no-daoportal-probe`.
 3. **[AGENT] Real run** — same command without `--dry-run`.
 
-What the script gates on, in order (each one is fail-closed, no `--force` exists):
-host identity via the instance metadata service (`ins-cyx2yhye`) → `/var/lib/osbornmodel`
-is a mount point on a **different physical disk from `/`**, ext4, matching the
-disk-setup attestation marker's UUID, owned by uid 1000, ≥1 GiB free → image is
-digest-pinned → port 8990 free or held by our own container → **DaoPortal healthy
-before we start** → pull and re-verify the digest → write the env file (validating
-**key names only**) → `docker compose -p osbornmodel up -d` → **read the limits back
-out of `docker inspect`** and fail if CPU/memory/pids are unlimited → **assert the
-published host IP is `127.0.0.1`** and that no non-loopback listener exists on 8990 →
-assert the container is on `osbornmodel_net` only → `/ready` reports `ready:true` →
-`/health` 200 → **unauthenticated `GET /jobs` returns 401** → the set of other running
-containers is unchanged → **DaoPortal still healthy**, and if it is not, the script
-**automatically withdraws OsbornModel** (`compose down`) and re-probes.
+What the script gates on, in order. Each is fail-closed; there is no `--force`:
 
-4. **[AGENT]** Ledger the printed summary (it contains no secrets by construction).
+- **Environment** — root, Docker Engine ≥ 24 (older engines mishandled host-IP-scoped
+  published ports), and `ss` present (it is *required*, so the kernel-level binding
+  assertion can never be silently skipped).
+- **Host identity** — instance metadata service must report `ins-cyx2yhye`.
+- **Data disk** — `/var/lib/osbornmodel` is a mount point, on a **different physical
+  disk from `/`**, ext4, its UUID matching the `disk-setup.sh` attestation marker,
+  owned by uid 1000, ≥1 GiB free.
+- **Image** — must be `@sha256:`-pinned; digest re-checked after the pull.
+- **Port** — 8990 free, or held by our own container.
+- **Host headroom (pre-pull, pre-start)** — DaoPortal healthy; MemAvailable ≥ 2.5 GiB;
+  15-minute load average leaving our 1.5-CPU quota free; **≥5 GiB free on the shared
+  system disk before any image is pulled**. Also records `docker stats` for every
+  container as baseline evidence.
+- **Secrets** — env file written from the SSM read command; validated by **key names
+  and counts only**, never values.
+- **Then** `docker compose -p osbornmodel up -d`, after which a **withdrawal trap is
+  armed**: any failure from here on rolls back to the previously deployed image, or
+  removes the stack entirely if there was no previous deployment, saves the container
+  logs to a root-only tmpfs file, and re-probes DaoPortal. **The deploy cannot
+  half-apply.**
+- **Post-start assertions** — CPU/memory/PID limits read back out of `docker inspect`
+  and compared for **equality** (not merely "some limit"); read-only root filesystem;
+  published host IP is exactly `127.0.0.1`; no non-loopback listener on 8990;
+  container attached to `osbornmodel_net` only; data mount correct.
+- **Smoke** — `/ready` reports `ready:true`, `/health` 200, unauthenticated
+  `GET /jobs` returns **401**.
+- **DaoPortal impact** — the set of other running containers is unchanged, DaoPortal
+  passes **5 consecutive probes**, and the shared system disk is still above its
+  2 GiB hard floor. Only then is the deploy committed and the trap disarmed.
 
-### Reboot behaviour — know this before you are surprised by it
+4. **[AGENT]** Ledger the printed summary (it contains no secrets by construction),
+   then complete §J including the 30-minute observation window.
 
-The env file lives on tmpfs and is **gone after a host reboot**. The container itself
-restarts fine (Docker stores its environment in the container config, and
-`restart: unless-stopped` brings it back), but a subsequent `docker compose up` would
-fail with a missing env file. **After any host reboot, re-run `deploy.sh`.** This is a
-deliberate trade: secrets never persist on the shared disk.
+### If the container fails to start with EROFS
+
+The container runs with a **read-only root filesystem** (only the CBS data bind and a
+64 MiB tmpfs `/tmp` are writable) so it cannot grow the shared system disk. If a
+future dependency needs a writable path, **add a narrowly scoped tmpfs mount for that
+path** — do **not** drop `read_only`, and do not "fix" it by deleting the assertion in
+`deploy.sh`. Record any such change as an ADR-RM-004 amendment.
+
+### Keeping the shared disk clean
+
+Superseded image digests accumulate under `/var/lib/docker` on the **shared** system
+disk. Remove them explicitly after a successful deploy:
+`sudo docker image rm <old-digest-ref>`. **Never** `docker image prune -a` or
+`docker system prune` — those would evict DaoPortal's images too.
+
+### Reboot and restart behaviour — know this before you are surprised by it
+
+- The env **file** lives on tmpfs and is gone after a host reboot. The container comes
+  back on its own (`restart: unless-stopped`), but a subsequent `docker compose up`
+  would fail on the missing file. **After any host reboot, re-run `deploy.sh`.**
+- **Do not mistake this for secrecy.** Docker copies the environment into the
+  container's own configuration under `/var/lib/docker` — on the shared,
+  **unencrypted** system disk — where it persists across reboots and is readable via
+  `docker inspect`. Anyone with root or Docker access on this host can read every
+  backend credential. The tmpfs file only avoids a *second* persistent copy. See
+  ADR-RM-004 R9 and ADR-RM-002's reconciliation §5. Practical consequences: never
+  paste `docker inspect` output into a log, a ledger row, or chat; treat host root
+  access as equivalent to credential disclosure and rotate on any suspicion.
 
 ---
 
@@ -397,27 +491,51 @@ A restart of our container must be invisible to DaoPortal.
 
 ---
 
-## J. [AGENT] DaoPortal impact checklist — the proof it never broke
+## J. [AGENT] DaoPortal impact checklist — evidence, and its limits
 
 Complete this table and put it in the ledger. Anything not 2xx/3xx, or any
 unexplained delta, is an immediate stop-and-report.
 
+**What this checklist can and cannot establish, stated honestly:** it can detect
+obvious breakage — an outage, a restarted container, a lost listener, a mangled
+config, a certificate collision, a routing conflict, a resource cliff. It **cannot**
+prove the absence of subtle degradation (tail latency under real user load, I/O
+contention, error rates inside DaoPortal's own application) because we have no access
+to DaoPortal's internal telemetry. Claim only what the rows support: *"no impact was
+detected by these checks over this window"*, never *"OsbornModel cannot affect
+DaoPortal"*.
+
 | # | Check | Before | After G (proxy) | After H (deploy) | After I (shadow) |
 |---|---|---|---|---|---|
-| 1 | DaoPortal public endpoint HTTP status (×3) | | | | |
-| 2 | DaoPortal public endpoint p95 latency | | | | |
-| 3 | `docker ps` — DaoPortal container names + `Status` (uptime must NOT reset) | | | | |
-| 4 | `ss -ltnp` — DaoPortal's listeners unchanged; 8990 loopback-only | | | | |
-| 5 | `free -m` MemAvailable (must stay ≥ 1 GiB) | | | | |
-| 6 | `df -h /` free on the shared 80 GB system disk (must stay ≥ 5 GiB) | | | | |
-| 7 | Proxy config: DaoPortal's site block byte-identical to its backup | | | | |
-| 8 | Proxy service uptime (`systemctl show -p ActiveEnterTimestamp`) — a **reload** must not reset it | | | | |
-| 9 | DaoPortal's TLS certificate — same serial as before | | | | |
-| 10 | Docker network subnets do not overlap the VPC or DaoPortal's networks (`docker network inspect osbornmodel_net`, `ip route`) | | | | |
+| 1 | DaoPortal homepage: **30 samples over 60s** — count of non-2xx/3xx (must be 0) | | | | |
+| 2 | DaoPortal homepage latency: min / median / max over those 30 samples (median must not regress > 20%) | | | | |
+| 3 | Owner-supplied **functional** endpoint: 10 samples, all 2xx, response size within 5% of baseline | | | | |
+| 4 | Proxy access log: DaoPortal 5xx count in the trailing 10 minutes (must not increase) | | | | |
+| 5 | `docker ps` — DaoPortal container names + `Status` (uptime must **NOT** reset) | | | | |
+| 6 | `docker stats --no-stream` — DaoPortal's CPU% / MEM within its measured §G2' band | | | | |
+| 7 | `ss -ltnp` — DaoPortal's listeners unchanged; 8990 present **only** on 127.0.0.1 | | | | |
+| 8 | `free -m` MemAvailable (hard floor 1 GiB) and `/proc/loadavg` 1-min (≤ cores) | | | | |
+| 9 | `df -h /` free on the shared 80 GB system disk (hard floor 2 GiB; warn under 5 GiB) | | | | |
+| 10 | Proxy config: DaoPortal's site block byte-identical to its §G2 backup | | | | |
+| 11 | Proxy service uptime (`systemctl show -p ActiveEnterTimestamp`) — a **reload** must not reset it | | | | |
+| 12 | DaoPortal's TLS certificate — same serial as before | | | | |
+| 13 | `docker network inspect osbornmodel_net` subnet does not overlap `vpc-nzcqgmwt`, `subnet-omeo3nam`, or any DaoPortal network (`ip route`, `docker network ls`) | | | | |
+| 14 | **[OFF-HOST]** from the owner's machine or this Mac: `curl --max-time 5 http://43.156.186.207:8990/ready` **must fail** (connection refused / timeout) — the only real proof that 8990 is not publicly reachable | | | | |
+| 15 | **[OWNER]** re-read security group `sg-8vvmtet2` with `DescribeSecurityGroupPolicies` — still 22 from `144.229.28.164/32` + 80/443 from `0.0.0.0/0`, and **no 8990 rule** | | | | |
 
-Row 8 is the check that distinguishes a safe `reload` from a forbidden `restart`.
-Row 9 catches a certificate lineage collision. Row 10 catches the one silent way a
-new Docker bridge can blackhole an existing product's routes.
+Row 5 distinguishes "we added a container" from "we disturbed DaoPortal's".
+Row 11 distinguishes a safe `reload` from a forbidden `restart`.
+Row 12 catches a certificate lineage collision.
+Row 13 catches the one silent way a new Docker bridge can blackhole existing routes.
+Rows 14-15 are the only checks performed from **outside** the host, and are the ones
+that actually establish the loopback-only claim — `deploy.sh`'s `ss` assertion proves
+the binding, not off-host unreachability.
+
+### Observation window — required before the deploy is called done
+
+Keep probing DaoPortal every 60 seconds for **30 minutes** after §H, and re-check rows
+5, 6, 8, 9 at the end. A container that leaks memory or spins CPU will not show up in
+a check taken 10 seconds after start. Record the window's failure count in the ledger.
 
 ---
 

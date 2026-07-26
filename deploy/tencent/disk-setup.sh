@@ -95,9 +95,25 @@ done
 [[ "$MOUNTPOINT" == /* ]] || usage_die "--mountpoint must be an absolute path"
 
 step "1/8 environment"
-require_cmd lsblk blkid findmnt mkfs.ext4 mount awk grep stat
+require_cmd lsblk blkid findmnt mkfs.ext4 mount awk grep stat readlink
 [[ "$(id -u)" -eq 0 ]] || die "must run as root (sudo)"
 [[ -b "$DEVICE" ]] || die "${DEVICE} is not a block device"
+
+# CANONICALISE FIRST. `/dev/disk/by-id/…`, `/dev/disk/by-path/…` and
+# `/dev/mapper/…` are all valid block devices whose basename bears no
+# relation to the kernel name. Comparing an uncanonicalised basename against
+# the kernel's parent-disk name would let a symlink to the SYSTEM DISK slip
+# past the exclusion below — and this host runs DaoPortal production.
+# Everything after this point uses the canonical path only.
+DEVICE_RAW="$DEVICE"
+DEVICE="$(readlink -f -- "$DEVICE")" || die "could not canonicalise ${DEVICE_RAW}"
+[[ -b "$DEVICE" ]] || die "${DEVICE_RAW} canonicalises to ${DEVICE}, which is not a block device"
+[[ "$DEVICE" == /dev/* ]] || die "${DEVICE_RAW} canonicalises to ${DEVICE}, which is outside /dev. REFUSING."
+if [[ "$DEVICE_RAW" == "$DEVICE" ]]; then
+	log "device path is already canonical"
+else
+	log "canonicalised ${DEVICE_RAW} -> ${DEVICE}"
+fi
 log "target device: ${DEVICE}"
 log "mountpoint   : ${MOUNTPOINT}"
 log "owner        : ${OWNER_UID}:${OWNER_GID}"
@@ -106,15 +122,27 @@ log "owner        : ${OWNER_UID}:${OWNER_GID}"
 # 2. The device must not be the system disk, nor hold /
 # ---------------------------------------------------------------------
 step "2/8 system-disk exclusion"
-root_src="$(findmnt -rno SOURCE --target /)"
+root_src_raw="$(findmnt -rno SOURCE --target /)"
+root_src="$(readlink -f -- "$root_src_raw" 2>/dev/null || printf '%s' "$root_src_raw")"
 root_disk="$(lsblk -no PKNAME "$root_src" 2>/dev/null | head -n1 || true)"
 [[ -n "$root_disk" ]] || root_disk="$(basename "$root_src")"
-dev_name="$(basename "$DEVICE")"
+# Canonical kernel name of the target, e.g. "vdb" / "nvme1n1".
+dev_name="$(lsblk -dno KNAME "$DEVICE" 2>/dev/null | head -n1 || true)"
+[[ -n "$dev_name" ]] || dev_name="$(basename "$DEVICE")"
+# If the target is itself a partition, its parent disk must also differ.
+dev_parent="$(lsblk -no PKNAME "$DEVICE" 2>/dev/null | head -n1 || true)"
 log "system root  : ${root_src} (parent disk /dev/${root_disk})"
+log "target kname : ${dev_name}${dev_parent:+ (parent disk /dev/${dev_parent})}"
+
 [[ "$dev_name" != "$root_disk" ]] \
-	|| die "${DEVICE} IS THE SYSTEM DISK. Formatting it would destroy DaoPortal production and this host."
+	|| die "${DEVICE} IS THE SYSTEM DISK (/dev/${root_disk}). Formatting it would destroy DaoPortal production and this host."
 [[ "$DEVICE" != "$root_src" ]] \
 	|| die "${DEVICE} is the filesystem mounted at /. REFUSING."
+[[ -z "$dev_parent" || "$dev_parent" != "$root_disk" ]] \
+	|| die "${DEVICE} is a partition of the SYSTEM DISK (/dev/${root_disk}). REFUSING."
+# Belt and braces: the system disk itself, addressed directly.
+[[ "$DEVICE" != "/dev/${root_disk}" ]] \
+	|| die "${DEVICE} IS the system disk device node. REFUSING."
 
 # Anything the device contains as a child (partitions) that is mounted, or
 # any holder (LVM PV, MD member, crypt), disqualifies it.
@@ -155,10 +183,21 @@ has_content=0
 [[ -n "$existing_type" || -n "$existing_pt" ]] && has_content=1
 
 # Already ours and already set up? Then this is a re-run: converge, don't erase.
+#
+# A matching LABEL alone is NOT sufficient evidence — the label is a
+# `--label` argument and anyone's ext4 volume could carry it. Adoption
+# additionally requires that /etc/fstab already references THIS filesystem's
+# UUID for THIS mountpoint, i.e. that a previous run of this very script
+# installed it. Anything else falls through to the existing-content refusal.
 already_ours=0
-if [[ "$existing_type" == "ext4" && "$existing_label" == "$FS_LABEL" ]]; then
-	already_ours=1
-	log "device already carries our ext4 filesystem labelled '${FS_LABEL}' — treating this as a RE-RUN (no format)"
+if [[ "$existing_type" == "ext4" && "$existing_label" == "$FS_LABEL" && -n "$existing_uuid" ]]; then
+	if grep -qs "^UUID=${existing_uuid}[[:space:]]\+${MOUNTPOINT}[[:space:]]" /etc/fstab; then
+		already_ours=1
+		log "device carries our ext4 filesystem (label '${FS_LABEL}', UUID ${existing_uuid}) AND /etc/fstab already binds that UUID to ${MOUNTPOINT} — genuine RE-RUN, no format"
+	else
+		warn "device carries an ext4 filesystem labelled '${FS_LABEL}' (UUID ${existing_uuid}), but /etc/fstab does NOT bind that UUID to ${MOUNTPOINT}."
+		warn "A matching label is not proof that this is our disk. Treating it as EXISTING CONTENT."
+	fi
 fi
 
 if [[ $has_content -eq 1 && $already_ours -eq 0 ]]; then

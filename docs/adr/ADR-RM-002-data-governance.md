@@ -91,10 +91,25 @@ out until RM-3 splits the workloads or adds application-level encryption.
 | CBS snapshots of that disk | Tencent CBS, ap-singapore | **Yes** — inherit the disk's encryption |
 | `rm2:backup` exports (D1-D4) | COS bucket, ap-singapore | **Yes** — encrypted bucket |
 | Owner-held export copies | owner storage | **Yes** — APFS/FileVault or equivalent |
-| Runtime secrets (D5) | Tencent SSM; on the host only as a 0600 root-owned file on **tmpfs** (`/run`), never on disk | **N/A / not persisted** |
+| Runtime secrets (D5) — env **file** | Tencent SSM; on the host as a 0600 root-owned file on **tmpfs** (`/run`) | N/A — RAM only, cleared on reboot |
+| **Runtime secrets (D5) — container configuration** | Docker copies the same values into the container's config under `/var/lib/docker`, on the **shared 80 GB system disk** | **NO — that disk is unencrypted, and the values persist across reboots** |
 | **Container and proxy logs (D6)** | `/var/lib/docker` and `/var/log` on the **shared 80 GB system disk** | **NO — that disk is unencrypted** |
 
-The last row is the honest gap (ADR-RM-004 R1). It is bounded by this ADR's existing
+**Two honest gaps, not one.**
+
+The **D5 container-configuration row** (ADR-RM-004 R9) is the more serious: because
+`src/config.ts` reads credentials from the environment, Docker necessarily stores
+them in the container's configuration on the unencrypted shared disk, readable with
+`docker inspect`. The tmpfs env file avoids a *second* persistent copy; it does not
+avoid this one. **Anyone with root or Docker access on `daoportal-prod-sg` can read
+every backend credential.** Operational rules that follow, and that are binding:
+`docker inspect` output must never enter a log, a ledger row, or chat; host root
+access is treated as equivalent to credential disclosure and triggers the rotation
+and incident paths below; and the D5 rotation cadence is unchanged. Eliminating this
+requires file-based secret delivery, which needs an application change and is an
+**RM-3 item** alongside the workload split.
+
+The **D6 log row** (ADR-RM-004 R1) is bounded by this ADR's existing
 D6 rule — logs carry **metadata only**: timestamps, route names, status codes,
 latency, job IDs, correlation IDs, truncated error types; never payloads, prompts,
 report bodies, corpus text, credentials, or key-bearing URLs. Log **volume** is now

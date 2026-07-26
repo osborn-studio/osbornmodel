@@ -30,22 +30,28 @@
 # Required:
 #   --image REF          Digest-pinned TCR image reference. Tags are REFUSED.
 #                        May also be supplied as $OSBORNMODEL_IMAGE.
-#   --env-command CMD    Shell command that WRITES DOTENV LINES TO STDOUT by
-#                        reading Tencent Secrets Manager. Its stdout is
-#                        redirected straight into the 0600 env file; it is
-#                        never captured into a variable and never echoed.
-#                        It must contain NO secret values — it is a *read*
-#                        command (see the runbook's one-JSON-credential
-#                        recipe). May also be supplied as
+#   --env-command-file F PREFERRED. A root-owned 0600 file whose contents are
+#                        the shell command that WRITES DOTENV LINES TO STDOUT
+#                        by reading Tencent Secrets Manager. Preferred over
+#                        --env-command because a command passed as an argument
+#                        appears in the world-readable /proc/<pid>/cmdline of
+#                        this script and of its child shell.
+#   --env-command CMD    Same, inline. Accepted for convenience but it must
+#                        contain NO secret value — it is a *read* command (see
+#                        the runbook's one-JSON-credential recipe). The script
+#                        cannot enforce that, which is exactly why the file
+#                        form is preferred. May also be supplied as
 #                        $OSBORNMODEL_ENV_COMMAND.
+#   --daoportal-probe URL  DaoPortal's own public endpoint, probed BEFORE and
+#                        AFTER the deploy. REQUIRED unless
+#                        --no-daoportal-probe is passed deliberately.
 #
 # Options:
 #   --dry-run            Print every intended action; execute no mutation.
 #                        Read-only verification still runs, so a dry run is a
 #                        genuine pre-flight, not a simulation.
-#   --daoportal-probe URL  DaoPortal's own public endpoint. Probed BEFORE and
-#                        AFTER the deploy to prove OsbornModel never broke it.
-#                        Strongly recommended.
+#   --no-daoportal-probe Deliberately skip the DaoPortal impact proof. Only for
+#                        a host where DaoPortal is already known-down.
 #   --expect-instance ID Expected CVM InstanceId (default: ins-cyx2yhye).
 #   --expect-hostname H  Expected hostname; used ONLY when the instance
 #                        metadata service is unreachable.
@@ -83,12 +89,27 @@ readonly METADATA_URL_IP="http://169.254.0.23/latest/meta-data/instance-id"
 # Limits asserted post-start; keep in step with docker-compose.yml.
 readonly EXPECT_NANO_CPUS=1500000000     # 1.5 CPU
 readonly EXPECT_MEMORY_BYTES=2147483648  # 2 GiB
+readonly EXPECT_PIDS_LIMIT=256
+readonly EXPECT_CPU_QUOTA=1.5            # for the host-headroom gate
 readonly READY_TIMEOUT_S=120
+# Free space required on the SHARED system disk BEFORE pulling an image.
+# Image layers and container metadata land on that 80 GB disk, which
+# DaoPortal also depends on; running it dry is a DaoPortal outage.
+readonly MIN_ROOT_FREE_MB_PRE=5120       # 5 GiB before the pull
+readonly MIN_ROOT_FREE_MB_POST=2048      # 2 GiB hard floor afterwards
+readonly MIN_HOST_AVAIL_MEM_MB=2560      # our 2 GiB cap + 0.5 GiB margin
+# Docker Engine floor: older engines mishandled host-IP-scoped published
+# ports in some iptables configurations, which would defeat mitigation 5.
+readonly MIN_DOCKER_MAJOR=24
 
 IMAGE="${OSBORNMODEL_IMAGE:-}"
 ENV_COMMAND="${OSBORNMODEL_ENV_COMMAND:-}"
+ENV_COMMAND_FILE=""
 DRY_RUN=0
 DAOPORTAL_PROBE=""
+NO_DAOPORTAL_PROBE=0
+PREVIOUS_IMAGE=""
+DEPLOY_COMMITTED=0
 EXPECT_INSTANCE="ins-cyx2yhye"
 EXPECT_HOSTNAME=""
 DATA_ROOT="/var/lib/osbornmodel"
@@ -127,7 +148,9 @@ while [[ $# -gt 0 ]]; do
 	case "$1" in
 		--image)            [[ $# -ge 2 ]] || usage_die "--image needs a value";            IMAGE="$2"; shift 2 ;;
 		--env-command)      [[ $# -ge 2 ]] || usage_die "--env-command needs a value";      ENV_COMMAND="$2"; shift 2 ;;
+		--env-command-file) [[ $# -ge 2 ]] || usage_die "--env-command-file needs a value"; ENV_COMMAND_FILE="$2"; shift 2 ;;
 		--daoportal-probe)  [[ $# -ge 2 ]] || usage_die "--daoportal-probe needs a value";  DAOPORTAL_PROBE="$2"; shift 2 ;;
+		--no-daoportal-probe) NO_DAOPORTAL_PROBE=1; shift ;;
 		--expect-instance)  [[ $# -ge 2 ]] || usage_die "--expect-instance needs a value";  EXPECT_INSTANCE="$2"; shift 2 ;;
 		--expect-hostname)  [[ $# -ge 2 ]] || usage_die "--expect-hostname needs a value";  EXPECT_HOSTNAME="$2"; shift 2 ;;
 		--data-root)        [[ $# -ge 2 ]] || usage_die "--data-root needs a value";        DATA_ROOT="$2"; shift 2 ;;
@@ -139,20 +162,43 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 
-[[ -n "$IMAGE" ]]       || usage_die "--image (or \$OSBORNMODEL_IMAGE) is required"
-[[ -n "$ENV_COMMAND" ]] || usage_die "--env-command (or \$OSBORNMODEL_ENV_COMMAND) is required"
+[[ -n "$IMAGE" ]] || usage_die "--image (or \$OSBORNMODEL_IMAGE) is required"
+if [[ -n "$ENV_COMMAND_FILE" ]]; then
+	[[ -z "$ENV_COMMAND" ]] || usage_die "pass --env-command-file OR --env-command, not both"
+	[[ -f "$ENV_COMMAND_FILE" ]] || usage_die "--env-command-file not found: ${ENV_COMMAND_FILE}"
+	ENV_COMMAND="$(cat "$ENV_COMMAND_FILE")"
+	[[ -n "$ENV_COMMAND" ]] || usage_die "--env-command-file is empty"
+fi
+[[ -n "$ENV_COMMAND" ]] || usage_die "--env-command-file (preferred) or --env-command (or \$OSBORNMODEL_ENV_COMMAND) is required"
 [[ "$EXPECT_UID" =~ ^[0-9]+$ ]] || usage_die "--uid must be numeric"
 [[ -f "$COMPOSE_FILE" ]] || die "compose file not found next to this script: ${COMPOSE_FILE}"
+
+# The DaoPortal impact proof is the single most important safety gate on this
+# host, so skipping it must be a deliberate, explicit act rather than an
+# omission. Fail closed on the omission.
+if [[ -z "$DAOPORTAL_PROBE" && $NO_DAOPORTAL_PROBE -eq 0 ]]; then
+	usage_die "--daoportal-probe URL is REQUIRED (this host runs DaoPortal production). Pass --no-daoportal-probe only if you deliberately intend to deploy without the impact proof."
+fi
+[[ -z "$DAOPORTAL_PROBE" || $NO_DAOPORTAL_PROBE -eq 0 ]] \
+	|| usage_die "pass --daoportal-probe OR --no-daoportal-probe, not both"
 
 # ---------------------------------------------------------------------
 # 1. Environment gates
 # ---------------------------------------------------------------------
 step "1/12 environment"
-require_cmd docker curl findmnt lsblk stat id awk grep sed
+# `ss` is REQUIRED, not optional: it is what proves the loopback-only binding
+# at the kernel level. Silently skipping that assertion would turn mitigation
+# 5 into a claim rather than a check.
+require_cmd docker curl findmnt lsblk stat id awk grep sed ss df
 docker compose version >/dev/null 2>&1 || die "\`docker compose\` (v2) is required"
 [[ "$(id -u)" -eq 0 ]] || die "must run as root (sudo): the env file is written 0600 root-owned into ${ENV_DIR}"
 log "docker: $(docker --version)"
 log "compose: $(docker compose version --short 2>/dev/null || echo unknown)"
+
+docker_major="$(docker version --format '{{.Server.Version}}' 2>/dev/null | awk -F. '{print $1}')"
+[[ "$docker_major" =~ ^[0-9]+$ ]] || die "could not read the Docker Engine version. REFUSING."
+[[ "$docker_major" -ge "$MIN_DOCKER_MAJOR" ]] \
+	|| die "Docker Engine major version ${docker_major} < ${MIN_DOCKER_MAJOR}. REFUSING — older engines mishandled host-IP-scoped published ports in some iptables configurations, which would defeat the loopback-only guarantee."
 [[ $DRY_RUN -eq 1 ]] && log "MODE: --dry-run — no mutation will be performed"
 
 # ---------------------------------------------------------------------
@@ -253,26 +299,27 @@ log "image: ${IMAGE}"
 # 5. Port 8990 must be free (or already ours) — never steal a DaoPortal port
 # ---------------------------------------------------------------------
 step "5/12 port availability"
-if command -v ss >/dev/null 2>&1; then
-	listeners="$(ss -ltnH "sport = :${PORT}" 2>/dev/null || true)"
-	if [[ -n "$listeners" ]]; then
-		if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
-			log "port ${PORT} is held by our existing ${CONTAINER} — re-deploy, fine"
-		else
-			printf '%s\n' "$listeners" >&2
-			die "port ${PORT} is already in use by a process that is NOT ${CONTAINER}. REFUSING — it may belong to DaoPortal."
-		fi
+listeners="$(ss -ltnH "sport = :${PORT}" 2>/dev/null || true)"
+if [[ -n "$listeners" ]]; then
+	if docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
+		log "port ${PORT} is held by our existing ${CONTAINER} — re-deploy, fine"
 	else
-		log "port ${PORT} is free"
+		printf '%s\n' "$listeners" >&2
+		die "port ${PORT} is already in use by a process that is NOT ${CONTAINER}. REFUSING — it may belong to DaoPortal."
 	fi
 else
-	warn "\`ss\` not available — skipping the pre-bind port check (the post-start binding assertion in step 10 still runs)"
+	log "port ${PORT} is free"
 fi
 
 # ---------------------------------------------------------------------
-# 6. DaoPortal baseline — prove it was healthy BEFORE we touched anything
+# 6. Host baseline — DaoPortal health AND measured headroom
 # ---------------------------------------------------------------------
-step "6/12 DaoPortal baseline"
+# The resource limits in the Compose file are sized from the HOST TOTAL
+# (4 vCPU / 8 GiB), not from DaoPortal's measured usage. That is only safe if
+# the host demonstrably has our budget free at deploy time, so measure it and
+# refuse if it does not. The runbook additionally requires a longer
+# observation window before the first deploy.
+step "6/12 host baseline and headroom"
 daoportal_probe() {
 	curl -fsS -o /dev/null -w '%{http_code}' --max-time 10 "$DAOPORTAL_PROBE" 2>/dev/null || echo "000"
 }
@@ -282,10 +329,39 @@ if [[ -n "$DAOPORTAL_PROBE" ]]; then
 	[[ "$DAOPORTAL_BEFORE" =~ ^[23] ]] \
 		|| die "DaoPortal is NOT healthy before we start (HTTP ${DAOPORTAL_BEFORE}). REFUSING — never deploy on top of an existing incident."
 else
-	warn "no --daoportal-probe given: the before/after DaoPortal impact proof will be SKIPPED. Supply it."
+	warn "--no-daoportal-probe was passed DELIBERATELY: this deploy has NO DaoPortal impact proof."
 fi
+
+host_cpus="$(getconf _NPROCESSORS_ONLN)"
+avail_mem_mb="$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)"
+load15="$(awk '{print $3}' /proc/loadavg)"
+root_free_mb="$(df -Pm / | awk 'NR==2{print $4}')"
+log "host: ${host_cpus} vCPU · MemAvailable ${avail_mem_mb} MiB · load15 ${load15} · / free ${root_free_mb} MiB"
+
+# Memory: the host must have our entire 2 GiB cap free (plus margin) BEFORE we
+# start, otherwise starting is itself the thing that pressures DaoPortal.
+[[ "$avail_mem_mb" -ge "$MIN_HOST_AVAIL_MEM_MB" ]] \
+	|| die "only ${avail_mem_mb} MiB of host memory available; require >= ${MIN_HOST_AVAIL_MEM_MB} MiB before claiming a 2 GiB limit. REFUSING — DaoPortal is using more than this design assumed (ADR-RM-004 R7)."
+
+# CPU: the 15-minute load average is the cheapest available proxy for
+# DaoPortal's sustained demand. Require our 1.5-CPU quota to still fit.
+cpu_ok="$(awk -v l="$load15" -v c="$host_cpus" -v q="$EXPECT_CPU_QUOTA" 'BEGIN{print (l + q <= c) ? 1 : 0}')"
+[[ "$cpu_ok" == "1" ]] \
+	|| die "15-minute load average ${load15} on ${host_cpus} vCPU leaves less than our ${EXPECT_CPU_QUOTA}-CPU quota free. REFUSING — deploying now would put OsbornModel and DaoPortal into sustained contention (ADR-RM-004 R7)."
+
+# Shared system disk: gate BEFORE the pull, because image layers land there.
+[[ "$root_free_mb" -ge "$MIN_ROOT_FREE_MB_PRE" ]] \
+	|| die "only ${root_free_mb} MiB free on the SHARED system disk; require >= ${MIN_ROOT_FREE_MB_PRE} MiB before pulling an image. REFUSING — filling that disk is a DaoPortal outage."
+
 docker_baseline="$(docker ps --format '{{.Names}}' | grep -vx "$CONTAINER" | sort || true)"
 log "other containers running: $(printf '%s' "$docker_baseline" | tr '\n' ' ')"
+log "current per-container resource use (evidence for the runbook's baseline):"
+docker stats --no-stream --format '  {{.Name}}\tCPU {{.CPUPerc}}\tMEM {{.MemUsage}} ({{.MemPerc}})\tPIDS {{.PIDs}}' 2>/dev/null || warn "docker stats unavailable"
+
+# Remember what is running now, so a failed deploy can be rolled back to it
+# rather than merely torn down.
+PREVIOUS_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
+[[ -n "$PREVIOUS_IMAGE" ]] && log "previous deployed image (rollback target): ${PREVIOUS_IMAGE}"
 
 # ---------------------------------------------------------------------
 # 7. Pull the image and verify the digest actually landed
@@ -322,7 +398,14 @@ else
 	env_tmp="$(mktemp "${ENV_DIR}/.env.XXXXXX")"
 	# shellcheck disable=SC2064  # expand env_tmp now: the trap must clean up THIS file
 	trap "rm -f -- '${env_tmp}'" EXIT
-	if ! bash -c "$ENV_COMMAND" >"$env_tmp" 2>/dev/null; then
+	# Pass the command through the ENVIRONMENT, not argv: on Linux
+	# /proc/<pid>/cmdline is world-readable while /proc/<pid>/environ is
+	# readable only by the process owner (root here). This narrows the
+	# exposure of the command string — which still must contain no secret
+	# value; prefer --env-command-file so it never reaches this script's own
+	# argv either.
+	if ! OSBORNMODEL_ENV_COMMAND="$ENV_COMMAND" \
+		bash -c 'eval "$OSBORNMODEL_ENV_COMMAND"' >"$env_tmp" 2>/dev/null; then
 		die "the env command failed (its output was discarded). Check the SSM credential name and the host's tccli/CAM identity. REFUSING."
 	fi
 	chmod 0600 "$env_tmp"; chown root:root "$env_tmp"
@@ -370,24 +453,66 @@ if [[ $DRY_RUN -eq 1 ]]; then
 	step "DRY RUN COMPLETE — all read-only gates passed"
 	exit 0
 fi
+# ---------------------------------------------------------------------
+# TRANSACTIONAL BOUNDARY — everything after `up` is covered by a withdrawal
+# ---------------------------------------------------------------------
+# Without this, ANY failed assertion below (limits, binding, network, mount,
+# readiness, auth guard, container-set change) would exit while leaving a new
+# or half-updated container RUNNING on DaoPortal's production host. The trap
+# rolls back to the previously deployed image if there was one, and otherwise
+# removes the stack entirely. It is cleared once the deploy is fully proven.
+withdraw() {
+	local rc=$?
+	[[ $DEPLOY_COMMITTED -eq 1 ]] && return 0
+	warn "a post-start gate FAILED (exit ${rc}) — withdrawing OsbornModel so it cannot affect DaoPortal"
+	# Preserve evidence before tearing anything down. Root-only file: the
+	# application's logging contract is metadata-only, but the deploy layer
+	# does not enforce redaction, so this never goes to the terminal.
+	local logfile
+	logfile="${ENV_DIR}/failed-deploy-$(date -u +%Y%m%dT%H%M%SZ).log"
+	if install -d -m 0700 -o root -g root "$ENV_DIR" 2>/dev/null; then
+		( umask 077; docker logs --tail 200 "$CONTAINER" >"$logfile" 2>&1 ) || true
+		warn "container logs saved for diagnosis (root-only, tmpfs): ${logfile}"
+	fi
+	if [[ -n "$PREVIOUS_IMAGE" ]]; then
+		warn "rolling back to the previously deployed image: ${PREVIOUS_IMAGE}"
+		OSBORNMODEL_IMAGE="$PREVIOUS_IMAGE" OSBORNMODEL_ENV_FILE="$ENV_FILE" \
+			docker compose -p "$PROJECT" -f "$COMPOSE_FILE" up -d "$SERVICE" \
+			|| warn "ROLLBACK FAILED — stop ${CONTAINER} by hand immediately"
+	else
+		warn "no previous deployment existed — removing the stack entirely"
+		compose down --remove-orphans || warn "compose down FAILED — stop ${CONTAINER} by hand immediately"
+	fi
+	if [[ -n "$DAOPORTAL_PROBE" ]]; then
+		warn "DaoPortal after withdrawal: HTTP $(daoportal_probe)"
+	fi
+	return 0
+}
+trap withdraw EXIT
+
 compose up -d --remove-orphans "$SERVICE"
 
 # ---------------------------------------------------------------------
 # 10. Assert the isolation mitigations ACTUALLY landed
 # ---------------------------------------------------------------------
 # A limit that Compose silently ignored is worse than no limit, because the
-# runbook would claim protection that does not exist. Read them back.
+# runbook would claim protection that does not exist. Read them back, and
+# compare for EQUALITY — "some limit was applied" is not the guarantee the
+# ADR makes; a mistakenly applied PidsLimit of 100000 must fail here.
 step "10/12 isolation assertions"
 nano_cpus="$(docker inspect --format '{{.HostConfig.NanoCpus}}' "$CONTAINER")"
 mem_bytes="$(docker inspect --format '{{.HostConfig.Memory}}' "$CONTAINER")"
 pids_limit="$(docker inspect --format '{{.HostConfig.PidsLimit}}' "$CONTAINER")"
-log "effective limits: NanoCpus=${nano_cpus} Memory=${mem_bytes} PidsLimit=${pids_limit}"
+readonly_rootfs="$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$CONTAINER")"
+log "effective limits: NanoCpus=${nano_cpus} Memory=${mem_bytes} PidsLimit=${pids_limit} ReadonlyRootfs=${readonly_rootfs}"
 [[ "$nano_cpus" == "$EXPECT_NANO_CPUS" ]] \
 	|| die "CPU limit not applied (NanoCpus=${nano_cpus}, expected ${EXPECT_NANO_CPUS}). REFUSING — OsbornModel would compete with DaoPortal unbounded."
 [[ "$mem_bytes" == "$EXPECT_MEMORY_BYTES" ]] \
 	|| die "memory limit not applied (Memory=${mem_bytes}, expected ${EXPECT_MEMORY_BYTES}). REFUSING — a leak could OOM the host and kill DaoPortal."
-[[ "$pids_limit" -gt 0 ]] \
-	|| die "PID limit not applied. REFUSING."
+[[ "$pids_limit" == "$EXPECT_PIDS_LIMIT" ]] \
+	|| die "PID limit is ${pids_limit}, expected exactly ${EXPECT_PIDS_LIMIT}. REFUSING."
+[[ "$readonly_rootfs" == "true" ]] \
+	|| die "the container's root filesystem is writable. REFUSING — an unbounded writable layer on the SHARED system disk is a DaoPortal outage vector."
 
 # Loopback-only publication, asserted twice: from Docker's own view of the
 # binding, and from the kernel's listening sockets.
@@ -395,13 +520,16 @@ bind_ip="$(docker inspect --format '{{range $p, $conf := .HostConfig.PortBinding
 log "published host IP: ${bind_ip:-<none>}"
 [[ "$bind_ip" == "127.0.0.1" ]] \
 	|| die "port ${PORT} is published on '${bind_ip}', not 127.0.0.1. REFUSING — Docker's DNAT rules bypass host firewalls, so this would be reachable from the internet."
-if command -v ss >/dev/null 2>&1; then
-	if ss -ltnH "sport = :${PORT}" | awk '{print $4}' | grep -Ev '^(127\.0\.0\.1|\[::1\]):' | grep -q .; then
-		ss -ltnH "sport = :${PORT}" >&2
-		die "a non-loopback listener exists on port ${PORT}. REFUSING."
-	fi
-	log "kernel listeners on ${PORT}: loopback only ✔"
+if ss -ltnH "sport = :${PORT}" | awk '{print $4}' | grep -Ev '^(127\.0\.0\.1|\[::1\]):' | grep -q .; then
+	ss -ltnH "sport = :${PORT}" >&2
+	die "a non-loopback listener exists on port ${PORT}. REFUSING."
 fi
+log "kernel listeners on ${PORT}: loopback only ✔"
+# NOTE: this proves the binding from INSIDE the host. It does NOT prove
+# off-host unreachability, which also depends on security group
+# sg-8vvmtet2 having no 8990 rule. The runbook requires an OFF-HOST
+# reachability test (§J row 11) and an [OWNER] re-read of the security group
+# policies; neither can be performed from this script.
 
 net_id="$(docker inspect --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$CONTAINER" | tr -d ' ')"
 [[ "$net_id" == "osbornmodel_net" ]] \
@@ -426,8 +554,12 @@ while (( SECONDS < deadline )); do
 	fi
 	sleep 3
 done
+# On failure the withdrawal trap saves container logs to a root-only tmpfs
+# file. They are deliberately NOT printed here: the application's logging
+# contract is metadata-only, but this deploy layer does not enforce redaction
+# and must not make an unconditional claim about someone else's output.
 printf '%s' "$ready_body" | grep -q '"ready":[[:space:]]*true' \
-	|| { docker logs --tail 50 "$CONTAINER" >&2 || true; die "/ready did not report ready:true within ${READY_TIMEOUT_S}s. REFUSING."; }
+	|| die "/ready did not report ready:true within ${READY_TIMEOUT_S}s. REFUSING. (If the container exited with EROFS, a dependency wants a writable path — see the runbook's read_only note; do NOT simply drop read_only.)"
 log "/ready: ready ✔"
 
 if printf '%s' "$ready_body" | grep -q '"bridgeExpired":[[:space:]]*true'; then
@@ -469,23 +601,34 @@ fi
 log "other containers unchanged ✔"
 
 if [[ -n "$DAOPORTAL_PROBE" ]]; then
-	daoportal_after="$(daoportal_probe)"
-	log "DaoPortal ${DAOPORTAL_PROBE} -> HTTP ${daoportal_after} (after)"
-	if [[ ! "$daoportal_after" =~ ^[23] ]]; then
-		warn "DAOPORTAL DEGRADED (${DAOPORTAL_BEFORE} -> ${daoportal_after}). Withdrawing OsbornModel automatically."
-		compose down --remove-orphans || warn "compose down failed — stop ${CONTAINER} by hand"
-		recheck="$(daoportal_probe)"
-		warn "DaoPortal after withdrawal: HTTP ${recheck}"
-		die "deploy withdrawn because DaoPortal degraded. If DaoPortal is still unhealthy, this deploy is NOT the cause — escalate to the DaoPortal owner."
-	fi
-	log "DaoPortal unaffected ✔"
+	# Sample rather than probe once: a single request cannot distinguish a
+	# healthy service from an intermittently failing one.
+	daoportal_fail=0
+	for _ in 1 2 3 4 5; do
+		daoportal_after="$(daoportal_probe)"
+		[[ "$daoportal_after" =~ ^[23] ]] || daoportal_fail=$(( daoportal_fail + 1 ))
+		sleep 2
+	done
+	log "DaoPortal ${DAOPORTAL_PROBE} -> last HTTP ${daoportal_after}, ${daoportal_fail}/5 failures (after)"
+	[[ "$daoportal_fail" -eq 0 ]] \
+		|| die "DAOPORTAL DEGRADED (${DAOPORTAL_BEFORE} before -> ${daoportal_fail}/5 failing now). The withdrawal trap is rolling OsbornModel back. If DaoPortal stays unhealthy afterwards this deploy is NOT the cause — escalate to the DaoPortal owner."
+	log "DaoPortal unaffected (5/5 healthy) ✔"
 fi
 
 free_mem="$(awk '/MemAvailable/{printf "%d", $2/1024}' /proc/meminfo)"
 root_free="$(df -Pm / | awk 'NR==2{print $4}')"
 log "host headroom: ${free_mem} MiB RAM available, ${root_free} MiB free on /"
+# Hard floor on the SHARED system disk: below this, DaoPortal is genuinely at
+# risk and the deploy must not stand.
+[[ "$root_free" -ge "$MIN_ROOT_FREE_MB_POST" ]] \
+	|| die "only ${root_free} MiB free on the SHARED system disk after deploying (floor ${MIN_ROOT_FREE_MB_POST} MiB). REFUSING — remove unused images with an explicit \`docker image rm <digest>\` (never \`prune\`) and retry."
+[[ "$root_free" -ge "$MIN_ROOT_FREE_MB_PRE" ]] \
+	|| warn "less than ${MIN_ROOT_FREE_MB_PRE} MiB free on the shared system disk — remove superseded image digests soon"
 [[ "$free_mem" -ge 1024 ]] || warn "less than 1 GiB RAM available on the host — review DaoPortal's headroom"
-[[ "$root_free" -ge 5120 ]] || warn "less than 5 GiB free on the shared system disk — review log/image growth"
+
+# Everything proved. Commit the deployment and disarm the withdrawal trap.
+DEPLOY_COMMITTED=1
+trap - EXIT
 
 cat <<SUMMARY
 
