@@ -63,9 +63,9 @@ export function parseBridgeExpiry(raw: string): BridgeExpirySpec {
     const r = o.renewal as Record<string, unknown>;
     if (
       typeof r !== "object" || r === null ||
-      typeof r.date !== "string" || !ISO_DATE.test(r.date) ||
+      !isRealIsoDate(r.date) ||
       typeof r.reason !== "string" || r.reason.trim() === "" ||
-      typeof r.newExpiryDate !== "string" || !ISO_DATE.test(r.newExpiryDate)
+      !isRealIsoDate(r.newExpiryDate)
     ) {
       throw new Error("bridge-expiry.json：renewal 块必须包含 date/reason/newExpiryDate（ISO 日期 + 非空理由）");
     }

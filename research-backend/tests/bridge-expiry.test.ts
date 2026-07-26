@@ -55,6 +55,12 @@ describe("parseBridgeExpiry", () => {
         '{"cutoverDate":"2026-08-01","expiryDate":"2026-12-15","renewedOnce":true,"renewal":{"date":"2026-10-25","reason":"x","newExpiryDate":"2026-12-15"}}',
       ),
     ).toThrow(/45/);
+    // 续期块内日期也必须是真实日历日（round-2 P2：renewal.date 不得用伪日期）
+    expect(() =>
+      parseBridgeExpiry(
+        '{"cutoverDate":"2026-08-01","expiryDate":"2026-12-14","renewedOnce":true,"renewal":{"date":"9999-99-99","reason":"x","newExpiryDate":"2026-12-14"}}',
+      ),
+    ).toThrow();
     // 续期必须晚于基线（否则不是续期）
     expect(() =>
       parseBridgeExpiry(
