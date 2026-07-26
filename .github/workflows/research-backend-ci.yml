@@ -128,10 +128,21 @@ jobs:
           set -euo pipefail
           IMG=research-backend-ci:${{ github.sha }}
           docker volume create rb-ci-data
+          # Providers must be NON-mock: the image runs NODE_ENV=production, where
+          # src/provider-guard.ts refuses mock/absent providers (exit 78) so a
+          # misconfigured deployment can never come up green serving fake research.
+          # These are fixture values only — no real credential. The LLM base URLs
+          # point at a closed loopback port so the fixture job fails fast with no
+          # egress; the job ROW (which is what the volume contract asserts) is
+          # written at enqueue time and persists regardless of job outcome.
           start_container() {
             docker run -d --name rb-ci -p 18990:8990 \
               -e BACKEND_API_KEY=ci-fixture-key \
-              -e PRIMARY_PROVIDER=mock -e VERIFIER_PROVIDER=mock -e SEARCH_PROVIDER=none \
+              -e PRIMARY_PROVIDER=openai-compat -e PRIMARY_API_KEY=ci-fixture-not-a-real-key \
+              -e PRIMARY_BASE_URL=http://127.0.0.1:9 \
+              -e VERIFIER_PROVIDER=openai-compat -e VERIFIER_API_KEY=ci-fixture-not-a-real-key \
+              -e VERIFIER_BASE_URL=http://127.0.0.1:9 \
+              -e SEARCH_PROVIDER=tavily -e SEARCH_API_KEY=ci-fixture-not-a-real-key \
               -v rb-ci-data:/var/lib/osbornmodel \
               "$IMG"
           }
@@ -166,3 +177,39 @@ jobs:
           echo "volume persistence + graceful SIGTERM verified"
           docker rm -f rb-ci
           docker volume rm rb-ci-data
+
+      # Container-level regression gate for the fail-open observed on the staged
+      # RM-2 image: a container with mock (or simply absent) providers came up
+      # fully green — healthy, /ready 200 — while serving MOCK research as real
+      # financial analysis. The production image must now REFUSE to start.
+      - name: Container refuses mock/absent providers (fail-open regression gate)
+        run: |
+          set -euo pipefail
+          IMG=research-backend-ci:${{ github.sha }}
+          assert_refused() {
+            local name="$1"; shift
+            local code logs
+            docker run --name "$name" -p 18991:8990 "$@" "$IMG" >/dev/null 2>&1 || true
+            code=$(docker inspect -f '{{.State.ExitCode}}' "$name")
+            logs=$(docker logs "$name" 2>&1)
+            docker rm -f "$name" >/dev/null
+            if [ "$code" != "78" ]; then
+              echo "::error::$name: expected exit 78 (EX_CONFIG), got $code"; echo "$logs"; exit 1
+            fi
+            if ! grep -q '\[startup\] FATAL config' <<<"$logs"; then
+              echo "::error::$name: exited 78 but not on the config guard"; echo "$logs"; exit 1
+            fi
+            if grep -q 'research-backend :' <<<"$logs"; then
+              echo "::error::$name: startup banner printed — it reached serve()"; echo "$logs"; exit 1
+            fi
+            echo "$name refused as required (exit 78 on the config guard, never served)"
+          }
+          # (a) no provider configuration at all — the exact live observation
+          assert_refused rb-ci-noprov -e BACKEND_API_KEY=ci-fixture-key
+          # (b) explicit mock providers
+          assert_refused rb-ci-mock -e BACKEND_API_KEY=ci-fixture-key \
+            -e PRIMARY_PROVIDER=mock -e VERIFIER_PROVIDER=mock -e SEARCH_PROVIDER=mock
+          if curl -fsS --max-time 3 http://127.0.0.1:18991/ready >/dev/null 2>&1; then
+            echo "::error::something answered /ready on 18991 — a refused container served traffic"; exit 1
+          fi
+          echo "mock-provider fail-open regression gate passed"

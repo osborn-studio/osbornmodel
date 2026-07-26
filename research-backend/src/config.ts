@@ -1,4 +1,5 @@
 import { DEFAULT_DATA_ROOT, resolveProductionDbPath } from "./db-path-guard";
+import { assertProductionProviders } from "./provider-guard";
 
 export interface ProviderConfig {
   provider: string;
@@ -81,6 +82,19 @@ export function loadConfig(env: Env = process.env): Config {
   }
   if (cfg.search.provider === "router" && !cfg.search.braveSearchKey) {
     throw new Error("SEARCH_PROVIDER=router 需要 BRAVE_SEARCH_API_KEY（answer/anysearch key 可选）");
+  }
+
+  // RM-2 Gate B2（ledger `rm2-BLOCKER-mock-provider-not-fail-closed`）：以上断言只覆盖
+  // 「配置自相矛盾」，对「配置被省略」永不触发 —— 忘配 PRIMARY_API_KEY 的生产实例会带着
+  // mock provider 完全变绿并对外提供假研究。生产模式下把 mock/缺省/无搜索升级为硬性拒绝。
+  // 生产信号复用 db-path-guard 的同一个 `production`（NODE_ENV=production），不新造第二套。
+  // 传入的是【解析后】的 search provider，故"未设置且无任何搜索 key ⇒ none"同样被拒。
+  if (production) {
+    assertProductionProviders({
+      PRIMARY_PROVIDER: env.PRIMARY_PROVIDER,
+      VERIFIER_PROVIDER: env.VERIFIER_PROVIDER,
+      SEARCH_PROVIDER: cfg.search.provider,
+    });
   }
   return cfg;
 }

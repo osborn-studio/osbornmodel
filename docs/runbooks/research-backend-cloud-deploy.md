@@ -115,7 +115,7 @@ CVM only). Set, by name (per `research-backend/src/config.ts`):
 Required:
 
 - `BACKEND_API_KEY` — newly generated high-entropy bearer for this deployment.
-- `NODE_ENV` = `production` (activates the db-path guard).
+- `NODE_ENV` = `production` (activates the db-path guard **and the provider guard**).
 - `DATABASE_PATH` = `/var/lib/osbornmodel/research.db`.
 - `DATA_ROOT` = `/var/lib/osbornmodel`.
 
@@ -132,6 +132,22 @@ Search providers (Brave-first router per 2026-07-14 owner decision):
   `SEARCH_API_KEY` (legacy tavily only).
 
 Optional tuning: `PORT` (default 8990), `JOB_TIMEOUT_MS`, `JOB_CONCURRENCY`.
+
+**Provider guard (fail-closed, `src/provider-guard.ts`).** Under `NODE_ENV=production`
+the three provider variables above are **mandatory and may not be mock**:
+`PRIMARY_PROVIDER` / `VERIFIER_PROVIDER` unset (they would default to `mock`) or set to
+`mock`, and a search provider resolving to `mock` or `none` (i.e. `SEARCH_PROVIDER`
+unset with no `BRAVE_SEARCH_API_KEY` / `SEARCH_API_KEY`), are each a **hard startup
+refusal**: one `[startup] FATAL config …` line naming the offending variable, then
+`exit 78`. The process never reaches `serve()`, so `/ready` cannot return 200 on a
+misconfigured instance. This closes the observed fail-open where a container with no
+provider env came up fully green while serving mock research as real analysis.
+
+**Container memory flags (deploy time — not in any file in this repo).** Run the
+container with `--memory=768m --memory-swap=768m --memory-reservation=256m`. Equal
+`--memory-swap` and `--memory` disables swap for the container, so OOM is deterministic
+and a runaway cannot consume the host's shared swap and thrash the co-resident
+`work-monitor` before the OOM killer acts (observed default: `MemorySwap` = 2× memory).
 
 Rules:
 
