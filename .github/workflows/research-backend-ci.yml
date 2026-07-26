@@ -15,6 +15,11 @@ on:
     paths:
       - "research-backend/**"
       - ".github/workflows/research-backend-ci.yml"
+  # ADR-RM-003 daily scheduled proof: once the bridge expires, this produces a
+  # visible red run on main EVERY DAY even with zero pushes/PRs (the required-check
+  # freeze alone only bites when someone tries to merge).
+  schedule:
+    - cron: "0 6 * * *"
 
 concurrency:
   group: rb-ci-${{ github.ref }}
@@ -63,6 +68,15 @@ jobs:
         working-directory: research-backend
         run: npm test
 
+      # RM-2 / ADR-RM-003: bridge-expiry gate. Null-safe: passes pre-cutover
+      # (expiryDate=null); warns within 14 days of expiry; FAILS once today >
+      # expiryDate — and because this job is a required check, an expired
+      # SQLite bridge freezes every merge until RM-3 lands or the single
+      # owner-gated renewal is recorded in research-backend/bridge-expiry.json.
+      - name: Bridge-expiry gate (ADR-RM-003)
+        working-directory: research-backend
+        run: npx tsx scripts/rm2/check-bridge-expiry.ts
+
       # Secret scan: deterministic grep deny-list over the checked-out tree.
       # (gitleaks-action@v2 needs GITHUB_TOKEN API access that this repo's
       # restricted default token does not grant — 403 Resource not accessible
@@ -91,8 +105,64 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Build-only gate: proves the production image assembles (npm ci --omit=dev,
-      # better-sqlite3 prebuilt binary resolves on linux/amd64). No push, no secrets.
-      - name: Docker build
+      # RM-2 Task 4: build the EXACT production image (digest-pinned base,
+      # non-root, entrypoint abi-gate). No push; only fixture secrets below.
+      - name: Docker build (production image)
         working-directory: research-backend
         run: docker build -t research-backend-ci:${{ github.sha }} .
+
+      - name: Image contract (non-root user, entrypoint)
+        run: |
+          set -euo pipefail
+          USER_CFG=$(docker inspect -f '{{.Config.User}}' research-backend-ci:${{ github.sha }})
+          test "$USER_CFG" = "node" || { echo "::error::image must run as node, got '$USER_CFG'"; exit 1; }
+          docker inspect -f '{{json .Config.Entrypoint}}' research-backend-ci:${{ github.sha }} | grep -q docker-entrypoint.sh
+
+      # RM-2 Task 4: persistent-volume contract. Start the production image with
+      # FIXTURE secrets only + a named volume on /var/lib/osbornmodel, prove
+      # /health + /ready (incl. bridgeExpired:false), write a fixture job through
+      # the API, gracefully stop (SIGTERM must exit 0 within the grace period),
+      # restart on the SAME volume, and prove the fixture database persisted.
+      - name: Container run — volume persistence across restart
+        run: |
+          set -euo pipefail
+          IMG=research-backend-ci:${{ github.sha }}
+          docker volume create rb-ci-data
+          start_container() {
+            docker run -d --name rb-ci -p 18990:8990 \
+              -e BACKEND_API_KEY=ci-fixture-key \
+              -e PRIMARY_PROVIDER=mock -e VERIFIER_PROVIDER=mock -e SEARCH_PROVIDER=none \
+              -v rb-ci-data:/var/lib/osbornmodel \
+              "$IMG"
+          }
+          wait_ready() {
+            for i in $(seq 1 45); do
+              if curl -fsS http://127.0.0.1:18990/health >/dev/null 2>&1 \
+                 && curl -fsS http://127.0.0.1:18990/ready | grep -q '"ready":true'; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "::error::container did not become ready"; docker logs rb-ci; return 1
+          }
+          start_container
+          wait_ready
+          docker logs rb-ci 2>&1 | grep -q '\[abi-gate\] ok' || { echo "::error::abi-gate did not run before server"; docker logs rb-ci; exit 1; }
+          curl -fsS http://127.0.0.1:18990/ready | grep -q '"bridgeExpired":false'
+          JOB=$(curl -fsS -X POST http://127.0.0.1:18990/jobs \
+            -H "Authorization: Bearer ci-fixture-key" -H "Content-Type: application/json" \
+            -d '{"companyName":"CI Volume Fixture Co"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["jobId"])')
+          echo "fixture job: $JOB"
+          # Graceful SIGTERM: docker stop sends SIGTERM; container must exit 0 (not 137/SIGKILL).
+          docker stop -t 30 rb-ci
+          EXIT_CODE=$(docker inspect -f '{{.State.ExitCode}}' rb-ci)
+          test "$EXIT_CODE" = "0" || { echo "::error::SIGTERM was not graceful, exit=$EXIT_CODE"; docker logs rb-ci; exit 1; }
+          docker rm rb-ci
+          # Restart on the SAME volume: the fixture database must have persisted.
+          start_container
+          wait_ready
+          curl -fsS http://127.0.0.1:18990/jobs/"$JOB" -H "Authorization: Bearer ci-fixture-key" \
+            | grep -q "CI Volume Fixture Co" || { echo "::error::fixture job lost across restart — volume contract broken"; exit 1; }
+          echo "volume persistence + graceful SIGTERM verified"
+          docker rm -f rb-ci
+          docker volume rm rb-ci-data

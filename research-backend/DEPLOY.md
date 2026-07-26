@@ -9,12 +9,18 @@
 - `BACKEND_API_KEY`：与 EdgeOne 侧一致的长随机串（`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`）
 - `PRIMARY_*` / `VERIFIER_*` / `SEARCH_*`：按实际持有的 key 配置（见 .env.example 注释）
 
-## Docker 方式（推荐）
+## Docker 方式（推荐，RM-2 容器契约）
+镜像为生产模式（`NODE_ENV=production`）：数据库路径经 `DATABASE_PATH` 供给，
+且必须落在挂载数据根 `DATA_ROOT`（默认 `/var/lib/osbornmodel`）之内；
+拒绝 `:memory:`、根外路径、相对路径与符号链接逃逸（fail-closed，exit 78）。
+持久卷必须挂到 `/var/lib/osbornmodel`（单写者约束，ADR-RM-003）。
+入口先跑 abi 门禁再起服务；SIGTERM 优雅停机（先停收新工作，超时强杀）；
+HEALTHCHECK 打 `/ready`（含 `bridgeExpired` 字段，ADR-RM-003 桥到期监控断言点）。
 ```bash
 docker build -t rf-research-backend .
 docker run -d --name rf-research \
   --env-file .env \
-  -v $(pwd)/data:/app/data \
+  -v rf-research-data:/var/lib/osbornmodel \
   -p 127.0.0.1:8990:8990 \
   --restart unless-stopped \
   rf-research-backend

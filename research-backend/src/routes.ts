@@ -29,6 +29,12 @@ export function createApp(opts: {
   search?: SearchProvider;
   /** RM-1 就绪探针。未注入视为就绪（createApp 本身在全同步 init 末端被调用）。 */
   ready?: () => boolean;
+  /**
+   * RM-2 / ADR-RM-003：SQLite 桥是否已超过 T+90 到期日。未注入视为 false。
+   * 到期后 /ready 仍 200（到期不得人为制造停机），但 bridgeExpired:true
+   * 供外部合成监控关键字断言 + 每日 scheduled proof 红灯。
+   */
+  bridgeExpired?: () => boolean;
 }): Hono {
   const app = new Hono();
 
@@ -38,7 +44,8 @@ export function createApp(opts: {
   // ready 标志在 serve() 之后同步置 true —— 任何请求可达时子系统必已全部初始化。
   app.get("/ready", (c) => {
     const ok = opts.ready ? opts.ready() : true;
-    return c.json({ ready: ok }, ok ? 200 : 503);
+    const bridgeExpired = opts.bridgeExpired ? opts.bridgeExpired() : false;
+    return c.json({ ready: ok, bridgeExpired }, ok ? 200 : 503);
   });
 
   const guard = bearerAuth({ token: opts.apiKey });
@@ -132,6 +139,11 @@ export function createApp(opts: {
   });
 
   app.post("/jobs", async (c) => {
+    // RM-2 Task 4（checker P1）：SIGTERM 排水期间拒收新工作。server.close 只停新连接，
+    // keep-alive 连接上的请求仍会到达 —— 写入口必须显式按就绪位拒绝，绝不入队后弃单。
+    if (opts.ready && !opts.ready()) {
+      return c.json({ error: "服务正在停机排水，暂不接受新任务，请稍后重试" }, 503);
+    }
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
     // 兼容旧 {companyName, notes}
     let taskType: string;

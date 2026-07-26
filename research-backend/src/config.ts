@@ -1,3 +1,5 @@
+import { DEFAULT_DATA_ROOT, resolveProductionDbPath } from "./db-path-guard";
+
 export interface ProviderConfig {
   provider: string;
   apiKey: string;
@@ -17,6 +19,10 @@ export interface Config {
   port: number;
   backendApiKey: string;
   dbPath: string;
+  /** RM-2：生产模式（NODE_ENV=production，容器内由 Dockerfile 固定）。 */
+  production: boolean;
+  /** RM-2：挂载数据根（DATA_ROOT，默认 /var/lib/osbornmodel）。 */
+  dataRoot: string;
   jobTimeoutMs: number;
   jobConcurrency: number;
   primary: ProviderConfig;
@@ -30,6 +36,14 @@ export function loadConfig(env: Env = process.env): Config {
   const backendApiKey = env.BACKEND_API_KEY;
   if (!backendApiKey) throw new Error("缺少环境变量 BACKEND_API_KEY");
 
+  // RM-2 Task 4：数据库路径统一经 DATABASE_PATH（canonical）供给；
+  // DB_PATH 仅作 Mac launchd 时代的 legacy 兜底。生产模式（NODE_ENV=production）
+  // 强制路径落在挂载数据根之内，拒绝 :memory: —— 见 db-path-guard.ts（ADR-RM-003 单写者约束）。
+  const production = env.NODE_ENV === "production";
+  const dataRoot = env.DATA_ROOT ?? DEFAULT_DATA_ROOT;
+  const rawDbPath = env.DATABASE_PATH ?? env.DB_PATH ?? "./data/research.db";
+  const dbPath = production ? resolveProductionDbPath(rawDbPath, dataRoot) : rawDbPath;
+
   const provider = (prefix: string, defModel: string): ProviderConfig => ({
     provider: env[`${prefix}_PROVIDER`] ?? "mock",
     apiKey: env[`${prefix}_API_KEY`] ?? "",
@@ -40,7 +54,9 @@ export function loadConfig(env: Env = process.env): Config {
   const cfg: Config = {
     port: Number(env.PORT ?? 8990),
     backendApiKey,
-    dbPath: env.DB_PATH ?? "./data/research.db",
+    dbPath,
+    production,
+    dataRoot,
     jobTimeoutMs: Number(env.JOB_TIMEOUT_MS ?? 30 * 60_000),
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 3)),
     primary: provider("PRIMARY", "claude-sonnet-4-6"),

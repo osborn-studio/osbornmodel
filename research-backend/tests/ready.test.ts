@@ -11,18 +11,18 @@ function setup(ready?: () => boolean) {
 }
 
 describe("GET /ready", () => {
-  it("无需鉴权；未注入 ready() 时默认就绪 → 200 {ready:true}", async () => {
+  it("无需鉴权；未注入 ready() 时默认就绪 → 200 {ready:true}（RM-2：默认携带 bridgeExpired:false）", async () => {
     const app = setup();
     const res = await app.request("/ready");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ready: true });
+    expect(await res.json()).toEqual({ ready: true, bridgeExpired: false });
   });
 
   it("ready()=false → 503 {ready:false}", async () => {
     const app = setup(() => false);
     const res = await app.request("/ready");
     expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ ready: false });
+    expect(await res.json()).toEqual({ ready: false, bridgeExpired: false });
   });
 
   it("ready 标志翻转后从 503 → 200（index.ts serve() 之后置 true 的形态）", async () => {
@@ -32,6 +32,6 @@ describe("GET /ready", () => {
     flag = true;
     const res = await app.request("/ready");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ready: true });
+    expect(await res.json()).toEqual({ ready: true, bridgeExpired: false });
   });
 });

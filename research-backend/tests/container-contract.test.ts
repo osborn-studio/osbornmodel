@@ -1,0 +1,174 @@
+// RM-2 Task 4（plan §8 Step 1）：容器契约测试。
+// 证明：Node 主版本 22；ABI 门禁先于 HTTP bind；DATABASE_PATH 供给数据库路径；
+// 生产模式拒绝 :memory: 与数据根（DATA_ROOT，默认 /var/lib/osbornmodel）之外的任何路径
+// （含相对路径、.. 逃逸、符号链接逃逸）；Dockerfile 固定不可变镜像 digest、
+// 非 root 运行、挂载点可写、HEALTHCHECK 打 /ready、入口先跑 abi 门禁。
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const backendRoot = resolve(here, "..");
+
+const tmp = mkdtempSync(join(tmpdir(), "rm2-container-"));
+const dataRoot = join(tmp, "data-root");
+const outsideDir = join(tmp, "outside");
+mkdirSync(dataRoot, { recursive: true });
+mkdirSync(outsideDir, { recursive: true });
+// 符号链接逃逸夹具：dataRoot/link → outside
+symlinkSync(outsideDir, join(dataRoot, "link"));
+
+afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+const base = { BACKEND_API_KEY: "k" };
+const prod = { ...base, NODE_ENV: "production", DATA_ROOT: dataRoot };
+
+describe("Node 运行时契约", () => {
+  it("测试运行于 Node 主版本 22，且 runtime.json / engines 均钉在 22", () => {
+    expect(process.versions.node.split(".")[0]).toBe("22");
+    const spec = JSON.parse(readFileSync(join(backendRoot, "runtime.json"), "utf8"));
+    expect(spec.node.split(".")[0]).toBe("22");
+    const pkg = JSON.parse(readFileSync(join(backendRoot, "package.json"), "utf8"));
+    expect(pkg.engines.node).toMatch(/>=22 <23/);
+  });
+
+  it("ABI 门禁先于 HTTP bind：index.ts 中 assertRuntime() 出现在 serve( 之前", () => {
+    const src = readFileSync(join(backendRoot, "src", "index.ts"), "utf8");
+    const gate = src.indexOf("assertRuntime()");
+    const bind = src.indexOf("serve(");
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(bind).toBeGreaterThan(gate);
+  });
+});
+
+describe("DATABASE_PATH / DATA_ROOT 配置契约", () => {
+  it("DATABASE_PATH 供给数据库路径", () => {
+    const cfg = loadConfig({ ...base, DATABASE_PATH: "/x/y/research.db" });
+    expect(cfg.dbPath).toBe("/x/y/research.db");
+  });
+
+  it("DATABASE_PATH 优先于 legacy DB_PATH；无 DATABASE_PATH 时回退 DB_PATH", () => {
+    expect(loadConfig({ ...base, DATABASE_PATH: "/a.db", DB_PATH: "/b.db" }).dbPath).toBe("/a.db");
+    expect(loadConfig({ ...base, DB_PATH: "/b.db" }).dbPath).toBe("/b.db");
+  });
+
+  it("非生产模式下 :memory: 与任意路径照旧允许（Mac launchd 现状不受影响）", () => {
+    expect(loadConfig({ ...base, DATABASE_PATH: ":memory:" }).dbPath).toBe(":memory:");
+    expect(loadConfig(base).dbPath).toBe("./data/research.db");
+  });
+});
+
+describe("生产模式数据根强制（fail-closed）", () => {
+  it("数据根内的绝对路径 → 通过，且返回符号链接解析后的规范路径（缩小 TOCTOU 面：打开的就是校验过的实体路径）", () => {
+    const cfg = loadConfig({ ...prod, DATABASE_PATH: join(dataRoot, "research.db") });
+    expect(cfg.dbPath).toBe(join(realpathSync(dataRoot), "research.db"));
+  });
+
+  it("拒绝 :memory:", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: ":memory:" })).toThrow(/:memory:|内存/);
+  });
+
+  it("拒绝 file: URI（防 file::memory:?cache= 走私内存库）", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: "file::memory:?cache=shared" })).toThrow();
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: `file:${join(dataRoot, "a.db")}` })).toThrow();
+  });
+
+  it("拒绝数据根之外的绝对路径", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: join(outsideDir, "x.db") })).toThrow(/DATA_ROOT|数据根/);
+  });
+
+  it("拒绝 .. 逃逸", () => {
+    expect(() =>
+      loadConfig({ ...prod, DATABASE_PATH: join(dataRoot, "..", "outside", "x.db") }),
+    ).toThrow(/DATA_ROOT|数据根/);
+  });
+
+  it("拒绝相对路径（生产必须显式绝对路径）", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: "data/research.db" })).toThrow(/绝对路径|absolute/);
+  });
+
+  it("拒绝符号链接逃逸（dataRoot/link → 根外目录）", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: join(dataRoot, "link", "x.db") })).toThrow(
+      /DATA_ROOT|数据根/,
+    );
+  });
+
+  it("拒绝把数据根本身当数据库文件", () => {
+    expect(() => loadConfig({ ...prod, DATABASE_PATH: dataRoot })).toThrow();
+  });
+
+  it("数据根不存在（卷未挂载）→ fail-closed 拒绝启动", () => {
+    expect(() =>
+      loadConfig({ ...prod, DATA_ROOT: join(tmp, "not-mounted"), DATABASE_PATH: join(tmp, "not-mounted", "a.db") }),
+    ).toThrow(/不存在|挂载|not mounted|does not exist/i);
+  });
+
+  it("DATA_ROOT 缺省为 /var/lib/osbornmodel", () => {
+    // 本机/CI 不存在该目录 → 报错信息必须点名缺省数据根（证明缺省值生效）
+    expect(() => loadConfig({ ...base, NODE_ENV: "production", DATABASE_PATH: "/var/lib/osbornmodel/research.db" }))
+      .toThrow(/\/var\/lib\/osbornmodel/);
+  });
+});
+
+describe("停机排水拒收新工作（checker P1：keep-alive 连接不得在 drain 后继续入队）", () => {
+  it("draining（ready()=false）时 POST /jobs → 503 且不入队", async () => {
+    const { Db } = await import("../src/db");
+    const { createApp } = await import("../src/routes");
+    const enqueued: string[] = [];
+    const app = createApp({
+      db: new Db(":memory:"),
+      enqueue: (id) => enqueued.push(id),
+      apiKey: "secret",
+      ready: () => false,
+    });
+    const res = await app.request("/jobs", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "Drain Co" }),
+    });
+    expect(res.status).toBe(503);
+    expect(enqueued).toEqual([]);
+  });
+});
+
+describe("Dockerfile 镜像契约", () => {
+  const dockerfile = readFileSync(join(backendRoot, "Dockerfile"), "utf8");
+
+  it("基础镜像钉死不可变 Node 22 digest", () => {
+    expect(dockerfile).toMatch(/^FROM node:22\.22\.1-slim@sha256:[0-9a-f]{64}\b/m);
+  });
+
+  it("npm ci 安装、非 root 用户运行", () => {
+    expect(dockerfile).toMatch(/npm ci/);
+    expect(dockerfile).toMatch(/^USER node$/m);
+  });
+
+  it("可写挂载点 /var/lib/osbornmodel + DATABASE_PATH/DATA_ROOT env", () => {
+    expect(dockerfile).toMatch(/\/var\/lib\/osbornmodel/);
+    expect(dockerfile).toMatch(/DATA_ROOT=\/var\/lib\/osbornmodel/);
+    expect(dockerfile).toMatch(/DATABASE_PATH=\/var\/lib\/osbornmodel\/research\.db/);
+  });
+
+  it("HEALTHCHECK 打 /ready", () => {
+    expect(dockerfile).toMatch(/HEALTHCHECK[\s\S]*\/ready/);
+  });
+
+  it("镜像携带 runtime.json（RM-1 ABI 门禁的钉死规格）与 bridge-expiry.json（ADR-RM-003 烘焙到镜像）", () => {
+    expect(dockerfile).toMatch(/runtime\.json/);
+    expect(dockerfile).toMatch(/bridge-expiry\.json/);
+  });
+
+  it("入口先跑 abi/startup 门禁再起服务；无启动期工具下载", () => {
+    expect(dockerfile).toMatch(/docker-entrypoint\.sh/);
+    const entry = readFileSync(join(backendRoot, "docker-entrypoint.sh"), "utf8");
+    const gate = entry.indexOf("abi-gate");
+    const server = entry.indexOf("src/index.ts");
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(server).toBeGreaterThan(gate);
+    // 启动路径不得从网络拉工具：不允许 npx / npm install / curl | sh
+    expect(entry).not.toMatch(/npx |npm install|curl /);
+  });
+});
