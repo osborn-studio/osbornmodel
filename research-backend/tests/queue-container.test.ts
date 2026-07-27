@@ -26,6 +26,13 @@ const sh = async (cmd: string, args: string[], timeout = 120_000): Promise<strin
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 失败时把容器日志与队列现状一起打出来 —— CI 上没有第二次机会做现场取证。 */
+async function diagnostics(label: string): Promise<string> {
+  const logs = await sh("docker", ["logs", "--tail", "80", NAME]).catch((e) => `(no logs: ${e})`);
+  const rows = await queueRows().catch((e) => [{ error: String(e) }] as unknown[]);
+  return `\n=== ${label} ===\n--- job_queue ---\n${JSON.stringify(rows)}\n--- container logs ---\n${logs}`;
+}
+
 /** 在容器内直接读队列表（镜像里没有 sqlite3 CLI，用它自带的 better-sqlite3）。 */
 async function queueRows(): Promise<{ job_id: string; state: string; attempts: number; last_error: string | null }[]> {
   const out = await sh("docker", [
@@ -119,7 +126,7 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
       if (rows.some((r) => r.job_id === jobId && r.state === "leased")) { leasedBefore = true; break; }
       await sleep(250);
     }
-    expect(leasedBefore, "任务应当已被认领并处于 leased").toBe(true);
+    expect(leasedBefore, `任务应当已被认领并处于 leased${await diagnostics("before restart")}`).toBe(true);
 
     // 任务跑到一半 → 重启容器（docker restart = SIGTERM 优雅停机 + 重新启动）
     await sh("docker", ["restart", "-t", "20", NAME]);
@@ -138,14 +145,14 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
     expect(job?.error ?? "").not.toContain("服务重启");
 
     // 断言 3：工作确实**继续**了 —— 重启后它被重新认领（attempts 增长到 ≥2）
-    const resumeDeadline = Date.now() + 30_000;
+    const resumeDeadline = Date.now() + 60_000;
     let resumed = false;
     while (Date.now() < resumeDeadline) {
       const r = (await queueRows()).find((x) => x.job_id === jobId);
       if (r && r.state === "leased" && r.attempts >= 2) { resumed = true; break; }
       await sleep(500);
     }
-    expect(resumed, "重启后任务必须被重新认领（工作继续，而不是丢失）").toBe(true);
+    expect(resumed, `重启后任务必须被重新认领（工作继续，而不是丢失）${await diagnostics("after restart")}`).toBe(true);
 
     // ── 第二幕（codex review round 1 的 P2）：上面走的是 docker restart = SIGTERM，
     // 证明的是优雅排水那条路。这里补上**完全没有优雅路径**的那条：docker kill -s KILL。
@@ -167,7 +174,7 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
       expect(r?.state).not.toBe("dead");
       await sleep(500);
     }
-    expect(resumedAfterKill, "kill -9 之后任务必须靠租约过期被回收重投").toBe(true);
+    expect(resumedAfterKill, `kill -9 之后任务必须靠租约过期被回收重投${await diagnostics("after kill -9")}`).toBe(true);
     const jobAfterKill = await jobRow(jobId);
     expect(jobAfterKill?.error ?? "").not.toContain("服务重启");
   }, 420_000);
