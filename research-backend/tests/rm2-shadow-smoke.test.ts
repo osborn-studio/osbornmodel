@@ -3,7 +3,7 @@
 // 端到端验证脚本本身，绝不触碰任何云端/生产资源。
 //
 // 覆盖（任务合同点名的四类）：
-//   1. 全绿路径：真实 createApp + 真实 JobQueue/runJob（MockLlm fixture）→ 全部 journeys 通过；
+//   1. 全绿路径：真实 createApp + 真实持久化队列/worker 池/runJob（MockLlm fixture）→ 全部 journeys 通过；
 //   2. 401 失守检测：完全不鉴权的实例 → auth-401 检查必须红；
 //   3. golden 漂移检测：篡改 /dcf/recompute 输出 → dcf-golden 检查必须红；
 //   4. trycloudflare 拒绝：任何含 trycloudflare 的 ORIGIN 在发出任何网络请求之前被拒。
@@ -15,7 +15,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { Db } from "../src/db";
 import { runJob } from "../src/pipeline/run";
 import { MockLlm } from "../src/providers/mock";
-import { JobQueue } from "../src/queue";
+import { createSqliteQueue } from "../src/queue/sqlite-queue";
+import { QueueWorkerPool } from "../src/queue/worker";
 import { createApp } from "../src/routes";
 import {
   assertOriginAllowed,
@@ -62,13 +63,29 @@ function fixtureApp(opts: { apiKey?: string } = {}) {
   const verifier = new MockLlm([
     { match: "复核", reply: JSON.stringify({ status: "verified", notes: "ok" }) },
   ]);
-  const queue = new JobQueue(
-    (id) => runJob(id, { db, primary, verifier, search: undefined, jobTimeoutMs: 30_000 }),
-    2,
-  );
+  // RM-3A：进程内 FIFO 已被持久化队列 + worker 池取代；冒烟仍然跑**真实**的那条路径。
+  const queue = createSqliteQueue(db, { defaultMaxAttempts: 1 });
+  const pool = new QueueWorkerPool({
+    queue,
+    owner: "rm2-smoke-fixture",
+    concurrency: 2,
+    leaseMs: 30_000,
+    pollMs: 20,
+    run: async (lease) => {
+      await runJob(lease.jobId, { db, primary, verifier, search: undefined, jobTimeoutMs: 30_000 });
+      const job = db.getJob(lease.jobId);
+      return job?.status === "done"
+        ? { status: "done" as const }
+        : { status: "failed" as const, error: job?.error ?? "unknown" };
+    },
+  });
+  pool.start();
   return createApp({
     db,
-    enqueue: (id) => queue.enqueue(id),
+    enqueue: (id) => {
+      queue.enqueue({ jobId: id, payload: db.getJob(id)?.input_json ?? "{}" });
+      pool.notify();
+    },
     apiKey: opts.apiKey ?? BEARER,
     primary,
     search: undefined, // providers unconfigured：typed provider-failure 分类探针的前提

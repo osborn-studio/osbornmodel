@@ -178,6 +178,32 @@ jobs:
           docker rm -f rb-ci
           docker volume rm rb-ci-data
 
+      # RM-3A (ADR-RM-005 option C): durable-queue restart contract, proven on the
+      # REAL production image with a REAL named volume. A job is started, verified to
+      # be in-flight (leased) while hanging on an unroutable provider, the container is
+      # deliberately restarted mid-job, and the job must be RE-CLAIMED rather than
+      # hard-failed. Before RM-3A the boot path called failInterrupted(), which wrote
+      # "服务重启，任务中断，请重新提交" onto every queued/running job — one deploy
+      # destroyed whatever research was in flight. The test asserts that string never
+      # appears and that attempts increments after the restart.
+      - name: Setup Node 22.22.x (for the RM-3A container test runner)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.x
+          cache: npm
+          cache-dependency-path: research-backend/package-lock.json
+
+      - name: Install (npm ci)
+        working-directory: research-backend
+        run: npm ci
+
+      - name: RM-3A durable queue — job resumes across a mid-job container restart
+        working-directory: research-backend
+        env:
+          RM3A_DOCKER: "1"
+          RM3A_IMAGE: research-backend-ci:${{ github.sha }}
+        run: npx vitest run tests/queue-container.test.ts
+
       # Container-level regression gate for the fail-open observed on the staged
       # RM-2 image: a container with mock (or simply absent) providers came up
       # fully green — healthy, /ready 200 — while serving MOCK research as real

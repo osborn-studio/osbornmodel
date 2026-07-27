@@ -160,9 +160,21 @@ export function createApp(opts: {
     const v = task.validateInput(rawInput);
     if (!v.ok) return c.json({ error: v.error }, 400);
     const title = deriveTitle(taskType, v.value);
-    const job = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value));
-    opts.enqueue(job.id);
-    return c.json({ jobId: job.id }, 201);
+    // RM-3A（codex review round 2 的 P1）：业务行与队列行必须**同生共死**。
+    // 旧顺序是先提交 jobs 行、再独立 enqueue —— 中间任何失败（SQLITE_BUSY、磁盘
+    // 错误、入队冲突）都会留下一个既不可认领、也到不了终态的僵尸任务，而对账只在
+    // 启动时跑，服务不重启它就一直卡着。放进同一个事务后这个口子在源头消失。
+    try {
+      const job = opts.db.transaction(() => {
+        const created = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value));
+        opts.enqueue(created.id);
+        return created;
+      });
+      return c.json({ jobId: job.id }, 201);
+    } catch (e) {
+      // 入队失败 = 整笔回滚，没有任何行留下。诚实地报 502，让调用方重试。
+      return c.json({ error: e instanceof Error ? e.message : "任务入队失败，请重试" }, 502);
+    }
   });
 
   app.get("/jobs", (c) => {

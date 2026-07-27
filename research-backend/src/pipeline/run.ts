@@ -14,6 +14,14 @@ export interface PipelineDeps {
   search: SearchProvider | undefined;
   jobTimeoutMs: number;
   now?: () => number;
+  /**
+   * RM-3A（codex review round 1 的 P1）：租约丢失 / 停机排水时触发。
+   * 一旦 aborted，本次执行**不得再写任何业务数据** —— 否则一个僵尸 worker
+   * 会把新 owner 已经写好的 section/report/status 盖掉。
+   * 协作式取消：每个写点之前检查一次，尽快原地返回（不写终态、也不判失败，
+   * 由队列决定重投）。
+   */
+  abort?: AbortSignal;
 }
 
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
@@ -28,6 +36,11 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
   const deadline = now() + deps.jobTimeoutMs;
   const job = db.getJob(jobId);
   if (!job) return;
+
+  /** 租约还在自己手里吗？false 表示本次执行的写权已经被收回，必须立刻收手。 */
+  const lost = (): boolean => deps.abort?.aborted === true;
+
+  if (lost()) return;
 
   try {
     db.updateJob(jobId, { status: "running", stage: "plan" });
@@ -44,9 +57,11 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       ambiguous: false,
     };
 
+    if (lost()) return;
     db.updateJob(jobId, { stage: "research" });
     const drafts: SectionDraft[] = [];
     for (const plan of plans) {
+      if (lost()) return;
       let draft: SectionDraft;
       if (now() > deadline) {
         draft = degraded(plan, "任务超时，该章节未能完成，需人工补充");
@@ -62,6 +77,7 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
         }
       }
       drafts.push(draft);
+      if (lost()) return;
       db.saveSection({
         job_id: jobId, idx: draft.idx, title: draft.title, draft_md: draft.draftMd,
         verify_status: null, verify_notes: null, citations_json: JSON.stringify(draft.citations),
@@ -69,9 +85,11 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       db.updateJob(jobId, { progress: drafts.length });
     }
 
+    if (lost()) return;
     db.updateJob(jobId, { stage: "verify" });
     const verified: Array<SectionDraft & { verify: VerifyResult }> = [];
     for (const draft of drafts) {
+      if (lost()) return;
       let v: VerifyResult;
       if (draft.degraded) v = { status: "missing", notes: "该章节未能获取" };
       else if (now() > deadline) v = { status: "low-confidence", notes: "任务超时，未完成交叉校验" };
@@ -83,12 +101,14 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
         }
       }
       verified.push({ ...draft, verify: v });
+      if (lost()) return;
       db.saveSection({
         job_id: jobId, idx: draft.idx, title: draft.title, draft_md: draft.draftMd,
         verify_status: v.status, verify_notes: v.notes, citations_json: JSON.stringify(draft.citations),
       });
     }
 
+    if (lost()) return;
     db.updateJob(jobId, { stage: "report" });
     const html = assembleReport({
       title: report.title,
@@ -97,9 +117,12 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       sections: verified,
       generatedAt: new Date(now()).toISOString().slice(0, 10),
     });
+    if (lost()) return;
     db.saveReport(jobId, html);
     db.updateJob(jobId, { status: "done", stage: "report", progress: plans.length });
   } catch (e) {
+    // 已经失去写权时连"失败"都不许写：那是新 owner 的地盘。
+    if (lost()) return;
     db.updateJob(jobId, { status: "failed", error: msg(e) });
   }
 }

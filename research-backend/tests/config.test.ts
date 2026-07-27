@@ -62,3 +62,71 @@ describe("loadConfig", () => {
     });
   });
 });
+
+// RM-3A（ADR-RM-005 方案 C）：持久化队列的可调参数。
+// 默认值不是随手填的：租约 60s + 池内 leaseMs/4 心跳 ⇒ kill -9 后最坏 60s 恢复；
+// 退避 5s 起、封顶 5min，配合 3 次投递上限 ⇒ 必然失败的任务最多折腾约 5 分钟进死信，
+// 不会无限重投烧 provider 额度；排空宽限 5s 必须小于 shutdown 的 10s 强杀时限。
+describe("loadConfig：RM-3A 队列参数", () => {
+  it("默认值", () => {
+    const c = loadConfig({ ...base });
+    expect(c.jobLeaseMs).toBe(60_000);
+    expect(c.jobMaxAttempts).toBe(3);
+    expect(c.jobBackoffBaseMs).toBe(5_000);
+    expect(c.jobBackoffMaxMs).toBe(300_000);
+    expect(c.jobDrainGraceMs).toBe(5_000);
+    expect(c.jobMaxLeaseMs).toBe(900_000);
+    expect(c.jobReconcileMaxAdopt).toBe(1_000);
+  });
+
+  it("租约上限必须显著大于单次租约（否则每次心跳都会被上限夹住）", () => {
+    const c = loadConfig({ ...base });
+    expect(c.jobMaxLeaseMs).toBeGreaterThan(c.jobLeaseMs);
+  });
+
+  it("排空宽限默认必须小于停机强杀时限（10s），否则强杀会先于排空发生", () => {
+    expect(loadConfig({ ...base }).jobDrainGraceMs).toBeLessThan(10_000);
+  });
+
+  it("可经环境变量覆盖", () => {
+    const c = loadConfig({
+      ...base,
+      JOB_LEASE_MS: "20000", JOB_MAX_ATTEMPTS: "5",
+      JOB_BACKOFF_BASE_MS: "250", JOB_BACKOFF_MAX_MS: "9000", JOB_DRAIN_GRACE_MS: "1500",
+      JOB_MAX_LEASE_MS: "60000", JOB_RECONCILE_MAX_ADOPT: "25",
+    });
+    expect(c.jobMaxLeaseMs).toBe(60_000);
+    expect(c.jobReconcileMaxAdopt).toBe(25);
+    expect(c.jobLeaseMs).toBe(20_000);
+    expect(c.jobMaxAttempts).toBe(5);
+    expect(c.jobBackoffBaseMs).toBe(250);
+    expect(c.jobBackoffMaxMs).toBe(9_000);
+    expect(c.jobDrainGraceMs).toBe(1_500);
+  });
+
+  it("荒谬值被夹到安全下界（租约不得短于 1s、投递上限不得为 0）", () => {
+    const c = loadConfig({ ...base, JOB_LEASE_MS: "5", JOB_MAX_ATTEMPTS: "0", JOB_BACKOFF_BASE_MS: "-1" });
+    expect(c.jobLeaseMs).toBe(1_000);
+    expect(c.jobMaxAttempts).toBe(1);
+    expect(c.jobBackoffBaseMs).toBe(0);
+  });
+});
+
+// codex review round 4 的 P1：这两个值单独看都"合法"，配在一起却会让队列全停。
+describe("loadConfig：租约上限必须始终不小于单次租约（否则整个队列停摆）", () => {
+  it("JOB_LEASE_MS 超过默认上限时，上限被抬到至少等于租约", () => {
+    const c = loadConfig({ ...base, JOB_LEASE_MS: "1800000" });   // 30 分钟租约 > 默认 15 分钟上限
+    expect(c.jobLeaseMs).toBe(1_800_000);
+    expect(c.jobMaxLeaseMs).toBeGreaterThanOrEqual(c.jobLeaseMs);
+  });
+
+  it("显式把上限配得比租约还小，同样会被纠正", () => {
+    const c = loadConfig({ ...base, JOB_LEASE_MS: "60000", JOB_MAX_LEASE_MS: "1000" });
+    expect(c.jobMaxLeaseMs).toBeGreaterThanOrEqual(c.jobLeaseMs);
+  });
+
+  it("上限本来就大于租约时保持原值", () => {
+    const c = loadConfig({ ...base, JOB_LEASE_MS: "60000", JOB_MAX_LEASE_MS: "600000" });
+    expect(c.jobMaxLeaseMs).toBe(600_000);
+  });
+});

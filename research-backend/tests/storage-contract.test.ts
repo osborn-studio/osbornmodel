@@ -3,6 +3,9 @@
 // keep passing unchanged after the SQLite implementation moves behind the
 // JobStorage port. Import stays on `../src/db` on purpose: db.ts is the
 // compatibility export that survives RM-2.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Db } from "../src/db";
 
@@ -171,38 +174,41 @@ describe("storage contract: report save / fetch", () => {
   });
 });
 
-describe("storage contract: startup queued/running handling (failInterrupted)", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+describe("storage contract: startup queued/running handling (RM-3A：不再硬失败)", () => {
+  // RM-2 时这里断言的是 failInterrupted()：启动时把所有 queued/running 写死成
+  // "服务重启，任务中断，请重新提交"。RM-3A（ADR-RM-005 方案 C）删掉了那条路径 ——
+  // 中断任务由 job_queue 的租约恢复接回（tests/queue-restart.test.ts 用真实信号证明）。
+  // 存储层对"重启"这件事现在**完全无为**，这正是要钉住的新契约。
 
-  it("queued 与 running 全部判 failed 并写入中断错误文案；done/failed 不受影响", () => {
+  it("端口上不再存在 failInterrupted 这个方法", () => {
     const db = new Db(":memory:");
-    const queued = db.createJob("排队中");
-    const running = db.createJob("运行中");
-    db.updateJob(running.id, { status: "running", stage: "research", progress: 3 });
-    const done = db.createJob("已完成");
-    db.updateJob(done.id, { status: "done", progress: 100 });
-    const failed = db.createJob("已失败");
-    db.updateJob(failed.id, { status: "failed", error: "原始错误" });
-
-    vi.setSystemTime(new Date("2026-07-26T09:00:00.000Z"));
-    db.failInterrupted();
-
-    for (const id of [queued.id, running.id]) {
-      const got = db.getJob(id)!;
-      expect(got.status).toBe("failed");
-      expect(got.error).toBe("服务重启，任务中断，请重新提交");
-      expect(got.updated_at).toBe("2026-07-26T09:00:00.000Z");
-    }
-    expect(db.getJob(done.id)!.status).toBe("done");
-    expect(db.getJob(failed.id)!.error).toBe("原始错误");
-    // running 的 stage/progress 不被 failInterrupted 清空（仅改 status/error/updated_at）
-    expect(db.getJob(running.id)!.stage).toBe("research");
-    expect(db.getJob(running.id)!.progress).toBe(3);
+    expect((db as unknown as Record<string, unknown>).failInterrupted).toBeUndefined();
   });
 
-  it("空库 failInterrupted 不抛错", () => {
-    const db = new Db(":memory:");
-    expect(() => db.failInterrupted()).not.toThrow();
+  it("重开同一个数据库文件后，queued/running 行原样保留（含 stage/progress/error）", () => {
+    const dir = mkdtempSync(join(tmpdir(), "rm3a-storage-"));
+    const path = join(dir, "research.db");
+    try {
+      const first = new Db(path);
+      const queued = first.createJob("排队中");
+      const running = first.createJob("运行中");
+      first.updateJob(running.id, { status: "running", stage: "research", progress: 3 });
+      const done = first.createJob("已完成");
+      first.updateJob(done.id, { status: "done", progress: 100 });
+      const failed = first.createJob("已失败");
+      first.updateJob(failed.id, { status: "failed", error: "原始错误" });
+      const before = [queued, running, done, failed].map((j) => first.getJob(j.id));
+
+      // 进程重启 = 用同一个文件重新构造存储层（构造函数里只有幂等 DDL）
+      const second = new Db(path);
+      expect([queued, running, done, failed].map((j) => second.getJob(j.id))).toEqual(before);
+      expect(second.getJob(queued.id)!.status).toBe("queued");
+      expect(second.getJob(running.id)!.status).toBe("running");
+      expect(second.getJob(running.id)!.stage).toBe("research");
+      expect(second.getJob(running.id)!.progress).toBe(3);
+      expect(second.getJob(failed.id)!.error).toBe("原始错误");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

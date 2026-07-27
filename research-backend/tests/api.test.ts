@@ -191,3 +191,43 @@ describe("API", () => {
     expect(ma.jobs.length).toBe(1);
   });
 });
+
+// RM-3A / codex review round 2 的 P1：`POST /jobs` 的两次写必须原子。
+// 旧顺序是「先提交 jobs 行，再独立地 enqueue」——中间任何失败（SQLITE_BUSY、
+// 磁盘错误、入队冲突）都会留下一个既不可认领、也到不了终态的僵尸任务，
+// 而对账只在启动时跑，服务不重启它就一直卡着。
+describe("RM-3A：POST /jobs 的业务行与队列行同生共死", () => {
+  it("入队抛错时不留下任何 jobs 行（整笔回滚，返回 5xx）", async () => {
+    const { Db } = await import("../src/db");
+    const db = new Db(":memory:");
+    const app = createApp({
+      db,
+      enqueue: () => { throw new Error("enqueue exploded"); },
+      apiKey: "secret",
+    });
+    const res = await app.request("/jobs", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "Atomicity Co" }),
+    });
+    expect(res.status).toBeGreaterThanOrEqual(500);
+    expect(db.listJobs()).toEqual([]);          // 关键：没有僵尸行留下
+    expect(db.listUnfinishedJobs()).toEqual([]);
+  });
+
+  it("入队成功时 jobs 行照常创建并返回 201", async () => {
+    const { Db } = await import("../src/db");
+    const db = new Db(":memory:");
+    const enqueued: string[] = [];
+    const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret" });
+    const res = await app.request("/jobs", {
+      method: "POST",
+      headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "Atomicity Co" }),
+    });
+    expect(res.status).toBe(201);
+    const { jobId } = (await res.json()) as { jobId: string };
+    expect(enqueued).toEqual([jobId]);
+    expect(db.getJob(jobId)!.company).toBe("Atomicity Co");
+  });
+});

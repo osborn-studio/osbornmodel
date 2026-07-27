@@ -46,17 +46,18 @@ describe("Db", () => {
     db.saveReport(job.id, "<html>x</html>");
     expect(db.getReport(job.id)).toBe("<html>x</html>");
   });
-  it("failInterrupted 把 queued/running 标为 failed", () => {
+  // RM-3A：原来这里断言的是 failInterrupted() 把 queued/running 全部判失败。
+  // 那个方法连同它代表的"重启即报废在跑任务"契约已被删除（ADR-RM-005 方案 C），
+  // 中断任务改由持久化队列的租约恢复接回。存储层现在**没有**任何批量改写状态的入口。
+  it("存储层不再提供批量改写任务状态的入口（中断任务由队列恢复，不再被硬失败）", () => {
     const db = new Db(":memory:");
+    expect((db as unknown as Record<string, unknown>).failInterrupted).toBeUndefined();
     const a = db.createJob("A");
     const b = db.createJob("B");
     db.updateJob(b.id, { status: "running" });
-    const c = db.createJob("C");
-    db.updateJob(c.id, { status: "done" });
-    db.failInterrupted();
-    expect(db.getJob(a.id)!.status).toBe("failed");
-    expect(db.getJob(b.id)!.status).toBe("failed");
-    expect(db.getJob(c.id)!.status).toBe("done");
+    // 重新打开同一个库（= 进程重启）：中断态原样保留
+    expect(db.getJob(a.id)!.status).toBe("queued");
+    expect(db.getJob(b.id)!.status).toBe("running");
   });
   it("createResearchJob 存 task_type/input_json", () => {
     const db = new Db(":memory:");
