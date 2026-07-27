@@ -126,6 +126,26 @@ export class SqliteQueue implements QueueAdapter {
     return this.d.prepare("SELECT * FROM job_queue WHERE lease_id = ?").get(leaseId) as Row | undefined;
   }
 
+  /**
+   * 租约有效性的**唯一**判据（codex review round 3 的 P1）。
+   * heartbeat / complete / fail / holdsLease 四处必须用同一套条件，否则会出现
+   * 一个"已过期但还没被别人接管"的窗口：fencing 已经正确拦住了业务写，
+   * 同一个僵尸 worker 却还能续租（把租约救活、并重置 worker 侧自我失租的计时）
+   * 或者提交 / 判失败整条队列条目。
+   * 有效 = 状态 leased + lease_id 相符 + 未过期 + 到期时间不在"不可能的未来"
+   * （后者是时钟异常留下的损坏值，见 maxLeaseMs）。
+   */
+  private isLeaseValid(row: Row | undefined, leaseId: string, now: number): boolean {
+    return (
+      row !== undefined &&
+      row.state === "leased" &&
+      row.lease_id === leaseId &&
+      row.leased_until !== null &&
+      row.leased_until > now &&
+      row.leased_until <= now + this.maxLeaseMs
+    );
+  }
+
   enqueue(input: EnqueueInput): EnqueueOutcome {
     const tx = this.d.transaction((): EnqueueOutcome => {
       const now = this.now();
@@ -238,18 +258,15 @@ export class SqliteQueue implements QueueAdapter {
   heartbeat(leaseId: string, extendMs: number): boolean {
     const tx = this.d.transaction((): boolean => {
       const now = this.now();
-      // MAX(...)：续租只增不减（codex review round 1 的 P1）。墙钟被 NTP 往回拨时，
-      // now + extendMs 可能小于当前 leased_until —— 直接赋值会**缩短一个健康 worker
-      // 的租约**，等时钟走回来任务就被别人抢走，凭空造出一次重复执行。
-      // 反向的代价是：worker 死后若时钟大幅回拨，回收会被推迟到墙钟追上为止
-      // （只影响恢复速度，不会丢数据；运维手动大幅回拨时钟属于需要人工介入的事件）。
+      // 只续**仍然有效**的租约：一个已经过期的租约不得被心跳救活
+      // （codex review round 3 的 P1）。
+      if (!this.isLeaseValid(this.byLease(leaseId), leaseId, now)) return false;
       // 续租既要**单调**、又要**有界**：
       //   MAX(...)  —— 墙钟被 NTP 往回拨时，now+extendMs 可能小于当前 leased_until，
       //               直接赋值会缩短一个健康 worker 的租约，等时钟走回来任务就被
       //               别人抢走，凭空造出一次重复执行（round 1 的 P1）。
       //   MIN(..., ceiling) —— 反过来，墙钟向前暴跳期间落下的 leased_until 会被推到
       //               天边；只取 MAX 的话时钟回正后这条租约再也回收不回来（round 2 的 P1）。
-      // 两者合起来：先把既有值夹进 now+maxLeaseMs 之内，再与 now+extendMs 取大。
       const res = this.d
         .prepare(
           `UPDATE job_queue
@@ -264,15 +281,7 @@ export class SqliteQueue implements QueueAdapter {
   }
 
   holdsLease(leaseId: string): boolean {
-    const now = this.now();
-    const row = this.d
-      .prepare(
-        `SELECT 1 FROM job_queue
-          WHERE lease_id = @leaseId AND state = 'leased'
-            AND leased_until > @now AND leased_until <= @ceiling`,
-      )
-      .get({ leaseId, now, ceiling: now + this.maxLeaseMs });
-    return row !== undefined;
+    return this.isLeaseValid(this.byLease(leaseId), leaseId, this.now());
   }
 
   complete(leaseId: string): CommitResult {
@@ -281,9 +290,12 @@ export class SqliteQueue implements QueueAdapter {
       // 租约不存在 = 已被接管 / 任务已取消 / leaseId 伪造。
       if (!row) return "stale-lease";
       // 幂等提交：同一个租约第二次 complete —— 不产生任何写（updated_at 保持不变）。
+      // 注意 done 的判定在有效性检查**之前**：提交已经发生过了，事后租约到期
+      // 不能把一次成功的提交改判成 stale。
       if (row.state === "done") return "already-committed";
-      if (row.state !== "leased") return "stale-lease";
       const now = this.now();
+      // 租约已过期（哪怕还没被别人接管）→ 本次执行的结论作废，不得提交。
+      if (!this.isLeaseValid(row, leaseId, now)) return "stale-lease";
       // 刻意**保留** lease_id：它是"这条结果是谁提交的"的凭据，
       // 也是重复 complete 能被识别为 already-committed 而不是 stale 的唯一依据。
       this.d
@@ -297,10 +309,11 @@ export class SqliteQueue implements QueueAdapter {
   fail(leaseId: string, error: string): FailureOutcome {
     const tx = this.d.transaction((): FailureOutcome => {
       const row = this.byLease(leaseId);
-      if (!row || row.state !== "leased") return { outcome: "stale-lease" };
       const now = this.now();
-      const attempt = row.attempts;
-      if (attempt >= row.max_attempts) {
+      // 与 complete 同一套判据：过期租约无权对这条任务下任何判决。
+      if (!this.isLeaseValid(row, leaseId, now)) return { outcome: "stale-lease" };
+      const attempt = row!.attempts;
+      if (attempt >= row!.max_attempts) {
         this.d
           .prepare(
             `UPDATE job_queue
@@ -308,7 +321,7 @@ export class SqliteQueue implements QueueAdapter {
                     leased_until = NULL, updated_at = @now
               WHERE job_id = @jobId AND lease_id = @leaseId`,
           )
-          .run({ error, now, jobId: row.job_id, leaseId });
+          .run({ error, now, jobId: row!.job_id, leaseId });
         return { outcome: "dead-letter", attempt };
       }
       const nextRunAt = now + this.backoffFor(attempt);
@@ -319,7 +332,7 @@ export class SqliteQueue implements QueueAdapter {
                   leased_until = NULL, next_run_at = @nextRunAt, updated_at = @now
             WHERE job_id = @jobId AND lease_id = @leaseId`,
         )
-        .run({ error, now, nextRunAt, jobId: row.job_id, leaseId });
+        .run({ error, now, nextRunAt, jobId: row!.job_id, leaseId });
       return { outcome: "retry", attempt, nextRunAt };
     });
     return tx.immediate();

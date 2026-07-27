@@ -84,16 +84,28 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
 
     // 「黑洞」provider：接受 TCP 连接但永不回应，于是任务**确定性地**挂在
     // 网络调用上，"重启时任务正在跑"这个前提是真成立而不是靠时序碰运气。
-    // 先前用的是 TEST-NET-1（192.0.2.1，不可路由）——本机会一直挂着，
-    // 但 GitHub runner 上会立刻 unreachable，任务瞬间失败进退避，
-    // 于是永远观察不到 leased（CI 实测踩到）。用同一个镜像起黑洞，无新依赖。
+    //
+    // 两次 CI 实测教训：
+    //   1) 用 TEST-NET-1（192.0.2.1，不可路由）—— 本机一直挂着，GitHub runner 上
+    //      立刻 unreachable，任务瞬间失败进退避，永远观察不到 leased；
+    //   2) 只黑掉 LLM 还不够 —— 流水线**先**调搜索，runner 上 api.tavily.com 是通的，
+    //      401 秒回，任务照样快速失败并把退避越滚越大（实测 attempts=5 时已经
+    //      在 queued 里等好几分钟）。
+    // 所以搜索也必须落进黑洞：黑洞以 root 运行并监听 443，再用 --add-host 把
+    // api.tavily.com 指到它 —— TLS 握手就此挂住。用同一个镜像，无新依赖。
     await sh("docker", [
-      "run", "-d", "--name", BLACKHOLE, "--network", NETWORK, "--entrypoint", "node",
-      IMAGE, "-e", "require('net').createServer(() => {}).listen(8080)",
+      "run", "-d", "--name", BLACKHOLE, "--network", NETWORK, "--entrypoint", "node", "--user", "root",
+      IMAGE, "-e",
+      "const net=require('net');for (const p of [8080,443]) net.createServer(() => {}).listen(p);",
     ]);
+    const blackholeIp = (await sh("docker", [
+      "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", BLACKHOLE,
+    ])).trim();
+    expect(blackholeIp, "黑洞容器必须拿到网络地址").toMatch(/^\d+\.\d+\.\d+\.\d+$/);
 
     await sh("docker", [
       "run", "-d", "--name", NAME, "-p", `${PORT}:8990`, "--network", NETWORK,
+      "--add-host", `api.tavily.com:${blackholeIp}`,
       "-e", `BACKEND_API_KEY=${API_KEY}`,
       "-e", "PRIMARY_PROVIDER=openai-compat", "-e", "PRIMARY_API_KEY=rm3a-fixture-not-a-real-key",
       "-e", `PRIMARY_BASE_URL=http://${BLACKHOLE}:8080`,

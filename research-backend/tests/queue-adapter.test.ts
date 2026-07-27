@@ -523,3 +523,82 @@ describe("RM-3A P1（round 2）：时钟向前跳不得把租约拉到天边", (
     expect(q.holdsLease(b.leaseId)).toBe(false);
   });
 });
+
+// ── codex review round 3 的 P1：租约有效性判据必须**四处一致** ─────────────────
+// 之前 holdsLease 检查了到期时间，heartbeat / complete / fail 却只看
+// lease_id + state='leased'。于是存在一个"已过期但还没被接管"的窗口：
+// 在这个窗口里，fencing 已经正确地拦住了业务写，同一个僵尸 worker 却还能
+// 续租（把租约救活并重置自我失租的计时）、还能提交或判失败整条队列条目。
+describe("RM-3A P1（round 3）：已过期但尚未被接管的租约，一律不再被承认", () => {
+  const expire = () => { clock += LEASE + 1; };
+
+  it("heartbeat 不能复活一个已经过期的租约", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    const until0 = q.get("j1")!.leasedUntil!;
+    expire();                                        // 过期，但还没有人来接管
+
+    expect(q.heartbeat(lease.leaseId, LEASE)).toBe(false);
+    expect(q.get("j1")!.leasedUntil).toBe(until0);   // 一个字节都没被改
+    // 依旧可被回收/接管（过期就是过期）
+    expect(q.recoverExpiredLeases()).toBe(1);
+  });
+
+  it("complete 不能提交一个已经过期的租约（哪怕还没被别人抢走）", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    expire();
+
+    expect(q.complete(lease.leaseId)).toBe("stale-lease");
+    expect(q.get("j1")?.state).toBe("leased");       // 没被改成 done
+    // 任务因此还能被重新投递（at-least-once 的正确结局）
+    expect(q.claim("w2", LEASE)?.jobId).toBe("j1");
+  });
+
+  it("fail 不能判决一个已经过期的租约", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    expire();
+
+    expect(q.fail(lease.leaseId, "late failure").outcome).toBe("stale-lease");
+    expect(q.get("j1")?.lastError).toBeNull();
+    expect(q.get("j1")?.attempts).toBe(1);           // 没被额外记一次失败
+  });
+
+  it("holdsLease 与 heartbeat/complete/fail 对同一条租约给出一致的判断", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+
+    // 有效期内：四者全部承认
+    expect(q.holdsLease(lease.leaseId)).toBe(true);
+    expect(q.heartbeat(lease.leaseId, LEASE)).toBe(true);
+
+    expire();
+    // 过期后：四者全部拒绝
+    expect(q.holdsLease(lease.leaseId)).toBe(false);
+    expect(q.heartbeat(lease.leaseId, LEASE)).toBe(false);
+    expect(q.fail(lease.leaseId, "x").outcome).toBe("stale-lease");
+    expect(q.complete(lease.leaseId)).toBe("stale-lease");
+  });
+
+  it("到期时间落在「不可能的未来」时同样四处一致地被拒绝", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 30_000 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q2.claim("w1", LEASE)!;
+    db.raw.prepare("UPDATE job_queue SET leased_until = ? WHERE job_id = 'j1'").run(clock + 10 * 86_400_000);
+
+    expect(q2.holdsLease(lease.leaseId)).toBe(false);
+    expect(q2.heartbeat(lease.leaseId, LEASE)).toBe(false);
+    expect(q2.complete(lease.leaseId)).toBe("stale-lease");
+    expect(q2.fail(lease.leaseId, "x").outcome).toBe("stale-lease");
+  });
+
+  it("已提交（done）的条目重复 complete 仍然是 already-committed，不受到期判据影响", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    expect(q.complete(lease.leaseId)).toBe("committed");
+    clock += 86_400_000;                             // 早就"过期"了
+    expect(q.complete(lease.leaseId)).toBe("already-committed");
+    expect(q.get("j1")?.state).toBe("done");
+  });
+});
