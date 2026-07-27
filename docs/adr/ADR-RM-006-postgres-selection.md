@@ -39,25 +39,50 @@ correct either way. **Owner action: confirm which product owns `closdssdyuahxomx
 **Recommend Candidate 1 — a new, separate Supabase project — and stay on the pooler in
 transaction mode, with a hand-rolled `FOR UPDATE SKIP LOCKED` queue.**
 
-Three measured facts drive this, in order of weight:
+Three findings drive this, in order of weight. Only the first two rest on measurement; each is labelled:
 
-1. **Cost.** TencentDB ap-singapore has no small tier. The smallest class the API actually offers is
-   1 core / 2 GiB with a 10 GB storage floor, listing at **US$48.96/month** plus storage — for a dataset
-   **under 10 MB**. A separate Supabase project on Micro compute costs **US$10/month** marginal inside an
-   existing paid organisation. That is a 5× difference to store the same ~10 MB (§5, §6).
-2. **Transaction pooling is not the blocker ADR-RM-005 thought it was.** Measured: pg-boss 10.3.2
-   enqueued and consumed successfully through PgBouncer transaction mode, and so did Graphile Worker
-   0.16.6 and a hand-rolled queue. The real cost of transaction mode is narrower and now precisely
-   known (§4).
-3. **The FTS parity work is identical for both candidates and is the actual difficulty.** Both candidates
-   ship `pg_trgm` and `pgroonga`; neither ships `zhparser`. Data volume is not the problem — it is under
-   10 MB either way (§3).
+1. **Cost (measured spec floor + cited list prices).** TencentDB ap-singapore has no small tier. The
+   smallest class the API actually offers — measured via `DescribeClasses` — is 1 core / 2 GiB with a
+   **10 GB storage floor**. List price **US$48.96/month** (cited, read 2026-07-26) plus storage, plus an
+   unresolved CCN charge, giving a defensible range of **US$50.66 – US$94.46/month** (§5.5). The
+   US$1.70 storage component is **derived arithmetic, not a published rate** — Tencent does not publish a
+   Singapore storage price — and the US$43.80 CCN spread turns on a free-quota question that
+   documentation cannot settle.
 
-TencentDB is the better *engineering* answer on isolation, and it is the only candidate with a
-same-region private path to the Lighthouse. It is not worth 5× the cost and a from-scratch CCN build
-for 10 MB. **If the owner's priority is sovereignty or in-region private networking rather than cost,
-Candidate 2 is defensible — but it should be chosen for that reason, stated plainly, not for
-performance or capacity, which the evidence does not support.**
+   A separate Supabase project costs **US$10/month marginal inside an existing paid organisation**, or
+   **US$25/month as a new organisation**. So the honest cost ratio is **roughly 5× if D2 lands on the
+   same org, and roughly 2× if it lands on a new org** — and against the *upper* TencentDB estimate,
+   9× / 3.8×. The recommendation does not depend on which end of that range is right; every point in it
+   is worse than $10–$25 for a dataset that ADR-RM-004 recorded at under 8 MB.
+
+   **This comparison is not equivalent-capability, and should not be read as one.** TencentDB's price
+   buys a dual-node HA instance with synchronous standby, a 99.95% availability SLA with service
+   credits, and 7–1830 day backup retention. Supabase Micro is a single compute instance with a 7-day
+   daily-backup window on Pro and no published SLA figure in the pages read. The claim being made is
+   **not** "Supabase is cheaper for the same thing"; it is "the extra durability TencentDB sells is not
+   worth 2–9× for this workload, and the owner should say so explicitly if they disagree" (§7, §8 D7).
+2. **Transaction pooling is not the blocker ADR-RM-005 thought it was.** Measured *against PgBouncer
+   1.24.1*: pg-boss 10.3.2 enqueued and consumed successfully through transaction mode, and so did
+   Graphile Worker 0.16.6 and a hand-rolled queue. **This is a measurement of transaction-pooling
+   semantics, not of Supavisor.** Supabase's shared pooler is Supavisor, a separate Elixir
+   implementation that was never contacted; applying these results to it is an INFERENCE. It is a
+   well-founded one — Supabase's own Dedicated Pooler *is* PgBouncer, and the semantics under test are
+   the protocol-level consequences of returning a backend at every transaction boundary — but it is not
+   a measurement, and §8 D3 gives the owner a $4/month way to sidestep the question entirely (§4).
+3. **The FTS parity work is identical for both candidates and is the actual difficulty** (§3). Both
+   candidates ship `pg_trgm` and `pgroonga` (TencentDB's pgroonga is PostgreSQL-17-only), so the parity
+   rewrite is the same job on either. The one genuine capability difference is `zhparser`, which
+   **TencentDB has and Supabase does not** — not needed for substring parity, but the single FTS reason
+   that could justify Candidate 2 (§3.5). Data volume is not the constraint: **ADR-RM-004 recorded the
+   dataset as under 8 MB, measured 2026-07-26. RM-3 did NOT re-measure it** (§9 item 14) — every
+   "under 10 MB" in this ADR is that prior figure with headroom, not a fresh measurement.
+
+TencentDB is the better *engineering* answer on isolation and durability, and it is the only candidate
+with a same-region private path to the Lighthouse. On this evidence it is not worth 2–9× the cost plus a
+from-scratch CCN build for a dataset ADR-RM-004 measured at under 8 MB. **If the owner's priority is
+sovereignty, in-region private networking, synchronous-standby HA, long backup retention, or
+`zhparser`, Candidate 2 is defensible — but it should be chosen for one of those reasons, stated
+plainly, not for performance or capacity, which no measurement here supports.**
 
 ---
 
@@ -70,13 +95,22 @@ the test suite would silently regenerate if deleted. It is now a **frozen fixtur
 
 - The generator, the query set and both evidence files are pinned by hard-coded sha256 in
   `research-backend/tests/fixtures/corpus-fixture.ts`.
-- The golden file is never written by tests. Missing or drifted ⇒ loud failure.
+- The golden file is never written by tests. Missing or drifted ⇒ loud failure, and **both negative
+  cases are actually tested** against temporary files (missing file → `FROZEN FIXTURE MISSING`; a single
+  appended newline → `FROZEN FIXTURE DRIFT`; a byte-identical copy passes), not asserted "by
+  construction".
 - The corpus is additionally exported as `docs/evidence/rm2/corpus-fixture.json` so a **non-JavaScript**
   backend can be loaded with byte-identical input.
 - A backend-agnostic harness (`runParity` / `diffParity`) drives any implementation and reports
   per-query `countMatch` / `idSetMatch` / `orderMatch` / `missing` / `unexpected`.
 - The test suite proves the harness catches drift: reversed ordering, dropped hits, over-broad results
   and out-of-fixture URLs are each demonstrated to be detected.
+
+**Honest limit on the freeze.** This guard stops *accidental* drift — a regenerated golden file, a stray
+formatter, a merge that silently rewrites results. It cannot stop a *deliberate* re-freeze, because an
+author who edits the evidence file can also edit the pinned constant in the same module. That is
+intentional: re-freezing has to be possible. The audit trail is the git history, where the constant and
+the evidence file necessarily change together in one reviewable diff.
 
 The generated corpus reproduced `fixtureSha256 = 2e99eb33…` unchanged, so the extraction was faithful.
 
@@ -270,21 +304,24 @@ keeps showing Guangzhou values; anyone eyeballing it will under-budget by ~30%.
 | Traffic | "currently free" | 409/39560 |
 | HA multiplier | **None — there is no cheaper SKU.** Only "High-Availability Edition" (dual-node) is sold; the listed price *is* the two-node price | 409/40724, 409/43453, calculator UI |
 
-**Smallest sensible production configuration: 1C2G + the 10 GB storage floor ⇒ 48.96 + 1.70 =
-US$50.66/month**, for a dataset under 10 MB. The 10 GB floor is measured, not cited: `DescribeClasses`
-returns `pg.it.small2` with `MinStorage: 10`.
+**Smallest sensible production configuration: 1C2G + the 10 GB storage floor.** The 10 GB floor is
+**measured**, not cited: `DescribeClasses` returns `pg.it.small2` with `MinStorage: 10`. The instance
+price of **48.96/month is cited** (page above, read 2026-07-26). The **1.70 storage component is derived
+arithmetic and must never be quoted as a published rate** — Tencent publishes no Singapore storage price
+at all. Adding them gives ≈**50.66/month before CCN**, and CCN is unresolved by up to 43.80 (§5.3), so
+the honest figure for this configuration is the **range in §5.5, not the 50.66 low end**.
 
 ### 5.2 Backup, HA, RPO/RTO
 
-- Full backup daily at 01:00; incremental xlog roughly every 15 minutes or every 60 files (409/34628).
-- Automatic retention default 7 days, configurable **7–1830 days** (409/46146). Backups cannot be
+- Full backup daily at 01:00; incremental xlog roughly every 15 minutes or every 60 files (409/34628, read 2026-07-26).
+- Automatic retention default 7 days, configurable **7–1830 days** (409/46146, read 2026-07-26). Backups cannot be
   disabled entirely.
 - **PITR supported**, but **no numeric PITR window is published anywhere** — only "within traceable log
-  backup range" (409/72099).
+  backup range" (409/72099, read 2026-07-26).
 - HA is the *only* architecture: one primary + one standby, **synchronous replication by default**,
-  failover "in seconds" (tencentcloud.com/products/postgres). Private IP is unchanged across failover
-  (409/34626). Cross-AZ standby selectable.
-- **Tencent publishes no RPO and no RTO for this product.** The product SLA page (409/30979) carries no
+  failover "in seconds" (tencentcloud.com/products/postgres, read 2026-07-26). Private IP is unchanged across failover
+  (409/34626, read 2026-07-26). Cross-AZ standby selectable.
+- **Tencent publishes no RPO and no RTO for this product.** The product SLA page (409/30979, read 2026-07-26) carries no
   terms of its own. The umbrella agreement (301/62706, read 2026-07-26) states: *"The Service
   Availability of the Services provided by Tencent Cloud shall not be less than 99.95%."* with service
   credits of 15% / 30% / 100% of monthly fees at the 99%, 95% and sub-95% tiers. PostgreSQL is not named
@@ -336,8 +373,9 @@ published at all: *"please contact your sales rep."*
 
 ### 5.4 Scaling
 
-1C2G up to 156C/960GiB; storage 10–8,000 GB (16,000 in select zones), 10 GB increments; max connections
-2,048–40,000 by spec (409/43453). Resize changes spec **and** storage in one dialog and completes via a
+All figures in this subsection read 2026-07-26. 1C2G up to 156C/960GiB; storage 10–8,000 GB
+(16,000 in select zones), 10 GB increments; max connections
+2,048–40,000 by spec (409/43453, read 2026-07-26). Resize changes spec **and** storage in one dialog and completes via a
 primary/standby switch that causes *"an instantaneous disconnection"*, schedulable into a maintenance
 window. Single-node → HA is not applicable: only the HA edition is sold.
 
@@ -350,6 +388,11 @@ window. Single-node → HA is not applicable: only the HA edition is sold.
 | CCN connected instance | 0.00 *(if the free quota holds)* | 43.80 |
 | Backup within free quota | 0.00 | 0.00 |
 | **Total / month** | **≈ 50.66** | **≈ 94.46** |
+
+**Quote the range, not the low end.** The $48.96 instance price is a dated citation; the $1.70 storage
+is derived arithmetic (Tencent publishes no Singapore storage rate); the $0–$43.80 CCN line is
+genuinely unresolved. Anyone repeating a single TencentDB number should repeat
+**"US$50.66–94.46/month, of which one line item is unconfirmed"**.
 
 ---
 
@@ -387,7 +430,7 @@ requires Micro compute or above.
 
 ### 6.2 Connection budget — the number that matters
 
-Official table, `https://supabase.com/docs/guides/platform/compute-and-disk`:
+Official table, `https://supabase.com/docs/guides/platform/compute-and-disk`, **read 2026-07-26**:
 
 | Size | Memory | Max DB size | **Direct max connections** | **Pooler max client connections** |
 |---|---|---|---|---|
@@ -397,7 +440,7 @@ Official table, `https://supabase.com/docs/guides/platform/compute-and-disk`:
 | Medium | 4 GB | 100 GB | 120 | 600 |
 | Large | 8 GB | 200 GB | 160 | 800 |
 
-Guidance from `/docs/guides/database/connection-management`: *"if you are heavily using the PostgREST
+Guidance from `/docs/guides/database/connection-management` (read 2026-07-26): *"if you are heavily using the PostgREST
 database API, you should be conscientious about raising your pool size past 40% of the Database Max
 Connections."*
 
@@ -408,10 +451,10 @@ this scale, and — the point of a separate project — it is **not shared with 
 
 ### 6.3 The IPv6 constraint carries over, and it is cheap to live with
 
-`/docs/guides/database/connecting-to-postgres`: *"Direct connections are on IPv6, or on IPv4 if the
+`/docs/guides/database/connecting-to-postgres` (read 2026-07-26): *"Direct connections are on IPv6, or on IPv4 if the
 project has the IPv4 add-on."* The direct endpoint `db.[ref].supabase.co:5432` is IPv6. Both Supavisor
 modes — session (5432) and transaction (6543) — *"Always uses an IPv4 address"*
-(`/docs/guides/platform/ipv4-address`).
+(`/docs/guides/platform/ipv4-address`, read 2026-07-26).
 
 The Lighthouse has no IPv6 (established in ADR-RM-005, and `tccli` confirms no Singapore zone supports
 IPv6 for TencentDB either). **A new project faces exactly the same pooler-mode question.** Three
@@ -419,25 +462,32 @@ quantified options:
 
 | Option | Cost | Consequence |
 |---|---|---|
-| Pooler, **session mode** (5432) | $0 | Full session semantics. Any queue library works. |
-| Pooler, **transaction mode** (6543) | $0 | Measured cost is now precise (§4): pg-boss works; Graphile Worker works but loses its notify fast-path; hand-rolled works. |
-| **IPv4 add-on** + direct connection | **$4/month** ($0.0055/hr, `/docs/guides/platform/manage-your-usage/ipv4`), Pro+ only, **not covered by the Spend Cap** | Restores direct connections. Not dual-stack: enabling it *swaps* the AAAA record for an A record, with brief downtime during DNS propagation. |
+| Pooler, **session mode** (5432) | no separate charge documented | Full session semantics. Any queue library works. Supabase documents session mode as the recommended alternative to a direct connection "when connecting from an IPv4-only network" (`/docs/guides/database/connecting-to-postgres`, read 2026-07-26) — which is exactly the Lighthouse's situation. |
+| Pooler, **transaction mode** (6543) | no separate charge documented | Cost is now precise **for PgBouncer transaction pooling** (§4): pg-boss works; Graphile Worker works but silently loses its notify fast-path; hand-rolled works. **Carrying this to Supavisor is an inference — Supavisor was never tested.** |
+| **IPv4 add-on** + direct connection | **$4/month** ($0.0055/hr, `/docs/guides/platform/manage-your-usage/ipv4`, read 2026-07-26), Pro+ only, **not covered by the Spend Cap** | Restores direct connections and removes the pooler question entirely. Not dual-stack: enabling it *swaps* the AAAA record for an A record, with brief downtime during DNS propagation. |
+
+**No Supabase page read on 2026-07-26 prices either pooler as a separate line item**, and none was found
+that does. "No separate charge documented" is therefore the honest wording — it is the absence of a
+price, not a cited $0.
+
+**If the owner does not want to rely on the Supavisor inference at all, D3 buys it out for $4/month.**
+That is the cheapest way to convert the one remaining inference in this ADR into a non-question.
 
 Documented state of transaction mode: *"Transaction mode does not support prepared statements. To avoid
 errors, turn off prepared statements for your connection library."*
-(`/docs/guides/database/connecting-to-postgres`). Supabase does **not** document LISTEN/NOTIFY, session
+(`/docs/guides/database/connecting-to-postgres`, read 2026-07-26). Supabase does **not** document LISTEN/NOTIFY, session
 advisory locks or temp tables as unsupported — §4 measures those directly instead of relying on docs.
 The documented remedy for prepared statements is the **Dedicated Pooler** (PgBouncer, co-located,
 Micro+): *"Full support for prepared statements, not available in Supavisor transaction mode."*
-(`supabase.com/features/dedicated-poolers`).
+(`supabase.com/features/dedicated-poolers`, read 2026-07-26).
 
 ### 6.4 Region and backups
 
-`ap-southeast-1 (Singapore)` is available for new projects (`/docs/guides/platform/regions`) — the same
+`ap-southeast-1 (Singapore)` is available for new projects (`/docs/guides/platform/regions`, read 2026-07-26) — the same
 region as the Lighthouse, and ADR-RM-005 already measured 8–10 ms pooler TCP connect from the Lighthouse
 to `aws-*-ap-southeast-1.pooler.supabase.com`.
 
-Backups (`/docs/guides/platform/backups`): Free — **none**. Pro — last 7 days of daily backups. Team —
+Backups (`/docs/guides/platform/backups`, read 2026-07-26): Free — **none**. Pro — last 7 days of daily backups. Team —
 14 days. Enterprise — up to 30. PITR replaces daily backups when enabled, at 7/14/28-day retention.
 ⚠️ The pricing page quotes PITR at "$100/month per 7 days retention" while the backups doc gives an
 hourly range of $0.137–$0.55; $0.137 × 730 ≈ $100 reconciles the 7-day tier but the higher tiers do not
@@ -455,33 +505,43 @@ cleanly. Cite the pricing page for 7 days and treat the rest as unresolved.
 
 ---
 
-## 7. Side by side, on the measured evidence
+## 7. Side by side
+
+**How to read this table.** Rows are marked with their evidence class. **[M]** = measured in this work
+(`docs/evidence/rm3/*.json` or the test suite). **[C]** = cited from a dated source. **[I]** = inference
+or architectural reasoning, not measured. Nothing about TencentDB's *runtime* behaviour is [M] —
+no TencentDB instance was ever contacted.
 
 | Dimension | Candidate 1 — new separate Supabase project | Candidate 2 — TencentDB ap-singapore |
 |---|---|---|
-| **Monthly cost** | **$10** (same org) / $25 (new org) / +$4 IPv4 | **$50.66 – $94.46** (CCN quota unresolved) |
-| Cost per MB of actual data (<10 MB) | absurd but cheap | absurd and 5–9× more expensive |
-| Product isolation: separate DB, connection budget, permission boundary, failure domain | **Yes** — own compute instance, own 60/200 budget | **Yes** — fully dedicated |
+| **Monthly cost** **[C]** + derived | **$10** (same org) / $25 (new org) / +$4 IPv4 | **$50.66 – $94.46** (storage derived; CCN quota unresolved) |
+| Ratio vs Candidate 1 | 1× | **2×–9×**, depending on D2 (same org vs new org) and the CCN question |
+| Durability bought for that price **[C]** | single compute instance; Pro = 7 days of daily backups; no SLA figure in the pages read | dual-node HA, synchronous standby, 99.95% availability SLA with service credits, 7–1830 day retention. **This is real extra durability, not padding** |
+| Product isolation: separate DB, connection budget, permission boundary, failure domain | **Yes [C]** — own compute instance, own 60/200 budget | **Yes [I]** — fully dedicated by construction |
 | Shared with other products | billing org only | nothing (but needs a **new VPC**, since the only ap-singapore VPC belongs to DaoPlatform) |
-| Network path from Lighthouse | public pooler, same region, **8–10 ms measured** (ADR-RM-005) | private, in-region — **but requires building CCN from zero**; unmeasurable until provisioned |
+| Network path from Lighthouse | public pooler, same region, **8–10 ms [M] by ADR-RM-005 — but against a DIFFERENT project, not a new one** | private, in-region **[C]** — requires building CCN from zero **[M]**: zero CCN instances exist; latency unmeasurable until provisioned |
 | Direct (non-pooled) connections | IPv6-only unless +$4/mo IPv4 | native private, no pooler at all |
-| Queue library freedom | pooler transaction mode: pg-boss ✅, Graphile Worker ✅ minus notify fast-path, hand-rolled ✅ (all measured); session mode: everything | everything, no pooler in the path |
-| Backups | Pro: 7 days daily; **Free: none** | daily + xlog ~15 min, retention 7–1830 days |
+| Queue library freedom | **[M]** against PgBouncer transaction mode: pg-boss ✅, Graphile Worker ✅ minus its notify fast-path, hand-rolled ✅. **[I]** that this carries to Supavisor. Session mode: everything | **[I]** everything, because there is no pooler in the path — architectural reasoning, **not measured**: no queue library was ever run against TencentDB |
+| Backups **[C]** | Pro: 7 days daily; **Free: none** | daily + xlog ~15 min, retention 7–1830 days |
 | Published RPO/RTO | not published | **not published**; 99.95% availability SLA with service credits |
 | FTS: `pg_trgm` | present (measured in image) | 1.6 on v14–v18 (documented) |
 | FTS: `pgroonga` | present (measured + documented) | **v17 only** |
 | FTS: `zhparser` | **absent** | present — the one real capability difference |
 | New operational surface | none — same console, same vendor | new VPC, new subnet, new CCN, patching, monitoring, backup verification |
-| Time to first working database | minutes | days (CCN association needs manual approval within 7 days) |
+| Time to first working database **[I]** | minutes | days — CCN association needs manual approval within a 7-day window **[C]** |
 
-**Why Candidate 1 wins:** it satisfies every isolation requirement the owner stated, at one fifth the
-cost, with zero new operational surface and no new vendor, and the only thing it gives up —
-transaction-pooling semantics — has now been measured and costs less than ADR-RM-005 feared.
+**Why Candidate 1 wins:** it satisfies every isolation requirement the owner actually stated — separate
+business database, separate connection budget, separate permission boundary, separate failure domain —
+at 2×–9× lower cost, with zero new operational surface and no new vendor. What it gives up is real and
+should be named: **synchronous-standby HA, a 99.95% SLA, long backup retention, a private network path,
+and `zhparser`.** For a sub-10 MB research corpus behind a queue that can be re-run, that trade is
+worth taking. For a system of record, it would not be.
 
-**When Candidate 2 would be right, stated fairly:** if the owner values a private in-region network path
-or provider sovereignty more than $40–$84/month, or if Chinese word segmentation (`zhparser`) becomes a
-product requirement. Those are legitimate reasons. Performance and capacity are not — the dataset is
-under 10 MB, and no measurement here supports a capacity argument.
+**When Candidate 2 would be right, stated fairly:** if the owner values a private in-region network path,
+provider sovereignty, synchronous-standby HA, multi-year backup retention, or Chinese word segmentation
+(`zhparser`) more than the $25–$84/month delta. Those are all legitimate reasons and three of them are
+capabilities Candidate 1 simply does not have. Performance and capacity are **not** legitimate reasons
+here — no measurement in this work supports a capacity argument at this data size.
 
 ---
 
@@ -489,14 +549,27 @@ under 10 MB, and no measurement here supports a capacity argument.
 
 - [ ] **D1. Candidate 1 or Candidate 2?** The recommendation is Candidate 1.
 - [ ] **D2. If Candidate 1: same organisation or a new organisation?** Same org = ~$10/month and shares
-      only billing. New org = $25/month and shares nothing. Both give a fully separate database,
-      connection budget, permission boundary and failure domain.
-- [ ] **D3. If Candidate 1: pooler transaction mode ($0) or the IPv4 add-on ($4/month, Pro+, not
-      covered by the Spend Cap)?** Transaction mode is now measured as workable; the add-on buys direct
-      connections and full session semantics.
-- [ ] **D4. Queue implementation.** Recommend the hand-rolled `FOR UPDATE SKIP LOCKED` queue — it was
-      the only one that survived *every* endpoint with exactly-once semantics and no silent degradation.
-      pg-boss 10.3.2 is a defensible alternative and is measurably transaction-pool-safe.
+      only billing. New org = $25/month and shares nothing at all. Both give a fully separate database,
+      connection budget, permission boundary and failure domain. **This decision moves the headline cost
+      ratio from ~5× to ~2×**, so the "one fifth the cost" framing is only valid for the same-org
+      answer. The recommendation holds either way, but the number quoted to anyone else depends on D2.
+- [ ] **D3. If Candidate 1: pooler mode, or the IPv4 add-on ($4/month, Pro+, not covered by the Spend
+      Cap)?** Transaction-pooling semantics were measured as workable **against PgBouncer**; applying
+      that to Supavisor is the single remaining inference in this ADR. Three ways to close it:
+      session mode (no separate charge documented, full session semantics), transaction mode (accept the
+      inference), or the IPv4 add-on at $4/month (direct connection, inference removed entirely).
+- [ ] **D4. Queue implementation.** **Two options are measurably equivalent on the evidence**, and the
+      choice is a judgement call, not a finding:
+      - *Hand-rolled `FOR UPDATE SKIP LOCKED`* — no library, no primitive that transaction pooling
+        touches, and full control of lease/heartbeat/dead-letter. Measured: 24 jobs, 3 concurrent
+        workers, no duplicates, on every endpoint. **That is a healthy-path run — it does NOT establish
+        exactly-once under worker crash, lease expiry, retry or recovery**, none of which were exercised.
+      - *pg-boss 10.3.2* — also consumed on every endpoint, and its source audit shows it uses only
+        `pg_advisory_xact_lock` and polling, so **no transaction-pooling degradation was measured for it
+        either**. Recommending the hand-rolled queue over pg-boss is a preference for owning the
+        semantics, not a measured superiority.
+      - *Graphile Worker 0.16.6* — the only library with a measured degradation: its `LISTEN` fast-path
+        is silently dead under transaction pooling (§4.5).
 - [ ] **D5. Confirm which product owns Supabase project `closdssdyuahxomxacju`.** ADR-RM-004 records it
       as `portal-v2`'s. This does not change the recommendation but it should be on the record.
 - [ ] **D6. If Candidate 2: who confirms the CCN free-quota question with Tencent?** The $0-vs-$43.80
@@ -539,3 +612,16 @@ under 10 MB, and no measurement here supports a capacity argument.
     such. That is one observation, not proof of safety — the same trap as §4.1. Do not build on it.
 13. **Connection-contention load testing against any real Supabase project.** Not attempted; it would
     require pressurising a live project.
+14. **The production dataset size.** Every "under 10 MB" in this ADR traces to ADR-RM-004, which recorded
+    it as under 8 MB on 2026-07-26. RM-3 did **not** re-measure it — doing so means reading the live
+    database, which this work deliberately did not touch. If that figure is stale, the capacity argument
+    in §7 weakens and should be re-run before RM-3B.
+15. **Equivalent-capability costing.** The $10-vs-$50.66 comparison is *not* like-for-like: TencentDB's
+    price includes synchronous-standby HA and a 99.95% SLA that Supabase Micro does not offer. No attempt
+    was made to price a Supabase configuration with matching durability, because Supabase does not sell
+    synchronous standby at all. The comparison is "what each vendor's smallest sensible production
+    offering costs", not "what the same guarantees cost".
+16. **Whether pg-boss degrades under sustained pooled contention.** It consumed on every endpoint with no
+    measured degradation, which is an absence of evidence over a short healthy run, not evidence of
+    absence. The same caveat applies to the hand-rolled queue's "exactly once": 24 jobs on a healthy path
+    with no crash, no lease expiry and no retry were exercised.
