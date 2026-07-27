@@ -1,61 +1,60 @@
-// RM-3A / codex review round 1 的 P1：孤儿任务对账。
+// RM-3A / codex review 的孤儿任务对账。
 //
-// 为什么需要它：`POST /jobs` 先写 jobs 行、再写 job_queue 行，是两次独立的写。
-// 中间进程被 kill -9、或 enqueue 抛冲突，就留下一个 status=queued 却没有队列条目的
-// jobs 行 —— 既不可认领，也永远到不了终态。删掉 failInterrupted() 之后，
-// 历史遗留的 queued/running 行也是同一种孤儿。什么都不做的话，用户看到的是一个
-// 永远"排队中"的僵尸，那比旧实现（至少会判失败）更糟。
+// 背景：`POST /jobs` 曾经先写 jobs 行、再写 job_queue 行（两次独立的写），
+// 中间失败就留下一个既不可认领也到不了终态的僵尸。**这个口子已经在源头堵上**：
+// routes.ts 现在把两次写放进同一个 JobStorage 事务（round 2 的 P1）。
+// 于是对账剩下的唯一职责是：接住 RM-3A 之前留下的历史 queued/running 行。
 //
-// 三条规则，刻意有界：
-//   1) 队列里已经有条目 → 队列是权威，一律不碰（哪怕它已 done/dead/cancelled）；
-//   2) 无条目且仍在恢复窗口内 → 收编进队列继续跑；
-//   3) 无条目且已超出恢复窗口，或 created_at 不可解析 → 判失败并写明原因。
-// 第 3 条是刻意的：没有它，一次部署会把半年前的僵尸任务全部复活，真的去烧 LLM 额度。
+// 策略（round 2 修订）：
+//   1) 队列里已有条目 → 队列是权威，一律不碰（哪怕它已 done/dead/cancelled）；
+//   2) 否则一律收编进队列。**对账永远不写 failed。**
+//      round 1 的版本按 created_at 判超窗、超窗即判失败 —— codex 说得对：
+//      那只是换了个名字的 failInterrupted，一个正当的老任务只要在部署前丢了
+//      队列行就被永久判死。至少一次投递语义下重跑是安全的（章节/报告都是 upsert），
+//      而静默判死用户的任务不是。"复活老任务烧额度"的担忧由投递上限 + 死信兜住。
+//   3) 单次收编条数有上限，超出的**原样留着**、只告警，下次启动继续推进 ——
+//      有界（不会拖垮启动）、单调（每次都往前走）、不破坏任何东西。
+//
+// 整个对账跑在一个写事务里：检查与写入之间不存在 TOCTOU 窗口。
 import type { JobStorage } from "../storage/port";
 import type { QueueAdapter } from "./port";
 
-/** 超窗孤儿的终态错误文案。与旧的 failInterrupted 文案不同——那条已彻底删除。 */
-export const OUT_OF_WINDOW_ERROR = "任务在服务中断期间丢失且已超出恢复窗口，请重新提交";
+/** 单次启动最多收编多少条。够大到覆盖真实积压，够小到不会让启动无限期挂住。 */
+export const DEFAULT_MAX_ADOPT = 1_000;
 
 export interface ReconcileOptions {
-  /** 判定年龄用的当前时刻（epoch ms）。 */
-  now: number;
-  /** 恢复窗口：created_at 早于 now - maxAgeMs 的孤儿不再复活。 */
-  maxAgeMs: number;
+  maxAdopt?: number;
 }
 
 export interface ReconcileResult {
   /** 被收编进队列、将继续执行的任务。 */
   adopted: string[];
-  /** 超出恢复窗口、被判失败的任务。 */
-  expired: string[];
+  /** 因为超出单次上限而**留到下次**的孤儿数量（既没收编也没改动）。 */
+  skipped: number;
 }
 
 export function reconcileOrphanJobs(
   storage: JobStorage,
   queue: QueueAdapter,
-  opts: ReconcileOptions,
+  opts: ReconcileOptions = {},
 ): ReconcileResult {
-  const out: ReconcileResult = { adopted: [], expired: [] };
-  for (const job of storage.listUnfinishedJobs()) {
-    if (queue.get(job.id)) continue; // 规则 1：队列是权威
-
-    const created = Date.parse(job.created_at);
-    const tooOld = !Number.isFinite(created) || opts.now - created > opts.maxAgeMs;
-    if (tooOld) {
-      // 规则 3。时间戳不可解析也走这条：年龄未知的任务绝不复活。
-      storage.updateJob(job.id, { status: "failed", error: OUT_OF_WINDOW_ERROR });
-      out.expired.push(job.id);
-      continue;
+  const maxAdopt = Math.max(1, opts.maxAdopt ?? DEFAULT_MAX_ADOPT);
+  return storage.transaction(() => {
+    const out: ReconcileResult = { adopted: [], skipped: 0 };
+    for (const job of storage.listUnfinishedJobs()) {
+      if (queue.get(job.id)) continue; // 规则 1：队列是权威
+      if (out.adopted.length >= maxAdopt) {
+        out.skipped++; // 规则 3：留到下次，绝不判失败
+        continue;
+      }
+      // 规则 2。enqueue 幂等，因此重复执行不会重复收编。
+      queue.enqueue({ jobId: job.id, payload: job.input_json ?? "{}" });
+      if (job.status === "running") {
+        // 没有 worker 在跑它了，留着 running 是在骗用户。
+        storage.updateJob(job.id, { status: "queued", stage: null, error: null });
+      }
+      out.adopted.push(job.id);
     }
-
-    // 规则 2。enqueue 幂等，因此本函数重复执行不会重复收编。
-    queue.enqueue({ jobId: job.id, payload: job.input_json ?? "{}" });
-    if (job.status === "running") {
-      // 没有 worker 在跑它了，留着 running 是在骗用户。
-      storage.updateJob(job.id, { status: "queued", stage: null, error: null });
-    }
-    out.adopted.push(job.id);
-  }
-  return out;
+    return out;
+  });
 }

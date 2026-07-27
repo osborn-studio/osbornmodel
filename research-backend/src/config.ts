@@ -35,11 +35,10 @@ export interface Config {
   jobBackoffMaxMs: number;
   /** RM-3A：SIGTERM 排空时留给在途任务收尾的宽限，必须小于停机强杀时限。 */
   jobDrainGraceMs: number;
-  /**
-   * RM-3A：启动期孤儿任务的恢复窗口。比这更老的孤儿不再复活而是判失败 ——
-   * 否则一次部署会把远古僵尸任务全部重跑、真的去烧 LLM 额度。
-   */
-  jobReconcileMaxAgeMs: number;
+  /** RM-3A：租约到期时间的绝对上限，给时钟异常兜底（超出即视为损坏值）。 */
+  jobMaxLeaseMs: number;
+  /** RM-3A：单次启动最多收编多少条孤儿任务。超出的原样留到下次，绝不判失败。 */
+  jobReconcileMaxAdopt: number;
   primary: ProviderConfig;
   verifier: ProviderConfig;
   search: SearchConfig;
@@ -82,7 +81,8 @@ export function loadConfig(env: Env = process.env): Config {
     jobBackoffBaseMs: Math.max(0, Number(env.JOB_BACKOFF_BASE_MS ?? 5_000)),
     jobBackoffMaxMs: Math.max(0, Number(env.JOB_BACKOFF_MAX_MS ?? 5 * 60_000)),
     jobDrainGraceMs: Math.max(0, Number(env.JOB_DRAIN_GRACE_MS ?? 5_000)),
-    jobReconcileMaxAgeMs: Math.max(0, Number(env.JOB_RECONCILE_MAX_AGE_MS ?? 24 * 60 * 60_000)),
+    jobMaxLeaseMs: Math.max(1_000, Number(env.JOB_MAX_LEASE_MS ?? 15 * 60_000)),
+    jobReconcileMaxAdopt: Math.max(1, Number(env.JOB_RECONCILE_MAX_ADOPT ?? 1_000)),
     primary: provider("PRIMARY", "claude-sonnet-4-6"),
     verifier: provider("VERIFIER", "deepseek-chat"),
     search: {

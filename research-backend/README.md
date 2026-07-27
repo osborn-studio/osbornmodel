@@ -51,6 +51,14 @@ queued/running 任务写死成"服务重启,任务中断,请重新提交"——�
   两种情况下任务都**回到可认领**,绝不被判失败。
 - **有界重试**:失败按 `min(base * 2^(n-1), max)` 退避重投,退避写在 `next_run_at` 上;
   投递次数超过 `JOB_MAX_ATTEMPTS` 即进**死信**(终态,保留最后一次错误)。
+- **写权 fencing**:业务写(章节/报告/状态)与"我是否仍持有本租约"在**同一个事务**里判定。
+  租约已被接管的僵尸 worker 写不进任何东西(抛 `LeaseLostError` 并整笔回滚),
+  盖不掉新 owner 的结果。AbortSignal 只是快路径,最后一道闸在数据库上。
+- **入队原子性**:`POST /jobs` 把 jobs 行与 job_queue 行写在同一个事务里,
+  失败则整笔回滚 —— 不会留下"既不可认领也到不了终态"的僵尸任务。
+- **启动对账**:接住 RM-3A 之前留下的历史 queued/running 行,一律收编回队列。
+  **对账永远不判失败**(重跑安全,静默判死用户任务不安全);单次收编有上限,
+  超出的原样留到下次启动。
 - 运维排查:`sqlite3 $DATABASE_PATH "select job_id,state,attempts,last_error from job_queue"`。
 
 | 环境变量 | 默认 | 含义 |
@@ -61,3 +69,5 @@ queued/running 任务写死成"服务重启,任务中断,请重新提交"——�
 | `JOB_BACKOFF_BASE_MS` | 5000 | 退避基数 |
 | `JOB_BACKOFF_MAX_MS` | 300000 | 退避上限 |
 | `JOB_DRAIN_GRACE_MS` | 5000 | SIGTERM 排空时留给在途任务的宽限(必须 < 停机强杀 10s) |
+| `JOB_MAX_LEASE_MS` | 900000 | 租约到期时间的绝对上限;超出即视为时钟异常留下的损坏值,按已过期回收 |
+| `JOB_RECONCILE_MAX_ADOPT` | 1000 | 单次启动最多收编多少条孤儿任务(超出的原样留到下次) |

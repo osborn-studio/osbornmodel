@@ -137,6 +137,16 @@ export class SqliteJobStorage implements JobStorage {
     return row?.html;
   }
 
+  /**
+   * 写事务。用 BEGIN IMMEDIATE：写锁在事务一开始就到手，
+   * 事务内的"先读后写"不存在 TOCTOU 窗口（与队列认领同一套推理）。
+   * better-sqlite3 在已有事务内会自动退化为 savepoint，因此可安全嵌套。
+   */
+  transaction<T>(fn: () => T): T {
+    const tx = this.d.transaction(fn);
+    return this.d.inTransaction ? tx() : tx.immediate();
+  }
+
   /** 端口健康检查：连接可用（SELECT 1 成功）才返回；失败让异常向上抛。 */
   health(): { ok: true; backend: "sqlite" } {
     this.d.prepare("SELECT 1").get();

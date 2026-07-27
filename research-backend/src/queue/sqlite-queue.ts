@@ -50,6 +50,13 @@ export interface SqliteQueueOptions {
   backoffBaseMs?: number;
   backoffMaxMs?: number;
   busyTimeoutMs?: number;
+  /**
+   * 租约到期时间的绝对上限（相对 now）。默认 15 分钟。
+   * 作用是给"时钟异常"兜底（codex review round 2 的 P1）：墙钟向前暴跳期间
+   * 落下的 leased_until 可能被推到天边，时钟回正后再也没人能回收它。
+   * 超出这个上限的到期时间一律视为**损坏值**，按已过期处理。
+   */
+  maxLeaseMs?: number;
 }
 
 const TERMINAL: QueueState[] = ["done", "failed", "dead", "cancelled"];
@@ -92,6 +99,7 @@ export class SqliteQueue implements QueueAdapter {
   private readonly defaultMaxAttempts: number;
   private readonly backoffBaseMs: number;
   private readonly backoffMaxMs: number;
+  private readonly maxLeaseMs: number;
 
   constructor(handle: Database.Database, opts: SqliteQueueOptions = {}) {
     this.d = handle;
@@ -101,6 +109,7 @@ export class SqliteQueue implements QueueAdapter {
     this.defaultMaxAttempts = Math.max(1, opts.defaultMaxAttempts ?? 3);
     this.backoffBaseMs = Math.max(0, opts.backoffBaseMs ?? 1_000);
     this.backoffMaxMs = Math.max(this.backoffBaseMs, opts.backoffMaxMs ?? 60_000);
+    this.maxLeaseMs = Math.max(1_000, opts.maxLeaseMs ?? 15 * 60_000);
   }
 
   /** 第 attempt 次投递失败后的退避（毫秒），有上限，故不会无限增长。 */
@@ -182,11 +191,14 @@ export class SqliteQueue implements QueueAdapter {
           `SELECT * FROM job_queue
             WHERE attempts < max_attempts
               AND ( (state = 'queued' AND next_run_at <= @now)
-                 OR (state = 'leased' AND leased_until <= @now) )
+                 OR (state = 'leased' AND leased_until <= @now)
+                 -- 到期时间落在"不可能的未来"（超过 now + maxLeaseMs）= 时钟异常
+                 -- 期间落下的损坏值，同样按已过期处理，否则它永远回收不回来。
+                 OR (state = 'leased' AND leased_until > @ceiling) )
             ORDER BY next_run_at ASC, rowid ASC
             LIMIT 1`,
         )
-        .get({ now }) as Row | undefined;
+        .get({ now, ceiling: now + this.maxLeaseMs }) as Row | undefined;
       if (!candidate) return undefined;
 
       const leaseId = randomUUID();
@@ -231,16 +243,36 @@ export class SqliteQueue implements QueueAdapter {
       // 的租约**，等时钟走回来任务就被别人抢走，凭空造出一次重复执行。
       // 反向的代价是：worker 死后若时钟大幅回拨，回收会被推迟到墙钟追上为止
       // （只影响恢复速度，不会丢数据；运维手动大幅回拨时钟属于需要人工介入的事件）。
+      // 续租既要**单调**、又要**有界**：
+      //   MAX(...)  —— 墙钟被 NTP 往回拨时，now+extendMs 可能小于当前 leased_until，
+      //               直接赋值会缩短一个健康 worker 的租约，等时钟走回来任务就被
+      //               别人抢走，凭空造出一次重复执行（round 1 的 P1）。
+      //   MIN(..., ceiling) —— 反过来，墙钟向前暴跳期间落下的 leased_until 会被推到
+      //               天边；只取 MAX 的话时钟回正后这条租约再也回收不回来（round 2 的 P1）。
+      // 两者合起来：先把既有值夹进 now+maxLeaseMs 之内，再与 now+extendMs 取大。
       const res = this.d
         .prepare(
           `UPDATE job_queue
-              SET leased_until = MAX(COALESCE(leased_until, 0), @until), updated_at = @now
+              SET leased_until = MAX(MIN(COALESCE(leased_until, 0), @ceiling), @until),
+                  updated_at = @now
             WHERE lease_id = @leaseId AND state = 'leased'`,
         )
-        .run({ leaseId, until: now + extendMs, now });
+        .run({ leaseId, until: now + extendMs, ceiling: now + this.maxLeaseMs, now });
       return res.changes === 1;
     });
     return tx.immediate();
+  }
+
+  holdsLease(leaseId: string): boolean {
+    const now = this.now();
+    const row = this.d
+      .prepare(
+        `SELECT 1 FROM job_queue
+          WHERE lease_id = @leaseId AND state = 'leased'
+            AND leased_until > @now AND leased_until <= @ceiling`,
+      )
+      .get({ leaseId, now, ceiling: now + this.maxLeaseMs });
+    return row !== undefined;
   }
 
   complete(leaseId: string): CommitResult {
@@ -318,18 +350,19 @@ export class SqliteQueue implements QueueAdapter {
           `UPDATE job_queue
               SET state = 'dead', lease_id = NULL, owner = NULL, leased_until = NULL,
                   last_error = COALESCE(last_error, '租约过期且已达投递上限'), updated_at = @now
-            WHERE state = 'leased' AND leased_until <= @now AND attempts >= max_attempts`,
+            WHERE state = 'leased' AND (leased_until <= @now OR leased_until > @ceiling)
+              AND attempts >= max_attempts`,
         )
-        .run({ now });
+        .run({ now, ceiling: now + this.maxLeaseMs });
       // 其余的回到可认领 —— **不判失败**，这正是替换 failInterrupted() 的那一步。
       const requeued = this.d
         .prepare(
           `UPDATE job_queue
               SET state = 'queued', lease_id = NULL, owner = NULL, leased_until = NULL,
                   next_run_at = MIN(next_run_at, @now), updated_at = @now
-            WHERE state = 'leased' AND leased_until <= @now`,
+            WHERE state = 'leased' AND (leased_until <= @now OR leased_until > @ceiling)`,
         )
-        .run({ now });
+        .run({ now, ceiling: now + this.maxLeaseMs });
       return capped.changes + requeued.changes;
     });
     return tx.immediate();

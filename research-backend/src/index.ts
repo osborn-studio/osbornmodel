@@ -8,6 +8,7 @@ import { installGracefulShutdown } from "./shutdown";
 import { runJob } from "./pipeline/run";
 import { buildLlm, buildSearch } from "./providers/router";
 import { createSqliteCorpus, ResearchStoreProvider } from "./providers/search/sqlite-corpus";
+import { fencedStorage } from "./queue/fenced-storage";
 import { reconcileOrphanJobs } from "./queue/reconcile";
 import { createSqliteQueue } from "./queue/sqlite-queue";
 import { QueueWorkerPool } from "./queue/worker";
@@ -52,6 +53,7 @@ const queue = initOrExit("queue", () =>
     defaultMaxAttempts: config.jobMaxAttempts,
     backoffBaseMs: config.jobBackoffBaseMs,
     backoffMaxMs: config.jobBackoffMaxMs,
+    maxLeaseMs: config.jobMaxLeaseMs,
   }),
 );
 
@@ -60,12 +62,18 @@ const queue = initOrExit("queue", () =>
 // 这里把租约已过期的任务接回来继续跑。
 const recovered = initOrExit("queue-recovery", () => queue.recoverExpiredLeases());
 
-// 孤儿对账：jobs 行写入与 job_queue 行写入是两次独立的写，中间崩溃会留下
-// "status=queued 但队列里没有条目"的僵尸；RM-3A 之前的历史遗留行同理。
-// 窗口内的收编回队列继续跑，超窗的判失败并写明原因（绝不复活远古任务烧额度）。
+// 孤儿对账：接住 RM-3A 之前留下的 queued/running 历史行（运行期的孤儿口子已经
+// 在源头堵上 —— POST /jobs 把两次写放进同一个事务）。**对账永远不判失败**：
+// 至少一次投递语义下重跑是安全的，静默判死用户的任务不是。超过单次上限的
+// 原样留着，下次启动继续推进。
 const reconciled = initOrExit("queue-reconcile", () =>
-  reconcileOrphanJobs(db, queue, { now: Date.now(), maxAgeMs: config.jobReconcileMaxAgeMs }),
+  reconcileOrphanJobs(db, queue, { maxAdopt: config.jobReconcileMaxAdopt }),
 );
+if (reconciled.skipped > 0) {
+  console.error(
+    `[queue] ${reconciled.skipped} orphan job(s) exceeded this boot's adoption cap (${config.jobReconcileMaxAdopt}) — left untouched, will be adopted on a later boot`,
+  );
+}
 
 // 本实例标识：排空时按它交还自己持有的租约（同一主机上多进程也不会互相误伤）。
 const instanceId = `${hostname()}#${process.pid}`;
@@ -83,8 +91,12 @@ const pool = initOrExit(
       run: async (lease, signal) => {
         // signal：租约丢失或停机排空时触发 —— runJob 会在每个写点之前检查它，
         // 保证一个已经失去写权的执行不再往业务表里写（见 pipeline/run.ts）。
+        // fencedStorage：**数据库级** fencing —— 每个业务写都与"我是否仍持有本租约"
+        // 在同一个事务里判定，租约已失就抛 LeaseLostError 并整笔回滚。
+        // abort signal 只是快路径（让任务体尽早自觉停手），最后一道闸在数据库上。
         await runJob(lease.jobId, {
-          db, primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs, abort: signal,
+          db: fencedStorage(db, queue, lease.leaseId),
+          primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs, abort: signal,
         });
         // runJob 自己把成败落到 jobs 行上（它从不抛），因此这里读回业务状态作为投递结果。
         const job = db.getJob(lease.jobId);
@@ -145,5 +157,5 @@ installGracefulShutdown({
   },
 });
 console.log(
-  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"} · concurrency=${config.jobConcurrency} · corpus=${researchStore.count()} · queue=${JSON.stringify(queue.stats())} recovered=${recovered} adopted=${reconciled.adopted.length} expired=${reconciled.expired.length} instance=${instanceId}`,
+  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"} · concurrency=${config.jobConcurrency} · corpus=${researchStore.count()} · queue=${JSON.stringify(queue.stats())} recovered=${recovered} adopted=${reconciled.adopted.length} deferred=${reconciled.skipped} instance=${instanceId}`,
 );

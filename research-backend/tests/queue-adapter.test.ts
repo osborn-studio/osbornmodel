@@ -473,3 +473,53 @@ describe("RM-3A P1：jobId 已存在时，幂等契约不得被绕过", () => {
     });
   });
 });
+
+describe("RM-3A P1（round 2）：时钟向前跳不得把租约拉到天边", () => {
+  it("心跳把租约夹在 now + maxLeaseMs 之内，之后时钟回正也能正常回收", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 30_000 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q2.claim("w1", LEASE)!;
+
+    // 时钟向前暴跳一年，worker 照常心跳 → leased_until 若无上限会被推到一年后
+    clock += 365 * 86_400_000;
+    q2.heartbeat(lease.leaseId, LEASE);
+    expect(q2.get("j1")!.leasedUntil!).toBeLessThanOrEqual(clock + 30_000);
+
+    // 时钟回正之后 worker 死了：租约必须还能在有限时间内被回收
+    clock -= 365 * 86_400_000;
+    clock += 30_001;
+    expect(q2.recoverExpiredLeases()).toBe(1);
+    expect(q2.get("j1")?.state).toBe("queued");
+  });
+
+  it("leased_until 落在 now + maxLeaseMs 之外（不可能的未来）时按损坏处理，直接回收", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 30_000 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    q2.claim("w1", LEASE);
+    // 直接把一个"天边"的到期时间写进去，模拟时钟异常期间落下的损坏值
+    db.raw.prepare("UPDATE job_queue SET leased_until = ? WHERE job_id = 'j1'").run(clock + 10 * 365 * 86_400_000);
+    expect(q2.recoverExpiredLeases()).toBe(1);
+    expect(q2.get("j1")?.state).toBe("queued");
+  });
+
+  it("正常情况下 maxLeaseMs 不改变任何行为（上限不能把续租功能改坏）", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 900_000 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    const l = q2.claim("w1", LEASE)!;
+    clock += 1_000;
+    q2.heartbeat(l.leaseId, LEASE);
+    expect(q2.get("j1")!.leasedUntil).toBe(clock + LEASE);
+  });
+
+  it("holdsLease：只有当前租约持有者为 true", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const a = q.claim("w1", 1)!;
+    clock += 2;
+    const b = q.claim("w2", LEASE)!;
+    expect(q.holdsLease(b.leaseId)).toBe(true);
+    expect(q.holdsLease(a.leaseId)).toBe(false);
+    expect(q.holdsLease("forged")).toBe(false);
+    q.cancel("j1");
+    expect(q.holdsLease(b.leaseId)).toBe(false);
+  });
+});

@@ -172,6 +172,13 @@ export interface QueueAdapter {
   /** 续租。leaseId 不匹配（已被接管/已取消/伪造）时返回 false，不抛。 */
   heartbeat(leaseId: string, extendMs: number): boolean;
 
+  /**
+   * 该 leaseId 此刻是否仍是这条任务的有效租约（状态 leased、未过期、未被接管）。
+   * 供 queue/fenced-storage.ts 在**同一个事务里**校验写权 —— 这是业务写的
+   * 数据库级 fencing，不是协作式检查（codex review round 2 的 P1）。
+   */
+  holdsLease(leaseId: string): boolean;
+
   /** 幂等提交成功结果。语义见 CommitResult。 */
   complete(leaseId: string): CommitResult;
 

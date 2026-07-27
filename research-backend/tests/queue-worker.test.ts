@@ -282,6 +282,7 @@ describe("QueueWorkerPool：claim 抛错（例如写锁 SQLITE_BUSY）不得让�
         return q.claim(owner, leaseMs);
       },
       heartbeat: (l, ms) => q.heartbeat(l, ms),
+      holdsLease: (l) => q.holdsLease(l),
       complete: (l) => q.complete(l),
       fail: (l, e) => q.fail(l, e),
       cancel: (id) => q.cancel(id),
@@ -301,5 +302,59 @@ describe("QueueWorkerPool：claim 抛错（例如写锁 SQLITE_BUSY）不得让�
 
     await waitFor(() => q.get("j1")?.state === "done", 5_000, "锁释放后 j1 被处理");
     expect(errors.filter((c) => c === "claim").length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("QueueWorkerPool：心跳异常也必须导向 abort（P1，round 2）", () => {
+  it("心跳持续抛异常（例如 SQLITE_BUSY）超过一个租约周期 → 自认失租并 abort 任务体", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let signal: AbortSignal | undefined;
+    const blindQueue: QueueAdapter = {
+      enqueue: (i) => q.enqueue(i),
+      claim: (o, l) => q.claim(o, l),
+      // 认领之后每一次心跳都炸：worker 从此无法证明自己还持有租约
+      heartbeat: () => { throw new Error("SQLITE_BUSY: database is locked"); },
+      holdsLease: (l) => q.holdsLease(l),
+      complete: (l) => q.complete(l),
+      fail: (l, e) => q.fail(l, e),
+      cancel: (id) => q.cancel(id),
+      recoverExpiredLeases: () => q.recoverExpiredLeases(),
+      releaseOwned: (o) => q.releaseOwned(o),
+      get: (id) => q.get(id),
+      stats: () => q.stats(),
+      purgeTerminal: (b) => q.purgeTerminal(b),
+    };
+    const pool = new QueueWorkerPool({
+      queue: blindQueue, owner: "pool", concurrency: 1, leaseMs: 1_000, heartbeatMs: 100, pollMs: 20,
+      run: async (_l, s) => {
+        signal = s;
+        await new Promise<void>((r) => { s.addEventListener("abort", () => r()); });
+        return { status: "failed", error: "aborted" };
+      },
+    });
+    pools.push(pool);
+    pool.start();
+
+    await waitFor(() => signal !== undefined, 5_000, "j1 开始跑");
+    expect(signal!.aborted).toBe(false);
+    // 一个租约周期内心跳一次都没成功 → 必须自认失租
+    await waitFor(() => signal!.aborted, 5_000, "心跳全失败后自认失租并 abort");
+  });
+
+  it("心跳正常时不会误判失租（自认失租的判据不能太激进）", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let signal: AbortSignal | undefined;
+    let release!: () => void;
+    makePool(async (_l, s) => {
+      signal = s;
+      await new Promise<void>((r) => { release = r; });
+      return { status: "done" };
+    }, { leaseMs: 1_000, heartbeatMs: 100 }).start();
+
+    await waitFor(() => release !== undefined, 5_000, "j1 开始跑");
+    await sleep(1_500);                       // 跨过一个半租约周期
+    expect(signal!.aborted).toBe(false);      // 心跳一直成功 → 绝不 abort
+    release();
+    await waitFor(() => q.get("j1")?.state === "done", 5_000, "j1 done");
   });
 });

@@ -46,5 +46,13 @@ export interface JobStorage {
   listSections(jobId: string): SectionRow[];
   saveReport(jobId: string, html: string): void;
   getReport(jobId: string): string | undefined;
+  /**
+   * RM-3A（codex review round 2 的 P1）：把若干次写合成一个原子单元。
+   * 用途一：`POST /jobs` 的 jobs 行与 job_queue 行必须同生共死，否则中途失败会
+   * 留下一个既不可认领也到不了终态的僵尸任务。
+   * 用途二：queue/fenced-storage.ts 用它把"租约校验 + 业务写"锁进同一个事务。
+   * 允许嵌套（实现内部退化为 savepoint）。
+   */
+  transaction<T>(fn: () => T): T;
   health(): { ok: true; backend: "sqlite" };
 }

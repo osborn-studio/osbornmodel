@@ -117,17 +117,30 @@ export class QueueWorkerPool {
 
   private dispatch(lease: Lease): void {
     const ac = new AbortController();
+    // 最后一次**证明**自己仍持有租约的时刻。心跳抛异常（例如写锁 SQLITE_BUSY）
+    // 时它不会前进 —— 于是"心跳一直炸"与"心跳返回 false"殊途同归：
+    // 只要一个完整租约周期内都没能证明持有租约，就必须自认失租并叫停任务体
+    // （codex review round 2 的 P1：原来异常分支只记日志，租约到期被接管后
+    //  旧 worker 还在跑，且它自己毫不知情）。
+    let lastConfirmed = Date.now();
+    const loseLease = (why: string): void => {
+      clearInterval(hb);
+      ac.abort();
+      this.o.onError?.(new Error(`lease lost for ${lease.jobId}: ${why}`), "heartbeat");
+    };
     const hb = setInterval(() => {
       try {
-        if (!this.o.queue.heartbeat(lease.leaseId, this.leaseMs)) {
-          // 租约已丢（过期被接管 / 任务被取消）。已经发出的网络副作用收不回来，
-          // 但必须立刻叫停任务体，否则它会继续往业务表里写、把新 owner 的结果盖掉。
-          clearInterval(hb);
-          ac.abort();
-          this.o.onError?.(new Error(`lease lost for ${lease.jobId}`), "heartbeat");
+        if (this.o.queue.heartbeat(lease.leaseId, this.leaseMs)) {
+          lastConfirmed = Date.now();
+          return;
         }
+        // 租约已丢（过期被接管 / 任务被取消）。已经发出的网络副作用收不回来，
+        // 但必须立刻叫停任务体，否则它会继续往业务表里写、把新 owner 的结果盖掉。
+        loseLease("heartbeat rejected");
       } catch (e) {
         this.o.onError?.(e, "heartbeat");
+        // 异常本身不等于失租（可能只是一次写锁抖动）；但**持续**无法确认就等于失租。
+        if (Date.now() - lastConfirmed >= this.leaseMs) loseLease("heartbeat unconfirmed for a full lease");
       }
     }, this.heartbeatMs);
     hb.unref?.();

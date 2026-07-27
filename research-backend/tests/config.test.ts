@@ -75,6 +75,13 @@ describe("loadConfig：RM-3A 队列参数", () => {
     expect(c.jobBackoffBaseMs).toBe(5_000);
     expect(c.jobBackoffMaxMs).toBe(300_000);
     expect(c.jobDrainGraceMs).toBe(5_000);
+    expect(c.jobMaxLeaseMs).toBe(900_000);
+    expect(c.jobReconcileMaxAdopt).toBe(1_000);
+  });
+
+  it("租约上限必须显著大于单次租约（否则每次心跳都会被上限夹住）", () => {
+    const c = loadConfig({ ...base });
+    expect(c.jobMaxLeaseMs).toBeGreaterThan(c.jobLeaseMs);
   });
 
   it("排空宽限默认必须小于停机强杀时限（10s），否则强杀会先于排空发生", () => {
@@ -86,7 +93,10 @@ describe("loadConfig：RM-3A 队列参数", () => {
       ...base,
       JOB_LEASE_MS: "20000", JOB_MAX_ATTEMPTS: "5",
       JOB_BACKOFF_BASE_MS: "250", JOB_BACKOFF_MAX_MS: "9000", JOB_DRAIN_GRACE_MS: "1500",
+      JOB_MAX_LEASE_MS: "60000", JOB_RECONCILE_MAX_ADOPT: "25",
     });
+    expect(c.jobMaxLeaseMs).toBe(60_000);
+    expect(c.jobReconcileMaxAdopt).toBe(25);
     expect(c.jobLeaseMs).toBe(20_000);
     expect(c.jobMaxAttempts).toBe(5);
     expect(c.jobBackoffBaseMs).toBe(250);
