@@ -1,0 +1,1680 @@
+{
+  "schema": "rm2-corpus-fixture/1",
+  "generator": "research-backend/tests/fixtures/corpus-fixture.ts buildFixtureDocs()",
+  "note": "Frozen RM-2 parity corpus. Expected results live in corpus-parity.json. Do not edit by hand.",
+  "fixtureSha256": "2e99eb33cb838801175357fa301b386ed8fbc174fc19c13cd391bc4dacca03aa",
+  "querySetSha256": "3cca04e807c5e2e4de915eb87614d2118a18d85cb57bc8b34e6021989b93bcae",
+  "docCount": 200,
+  "queries": [
+    {
+      "query": "宁德时代",
+      "maxResults": 10
+    },
+    {
+      "query": "寧德時代",
+      "maxResults": 10
+    },
+    {
+      "query": "宁德时光",
+      "maxResults": 10
+    },
+    {
+      "query": "比亚迪 销量",
+      "maxResults": 10
+    },
+    {
+      "query": "台積電",
+      "maxResults": 10
+    },
+    {
+      "query": "Tesla annual",
+      "maxResults": 10
+    },
+    {
+      "query": "Teslo",
+      "maxResults": 10
+    },
+    {
+      "query": "NVIDIA datacenter",
+      "maxResults": 5
+    },
+    {
+      "query": "CATL",
+      "maxResults": 10
+    },
+    {
+      "query": "S&P 500",
+      "maxResults": 10
+    },
+    {
+      "query": "C++",
+      "maxResults": 10
+    },
+    {
+      "query": "R&D 投入",
+      "maxResults": 10
+    },
+    {
+      "query": "Moutai",
+      "maxResults": 10
+    },
+    {
+      "query": "lithium battery",
+      "maxResults": 10
+    },
+    {
+      "query": "鴻海精密",
+      "maxResults": 5
+    },
+    {
+      "query": "A B",
+      "maxResults": 10
+    },
+    {
+      "query": "完全不存在的查询词组合",
+      "maxResults": 10
+    }
+  ],
+  "docs": [
+    {
+      "title": "Tesla Annual Report chapter 1",
+      "url": "https://fixture.invalid/1-tesla-annual-1",
+      "snippet": "Tesla annual filing summary part 1 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 1
+    },
+    {
+      "title": "Tesla Annual Report chapter 2",
+      "url": "https://fixture.invalid/2-tesla-annual-2",
+      "snippet": "Tesla annual filing summary part 2 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 2
+    },
+    {
+      "title": "Tesla Annual Report chapter 3",
+      "url": "https://fixture.invalid/3-tesla-annual-3",
+      "snippet": "Tesla annual filing summary part 3 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 3
+    },
+    {
+      "title": "Tesla Annual Report chapter 4",
+      "url": "https://fixture.invalid/4-tesla-annual-4",
+      "snippet": "Tesla annual filing summary part 4 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 4
+    },
+    {
+      "title": "Tesla Annual Report chapter 5",
+      "url": "https://fixture.invalid/5-tesla-annual-5",
+      "snippet": "Tesla annual filing summary part 5 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 5
+    },
+    {
+      "title": "Tesla Annual Report chapter 6",
+      "url": "https://fixture.invalid/6-tesla-annual-6",
+      "snippet": "Tesla annual filing summary part 6 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 6
+    },
+    {
+      "title": "Tesla Annual Report chapter 7",
+      "url": "https://fixture.invalid/7-tesla-annual-7",
+      "snippet": "Tesla annual filing summary part 7 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 7
+    },
+    {
+      "title": "Tesla Annual Report chapter 8",
+      "url": "https://fixture.invalid/8-tesla-annual-8",
+      "snippet": "Tesla annual filing summary part 8 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 8
+    },
+    {
+      "title": "Tesla Annual Report chapter 9",
+      "url": "https://fixture.invalid/9-tesla-annual-9",
+      "snippet": "Tesla annual filing summary part 9 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 9
+    },
+    {
+      "title": "Tesla Annual Report chapter 10",
+      "url": "https://fixture.invalid/10-tesla-annual-10",
+      "snippet": "Tesla annual filing summary part 10 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 10
+    },
+    {
+      "title": "Tesla Annual Report chapter 11",
+      "url": "https://fixture.invalid/11-tesla-annual-11",
+      "snippet": "Tesla annual filing summary part 11 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 11
+    },
+    {
+      "title": "Tesla Annual Report chapter 12",
+      "url": "https://fixture.invalid/12-tesla-annual-12",
+      "snippet": "Tesla annual filing summary part 12 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 12
+    },
+    {
+      "title": "Tesla Annual Report chapter 13",
+      "url": "https://fixture.invalid/13-tesla-annual-13",
+      "snippet": "Tesla annual filing summary part 13 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 13
+    },
+    {
+      "title": "Tesla Annual Report chapter 14",
+      "url": "https://fixture.invalid/14-tesla-annual-14",
+      "snippet": "Tesla annual filing summary part 14 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 14
+    },
+    {
+      "title": "Tesla Annual Report chapter 15",
+      "url": "https://fixture.invalid/15-tesla-annual-15",
+      "snippet": "Tesla annual filing summary part 15 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 15
+    },
+    {
+      "title": "Tesla Annual Report chapter 16",
+      "url": "https://fixture.invalid/16-tesla-annual-16",
+      "snippet": "Tesla annual filing summary part 16 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 16
+    },
+    {
+      "title": "Tesla Annual Report chapter 17",
+      "url": "https://fixture.invalid/17-tesla-annual-17",
+      "snippet": "Tesla annual filing summary part 17 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 17
+    },
+    {
+      "title": "Tesla Annual Report chapter 18",
+      "url": "https://fixture.invalid/18-tesla-annual-18",
+      "snippet": "Tesla annual filing summary part 18 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 18
+    },
+    {
+      "title": "Tesla Annual Report chapter 19",
+      "url": "https://fixture.invalid/19-tesla-annual-19",
+      "snippet": "Tesla annual filing summary part 19 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 19
+    },
+    {
+      "title": "Tesla Annual Report chapter 20",
+      "url": "https://fixture.invalid/20-tesla-annual-20",
+      "snippet": "Tesla annual filing summary part 20 covering vehicle deliveries",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 20
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q1",
+      "url": "https://fixture.invalid/21-nvidia-earnings-1",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 21
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q2",
+      "url": "https://fixture.invalid/22-nvidia-earnings-2",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 22
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q3",
+      "url": "https://fixture.invalid/23-nvidia-earnings-3",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 23
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q4",
+      "url": "https://fixture.invalid/24-nvidia-earnings-4",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 24
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q5",
+      "url": "https://fixture.invalid/25-nvidia-earnings-5",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 25
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q6",
+      "url": "https://fixture.invalid/26-nvidia-earnings-6",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 6",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 26
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q7",
+      "url": "https://fixture.invalid/27-nvidia-earnings-7",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 7",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 27
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q8",
+      "url": "https://fixture.invalid/28-nvidia-earnings-8",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 8",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 28
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q9",
+      "url": "https://fixture.invalid/29-nvidia-earnings-9",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 9",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 29
+    },
+    {
+      "title": "NVIDIA earnings call transcript Q10",
+      "url": "https://fixture.invalid/30-nvidia-earnings-10",
+      "snippet": "NVIDIA quarterly earnings and datacenter revenue segment 10",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 30
+    },
+    {
+      "title": "Global lithium supply outlook 2017",
+      "url": "https://fixture.invalid/31-lithium-outlook-1",
+      "snippet": "lithium carbonate pricing and battery demand year 2017",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 31
+    },
+    {
+      "title": "Global lithium supply outlook 2018",
+      "url": "https://fixture.invalid/32-lithium-outlook-2",
+      "snippet": "lithium carbonate pricing and battery demand year 2018",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 32
+    },
+    {
+      "title": "Global lithium supply outlook 2019",
+      "url": "https://fixture.invalid/33-lithium-outlook-3",
+      "snippet": "lithium carbonate pricing and battery demand year 2019",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 33
+    },
+    {
+      "title": "Global lithium supply outlook 2020",
+      "url": "https://fixture.invalid/34-lithium-outlook-4",
+      "snippet": "lithium carbonate pricing and battery demand year 2020",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 34
+    },
+    {
+      "title": "Global lithium supply outlook 2021",
+      "url": "https://fixture.invalid/35-lithium-outlook-5",
+      "snippet": "lithium carbonate pricing and battery demand year 2021",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 35
+    },
+    {
+      "title": "Global lithium supply outlook 2022",
+      "url": "https://fixture.invalid/36-lithium-outlook-6",
+      "snippet": "lithium carbonate pricing and battery demand year 2022",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 36
+    },
+    {
+      "title": "Global lithium supply outlook 2023",
+      "url": "https://fixture.invalid/37-lithium-outlook-7",
+      "snippet": "lithium carbonate pricing and battery demand year 2023",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 37
+    },
+    {
+      "title": "Global lithium supply outlook 2024",
+      "url": "https://fixture.invalid/38-lithium-outlook-8",
+      "snippet": "lithium carbonate pricing and battery demand year 2024",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 38
+    },
+    {
+      "title": "Global lithium supply outlook 2025",
+      "url": "https://fixture.invalid/39-lithium-outlook-9",
+      "snippet": "lithium carbonate pricing and battery demand year 2025",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 39
+    },
+    {
+      "title": "Global lithium supply outlook 2026",
+      "url": "https://fixture.invalid/40-lithium-outlook-10",
+      "snippet": "lithium carbonate pricing and battery demand year 2026",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 40
+    },
+    {
+      "title": "宁德时代 年度报告 第1章",
+      "url": "https://fixture.invalid/41-catl-sc-1",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第1节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 41
+    },
+    {
+      "title": "宁德时代 年度报告 第2章",
+      "url": "https://fixture.invalid/42-catl-sc-2",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第2节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 42
+    },
+    {
+      "title": "宁德时代 年度报告 第3章",
+      "url": "https://fixture.invalid/43-catl-sc-3",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第3节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 43
+    },
+    {
+      "title": "宁德时代 年度报告 第4章",
+      "url": "https://fixture.invalid/44-catl-sc-4",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第4节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 44
+    },
+    {
+      "title": "宁德时代 年度报告 第5章",
+      "url": "https://fixture.invalid/45-catl-sc-5",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第5节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 45
+    },
+    {
+      "title": "宁德时代 年度报告 第6章",
+      "url": "https://fixture.invalid/46-catl-sc-6",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第6节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 46
+    },
+    {
+      "title": "宁德时代 年度报告 第7章",
+      "url": "https://fixture.invalid/47-catl-sc-7",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第7节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 47
+    },
+    {
+      "title": "宁德时代 年度报告 第8章",
+      "url": "https://fixture.invalid/48-catl-sc-8",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第8节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 48
+    },
+    {
+      "title": "宁德时代 年度报告 第9章",
+      "url": "https://fixture.invalid/49-catl-sc-9",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第9节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 49
+    },
+    {
+      "title": "宁德时代 年度报告 第10章",
+      "url": "https://fixture.invalid/50-catl-sc-10",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第10节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 50
+    },
+    {
+      "title": "宁德时代 年度报告 第11章",
+      "url": "https://fixture.invalid/51-catl-sc-11",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第11节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 51
+    },
+    {
+      "title": "宁德时代 年度报告 第12章",
+      "url": "https://fixture.invalid/52-catl-sc-12",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第12节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 52
+    },
+    {
+      "title": "宁德时代 年度报告 第13章",
+      "url": "https://fixture.invalid/53-catl-sc-13",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第13节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 53
+    },
+    {
+      "title": "宁德时代 年度报告 第14章",
+      "url": "https://fixture.invalid/54-catl-sc-14",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第14节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 54
+    },
+    {
+      "title": "宁德时代 年度报告 第15章",
+      "url": "https://fixture.invalid/55-catl-sc-15",
+      "snippet": "宁德时代发布年度报告，动力电池装机量数据第15节",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 55
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 1月",
+      "url": "https://fixture.invalid/56-byd-sc-1",
+      "snippet": "比亚迪新能源汽车1月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 56
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 2月",
+      "url": "https://fixture.invalid/57-byd-sc-2",
+      "snippet": "比亚迪新能源汽车2月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 57
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 3月",
+      "url": "https://fixture.invalid/58-byd-sc-3",
+      "snippet": "比亚迪新能源汽车3月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 58
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 4月",
+      "url": "https://fixture.invalid/59-byd-sc-4",
+      "snippet": "比亚迪新能源汽车4月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 59
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 5月",
+      "url": "https://fixture.invalid/60-byd-sc-5",
+      "snippet": "比亚迪新能源汽车5月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 60
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 6月",
+      "url": "https://fixture.invalid/61-byd-sc-6",
+      "snippet": "比亚迪新能源汽车6月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 61
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 7月",
+      "url": "https://fixture.invalid/62-byd-sc-7",
+      "snippet": "比亚迪新能源汽车7月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 62
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 8月",
+      "url": "https://fixture.invalid/63-byd-sc-8",
+      "snippet": "比亚迪新能源汽车8月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 63
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 9月",
+      "url": "https://fixture.invalid/64-byd-sc-9",
+      "snippet": "比亚迪新能源汽车9月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 64
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 10月",
+      "url": "https://fixture.invalid/65-byd-sc-10",
+      "snippet": "比亚迪新能源汽车10月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 65
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 11月",
+      "url": "https://fixture.invalid/66-byd-sc-11",
+      "snippet": "比亚迪新能源汽车11月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 66
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 12月",
+      "url": "https://fixture.invalid/67-byd-sc-12",
+      "snippet": "比亚迪新能源汽车12月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 67
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 13月",
+      "url": "https://fixture.invalid/68-byd-sc-13",
+      "snippet": "比亚迪新能源汽车13月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 68
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 14月",
+      "url": "https://fixture.invalid/69-byd-sc-14",
+      "snippet": "比亚迪新能源汽车14月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 69
+    },
+    {
+      "title": "比亚迪 新能源汽车 销量快报 15月",
+      "url": "https://fixture.invalid/70-byd-sc-15",
+      "snippet": "比亚迪新能源汽车15月销量与刀片电池产能",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 70
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 1",
+      "url": "https://fixture.invalid/71-longi-sc-1",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第1期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 71
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 2",
+      "url": "https://fixture.invalid/72-longi-sc-2",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第2期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 72
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 3",
+      "url": "https://fixture.invalid/73-longi-sc-3",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第3期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 73
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 4",
+      "url": "https://fixture.invalid/74-longi-sc-4",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第4期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 74
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 5",
+      "url": "https://fixture.invalid/75-longi-sc-5",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第5期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 75
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 6",
+      "url": "https://fixture.invalid/76-longi-sc-6",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第6期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 76
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 7",
+      "url": "https://fixture.invalid/77-longi-sc-7",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第7期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 77
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 8",
+      "url": "https://fixture.invalid/78-longi-sc-8",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第8期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 78
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 9",
+      "url": "https://fixture.invalid/79-longi-sc-9",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第9期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 79
+    },
+    {
+      "title": "隆基绿能 光伏组件 出货分析 10",
+      "url": "https://fixture.invalid/80-longi-sc-10",
+      "snippet": "隆基绿能光伏硅片与组件出货量分析第10期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 80
+    },
+    {
+      "title": "寧德時代 年度報告 第1章",
+      "url": "https://fixture.invalid/81-catl-tc-1",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第1節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 81
+    },
+    {
+      "title": "寧德時代 年度報告 第2章",
+      "url": "https://fixture.invalid/82-catl-tc-2",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第2節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 82
+    },
+    {
+      "title": "寧德時代 年度報告 第3章",
+      "url": "https://fixture.invalid/83-catl-tc-3",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第3節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 83
+    },
+    {
+      "title": "寧德時代 年度報告 第4章",
+      "url": "https://fixture.invalid/84-catl-tc-4",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第4節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 84
+    },
+    {
+      "title": "寧德時代 年度報告 第5章",
+      "url": "https://fixture.invalid/85-catl-tc-5",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第5節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 85
+    },
+    {
+      "title": "寧德時代 年度報告 第6章",
+      "url": "https://fixture.invalid/86-catl-tc-6",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第6節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 86
+    },
+    {
+      "title": "寧德時代 年度報告 第7章",
+      "url": "https://fixture.invalid/87-catl-tc-7",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第7節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 87
+    },
+    {
+      "title": "寧德時代 年度報告 第8章",
+      "url": "https://fixture.invalid/88-catl-tc-8",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第8節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 88
+    },
+    {
+      "title": "寧德時代 年度報告 第9章",
+      "url": "https://fixture.invalid/89-catl-tc-9",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第9節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 89
+    },
+    {
+      "title": "寧德時代 年度報告 第10章",
+      "url": "https://fixture.invalid/90-catl-tc-10",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第10節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 90
+    },
+    {
+      "title": "寧德時代 年度報告 第11章",
+      "url": "https://fixture.invalid/91-catl-tc-11",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第11節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 91
+    },
+    {
+      "title": "寧德時代 年度報告 第12章",
+      "url": "https://fixture.invalid/92-catl-tc-12",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第12節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 92
+    },
+    {
+      "title": "寧德時代 年度報告 第13章",
+      "url": "https://fixture.invalid/93-catl-tc-13",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第13節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 93
+    },
+    {
+      "title": "寧德時代 年度報告 第14章",
+      "url": "https://fixture.invalid/94-catl-tc-14",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第14節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 94
+    },
+    {
+      "title": "寧德時代 年度報告 第15章",
+      "url": "https://fixture.invalid/95-catl-tc-15",
+      "snippet": "寧德時代發布年度報告，動力電池裝機量數據第15節",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 95
+    },
+    {
+      "title": "台積電 先進製程 月報 1",
+      "url": "https://fixture.invalid/96-tsmc-tc-1",
+      "snippet": "台積電先進製程產能與晶圓代工月報第1期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 96
+    },
+    {
+      "title": "台積電 先進製程 月報 2",
+      "url": "https://fixture.invalid/97-tsmc-tc-2",
+      "snippet": "台積電先進製程產能與晶圓代工月報第2期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 97
+    },
+    {
+      "title": "台積電 先進製程 月報 3",
+      "url": "https://fixture.invalid/98-tsmc-tc-3",
+      "snippet": "台積電先進製程產能與晶圓代工月報第3期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 98
+    },
+    {
+      "title": "台積電 先進製程 月報 4",
+      "url": "https://fixture.invalid/99-tsmc-tc-4",
+      "snippet": "台積電先進製程產能與晶圓代工月報第4期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 99
+    },
+    {
+      "title": "台積電 先進製程 月報 5",
+      "url": "https://fixture.invalid/100-tsmc-tc-5",
+      "snippet": "台積電先進製程產能與晶圓代工月報第5期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 100
+    },
+    {
+      "title": "台積電 先進製程 月報 6",
+      "url": "https://fixture.invalid/101-tsmc-tc-6",
+      "snippet": "台積電先進製程產能與晶圓代工月報第6期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 101
+    },
+    {
+      "title": "台積電 先進製程 月報 7",
+      "url": "https://fixture.invalid/102-tsmc-tc-7",
+      "snippet": "台積電先進製程產能與晶圓代工月報第7期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 102
+    },
+    {
+      "title": "台積電 先進製程 月報 8",
+      "url": "https://fixture.invalid/103-tsmc-tc-8",
+      "snippet": "台積電先進製程產能與晶圓代工月報第8期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 103
+    },
+    {
+      "title": "台積電 先進製程 月報 9",
+      "url": "https://fixture.invalid/104-tsmc-tc-9",
+      "snippet": "台積電先進製程產能與晶圓代工月報第9期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 104
+    },
+    {
+      "title": "台積電 先進製程 月報 10",
+      "url": "https://fixture.invalid/105-tsmc-tc-10",
+      "snippet": "台積電先進製程產能與晶圓代工月報第10期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 105
+    },
+    {
+      "title": "台積電 先進製程 月報 11",
+      "url": "https://fixture.invalid/106-tsmc-tc-11",
+      "snippet": "台積電先進製程產能與晶圓代工月報第11期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 106
+    },
+    {
+      "title": "台積電 先進製程 月報 12",
+      "url": "https://fixture.invalid/107-tsmc-tc-12",
+      "snippet": "台積電先進製程產能與晶圓代工月報第12期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 107
+    },
+    {
+      "title": "台積電 先進製程 月報 13",
+      "url": "https://fixture.invalid/108-tsmc-tc-13",
+      "snippet": "台積電先進製程產能與晶圓代工月報第13期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 108
+    },
+    {
+      "title": "台積電 先進製程 月報 14",
+      "url": "https://fixture.invalid/109-tsmc-tc-14",
+      "snippet": "台積電先進製程產能與晶圓代工月報第14期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 109
+    },
+    {
+      "title": "台積電 先進製程 月報 15",
+      "url": "https://fixture.invalid/110-tsmc-tc-15",
+      "snippet": "台積電先進製程產能與晶圓代工月報第15期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 110
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 1",
+      "url": "https://fixture.invalid/111-honhai-tc-1",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 111
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 2",
+      "url": "https://fixture.invalid/112-honhai-tc-2",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 112
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 3",
+      "url": "https://fixture.invalid/113-honhai-tc-3",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 113
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 4",
+      "url": "https://fixture.invalid/114-honhai-tc-4",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 114
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 5",
+      "url": "https://fixture.invalid/115-honhai-tc-5",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 115
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 6",
+      "url": "https://fixture.invalid/116-honhai-tc-6",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展6",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 116
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 7",
+      "url": "https://fixture.invalid/117-honhai-tc-7",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展7",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 117
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 8",
+      "url": "https://fixture.invalid/118-honhai-tc-8",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展8",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 118
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 9",
+      "url": "https://fixture.invalid/119-honhai-tc-9",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展9",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 119
+    },
+    {
+      "title": "鴻海精密 電動車 佈局 10",
+      "url": "https://fixture.invalid/120-honhai-tc-10",
+      "snippet": "鴻海精密電動車代工佈局與MIH聯盟進展10",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 120
+    },
+    {
+      "title": "S&P 500 index weekly review 1",
+      "url": "https://fixture.invalid/121-spx-1",
+      "snippet": "S&P 500 index performance and sector rotation week 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 121
+    },
+    {
+      "title": "S&P 500 index weekly review 2",
+      "url": "https://fixture.invalid/122-spx-2",
+      "snippet": "S&P 500 index performance and sector rotation week 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 122
+    },
+    {
+      "title": "S&P 500 index weekly review 3",
+      "url": "https://fixture.invalid/123-spx-3",
+      "snippet": "S&P 500 index performance and sector rotation week 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 123
+    },
+    {
+      "title": "S&P 500 index weekly review 4",
+      "url": "https://fixture.invalid/124-spx-4",
+      "snippet": "S&P 500 index performance and sector rotation week 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 124
+    },
+    {
+      "title": "S&P 500 index weekly review 5",
+      "url": "https://fixture.invalid/125-spx-5",
+      "snippet": "S&P 500 index performance and sector rotation week 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 125
+    },
+    {
+      "title": "C++ developer survey 2022",
+      "url": "https://fixture.invalid/126-cpp-1",
+      "snippet": "C++ toolchain adoption survey edition 2022",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 126
+    },
+    {
+      "title": "C++ developer survey 2023",
+      "url": "https://fixture.invalid/127-cpp-2",
+      "snippet": "C++ toolchain adoption survey edition 2023",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 127
+    },
+    {
+      "title": "C++ developer survey 2024",
+      "url": "https://fixture.invalid/128-cpp-3",
+      "snippet": "C++ toolchain adoption survey edition 2024",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 128
+    },
+    {
+      "title": "C++ developer survey 2025",
+      "url": "https://fixture.invalid/129-cpp-4",
+      "snippet": "C++ toolchain adoption survey edition 2025",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 129
+    },
+    {
+      "title": "C++ developer survey 2026",
+      "url": "https://fixture.invalid/130-cpp-5",
+      "snippet": "C++ toolchain adoption survey edition 2026",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 130
+    },
+    {
+      "title": "R&D 投入 排行榜 第1期",
+      "url": "https://fixture.invalid/131-rnd-1",
+      "snippet": "上市公司 R&D 研发投入占比排行榜第1期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 131
+    },
+    {
+      "title": "R&D 投入 排行榜 第2期",
+      "url": "https://fixture.invalid/132-rnd-2",
+      "snippet": "上市公司 R&D 研发投入占比排行榜第2期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 132
+    },
+    {
+      "title": "R&D 投入 排行榜 第3期",
+      "url": "https://fixture.invalid/133-rnd-3",
+      "snippet": "上市公司 R&D 研发投入占比排行榜第3期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 133
+    },
+    {
+      "title": "R&D 投入 排行榜 第4期",
+      "url": "https://fixture.invalid/134-rnd-4",
+      "snippet": "上市公司 R&D 研发投入占比排行榜第4期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 134
+    },
+    {
+      "title": "R&D 投入 排行榜 第5期",
+      "url": "https://fixture.invalid/135-rnd-5",
+      "snippet": "上市公司 R&D 研发投入占比排行榜第5期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 135
+    },
+    {
+      "title": "A/B testing playbook v1",
+      "url": "https://fixture.invalid/136-ab-1",
+      "snippet": "A/B testing experiment design playbook version 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 136
+    },
+    {
+      "title": "A/B testing playbook v2",
+      "url": "https://fixture.invalid/137-ab-2",
+      "snippet": "A/B testing experiment design playbook version 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 137
+    },
+    {
+      "title": "A/B testing playbook v3",
+      "url": "https://fixture.invalid/138-ab-3",
+      "snippet": "A/B testing experiment design playbook version 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 138
+    },
+    {
+      "title": "A/B testing playbook v4",
+      "url": "https://fixture.invalid/139-ab-4",
+      "snippet": "A/B testing experiment design playbook version 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 139
+    },
+    {
+      "title": "A/B testing playbook v5",
+      "url": "https://fixture.invalid/140-ab-5",
+      "snippet": "A/B testing experiment design playbook version 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 140
+    },
+    {
+      "title": "CATL battery technology brief 1",
+      "url": "https://fixture.invalid/141-catl-en-1",
+      "snippet": "CATL cell-to-pack battery technology briefing 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 141
+    },
+    {
+      "title": "CATL battery technology brief 2",
+      "url": "https://fixture.invalid/142-catl-en-2",
+      "snippet": "CATL cell-to-pack battery technology briefing 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 142
+    },
+    {
+      "title": "CATL battery technology brief 3",
+      "url": "https://fixture.invalid/143-catl-en-3",
+      "snippet": "CATL cell-to-pack battery technology briefing 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 143
+    },
+    {
+      "title": "CATL battery technology brief 4",
+      "url": "https://fixture.invalid/144-catl-en-4",
+      "snippet": "CATL cell-to-pack battery technology briefing 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 144
+    },
+    {
+      "title": "CATL battery technology brief 5",
+      "url": "https://fixture.invalid/145-catl-en-5",
+      "snippet": "CATL cell-to-pack battery technology briefing 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 145
+    },
+    {
+      "title": "CATL battery technology brief 6",
+      "url": "https://fixture.invalid/146-catl-en-6",
+      "snippet": "CATL cell-to-pack battery technology briefing 6",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 146
+    },
+    {
+      "title": "CATL battery technology brief 7",
+      "url": "https://fixture.invalid/147-catl-en-7",
+      "snippet": "CATL cell-to-pack battery technology briefing 7",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 147
+    },
+    {
+      "title": "CATL battery technology brief 8",
+      "url": "https://fixture.invalid/148-catl-en-8",
+      "snippet": "CATL cell-to-pack battery technology briefing 8",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 148
+    },
+    {
+      "title": "CATL battery technology brief 9",
+      "url": "https://fixture.invalid/149-catl-en-9",
+      "snippet": "CATL cell-to-pack battery technology briefing 9",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 149
+    },
+    {
+      "title": "CATL battery technology brief 10",
+      "url": "https://fixture.invalid/150-catl-en-10",
+      "snippet": "CATL cell-to-pack battery technology briefing 10",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 150
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 1",
+      "url": "https://fixture.invalid/151-moutai-1",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第1期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 151
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 2",
+      "url": "https://fixture.invalid/152-moutai-2",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第2期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 152
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 3",
+      "url": "https://fixture.invalid/153-moutai-3",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第3期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 153
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 4",
+      "url": "https://fixture.invalid/154-moutai-4",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第4期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 154
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 5",
+      "url": "https://fixture.invalid/155-moutai-5",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第5期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 155
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 6",
+      "url": "https://fixture.invalid/156-moutai-6",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第6期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 156
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 7",
+      "url": "https://fixture.invalid/157-moutai-7",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第7期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 157
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 8",
+      "url": "https://fixture.invalid/158-moutai-8",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第8期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 158
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 9",
+      "url": "https://fixture.invalid/159-moutai-9",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第9期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 159
+    },
+    {
+      "title": "贵州茅台 Moutai 渠道调研 10",
+      "url": "https://fixture.invalid/160-moutai-10",
+      "snippet": "贵州茅台 Moutai 直营渠道与批价调研第10期",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 160
+    },
+    {
+      "title": "BYD Company Limited investor note 1",
+      "url": "https://fixture.invalid/161-byd-en-1",
+      "snippet": "BYD Company Limited overseas expansion investor note 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 161
+    },
+    {
+      "title": "BYD Company Limited investor note 2",
+      "url": "https://fixture.invalid/162-byd-en-2",
+      "snippet": "BYD Company Limited overseas expansion investor note 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 162
+    },
+    {
+      "title": "BYD Company Limited investor note 3",
+      "url": "https://fixture.invalid/163-byd-en-3",
+      "snippet": "BYD Company Limited overseas expansion investor note 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 163
+    },
+    {
+      "title": "BYD Company Limited investor note 4",
+      "url": "https://fixture.invalid/164-byd-en-4",
+      "snippet": "BYD Company Limited overseas expansion investor note 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 164
+    },
+    {
+      "title": "BYD Company Limited investor note 5",
+      "url": "https://fixture.invalid/165-byd-en-5",
+      "snippet": "BYD Company Limited overseas expansion investor note 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 165
+    },
+    {
+      "title": "BYD Company Limited investor note 6",
+      "url": "https://fixture.invalid/166-byd-en-6",
+      "snippet": "BYD Company Limited overseas expansion investor note 6",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 166
+    },
+    {
+      "title": "BYD Company Limited investor note 7",
+      "url": "https://fixture.invalid/167-byd-en-7",
+      "snippet": "BYD Company Limited overseas expansion investor note 7",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 167
+    },
+    {
+      "title": "BYD Company Limited investor note 8",
+      "url": "https://fixture.invalid/168-byd-en-8",
+      "snippet": "BYD Company Limited overseas expansion investor note 8",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 168
+    },
+    {
+      "title": "BYD Company Limited investor note 9",
+      "url": "https://fixture.invalid/169-byd-en-9",
+      "snippet": "BYD Company Limited overseas expansion investor note 9",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 169
+    },
+    {
+      "title": "BYD Company Limited investor note 10",
+      "url": "https://fixture.invalid/170-byd-en-10",
+      "snippet": "BYD Company Limited overseas expansion investor note 10",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 170
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 1",
+      "url": "https://fixture.invalid/171-nearmiss-sc-1",
+      "snippet": "宁德时光文旅小镇规划方案第1稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 171
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 2",
+      "url": "https://fixture.invalid/172-nearmiss-sc-2",
+      "snippet": "宁德时光文旅小镇规划方案第2稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 172
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 3",
+      "url": "https://fixture.invalid/173-nearmiss-sc-3",
+      "snippet": "宁德时光文旅小镇规划方案第3稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 173
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 4",
+      "url": "https://fixture.invalid/174-nearmiss-sc-4",
+      "snippet": "宁德时光文旅小镇规划方案第4稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 174
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 5",
+      "url": "https://fixture.invalid/175-nearmiss-sc-5",
+      "snippet": "宁德时光文旅小镇规划方案第5稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 175
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 6",
+      "url": "https://fixture.invalid/176-nearmiss-sc-6",
+      "snippet": "宁德时光文旅小镇规划方案第6稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 176
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 7",
+      "url": "https://fixture.invalid/177-nearmiss-sc-7",
+      "snippet": "宁德时光文旅小镇规划方案第7稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 177
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 8",
+      "url": "https://fixture.invalid/178-nearmiss-sc-8",
+      "snippet": "宁德时光文旅小镇规划方案第8稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 178
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 9",
+      "url": "https://fixture.invalid/179-nearmiss-sc-9",
+      "snippet": "宁德时光文旅小镇规划方案第9稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 179
+    },
+    {
+      "title": "宁德时光 文旅小镇 规划 10",
+      "url": "https://fixture.invalid/180-nearmiss-sc-10",
+      "snippet": "宁德时光文旅小镇规划方案第10稿（与电池无关）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 180
+    },
+    {
+      "title": "Teslo Motors fan blog post 1",
+      "url": "https://fixture.invalid/181-nearmiss-en-1",
+      "snippet": "Teslo Motors unofficial fan blog entry number 1",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 181
+    },
+    {
+      "title": "Teslo Motors fan blog post 2",
+      "url": "https://fixture.invalid/182-nearmiss-en-2",
+      "snippet": "Teslo Motors unofficial fan blog entry number 2",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 182
+    },
+    {
+      "title": "Teslo Motors fan blog post 3",
+      "url": "https://fixture.invalid/183-nearmiss-en-3",
+      "snippet": "Teslo Motors unofficial fan blog entry number 3",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 183
+    },
+    {
+      "title": "Teslo Motors fan blog post 4",
+      "url": "https://fixture.invalid/184-nearmiss-en-4",
+      "snippet": "Teslo Motors unofficial fan blog entry number 4",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 184
+    },
+    {
+      "title": "Teslo Motors fan blog post 5",
+      "url": "https://fixture.invalid/185-nearmiss-en-5",
+      "snippet": "Teslo Motors unofficial fan blog entry number 5",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 185
+    },
+    {
+      "title": "Teslo Motors fan blog post 6",
+      "url": "https://fixture.invalid/186-nearmiss-en-6",
+      "snippet": "Teslo Motors unofficial fan blog entry number 6",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 186
+    },
+    {
+      "title": "Teslo Motors fan blog post 7",
+      "url": "https://fixture.invalid/187-nearmiss-en-7",
+      "snippet": "Teslo Motors unofficial fan blog entry number 7",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 187
+    },
+    {
+      "title": "Teslo Motors fan blog post 8",
+      "url": "https://fixture.invalid/188-nearmiss-en-8",
+      "snippet": "Teslo Motors unofficial fan blog entry number 8",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 188
+    },
+    {
+      "title": "Teslo Motors fan blog post 9",
+      "url": "https://fixture.invalid/189-nearmiss-en-9",
+      "snippet": "Teslo Motors unofficial fan blog entry number 9",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 189
+    },
+    {
+      "title": "Teslo Motors fan blog post 10",
+      "url": "https://fixture.invalid/190-nearmiss-en-10",
+      "snippet": "Teslo Motors unofficial fan blog entry number 10",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 190
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 1",
+      "url": "https://fixture.invalid/191-nearmiss-tc-1",
+      "snippet": "台積店連鎖餐飲展店計畫第1期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 191
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 2",
+      "url": "https://fixture.invalid/192-nearmiss-tc-2",
+      "snippet": "台積店連鎖餐飲展店計畫第2期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 192
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 3",
+      "url": "https://fixture.invalid/193-nearmiss-tc-3",
+      "snippet": "台積店連鎖餐飲展店計畫第3期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 193
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 4",
+      "url": "https://fixture.invalid/194-nearmiss-tc-4",
+      "snippet": "台積店連鎖餐飲展店計畫第4期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 194
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 5",
+      "url": "https://fixture.invalid/195-nearmiss-tc-5",
+      "snippet": "台積店連鎖餐飲展店計畫第5期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 195
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 6",
+      "url": "https://fixture.invalid/196-nearmiss-tc-6",
+      "snippet": "台積店連鎖餐飲展店計畫第6期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 196
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 7",
+      "url": "https://fixture.invalid/197-nearmiss-tc-7",
+      "snippet": "台積店連鎖餐飲展店計畫第7期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 197
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 8",
+      "url": "https://fixture.invalid/198-nearmiss-tc-8",
+      "snippet": "台積店連鎖餐飲展店計畫第8期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 198
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 9",
+      "url": "https://fixture.invalid/199-nearmiss-tc-9",
+      "snippet": "台積店連鎖餐飲展店計畫第9期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 199
+    },
+    {
+      "title": "台積店 連鎖餐飲 展店 10",
+      "url": "https://fixture.invalid/200-nearmiss-tc-10",
+      "snippet": "台積店連鎖餐飲展店計畫第10期（與晶圓無關）",
+      "sourceType": "web",
+      "date": "2026-01-15",
+      "id": 200
+    }
+  ]
+}

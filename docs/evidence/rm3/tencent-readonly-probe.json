@@ -1,0 +1,70 @@
+{
+  "purpose": "ADR-RM-006 Deliverable 4 — facts about the Tencent Cloud ap-singapore account, obtained with READ-ONLY tccli Describe* calls. No resource was created, modified, purchased or priced-via-order-API.",
+  "measuredAtUtc": "2026-07-27T00:00:00Z",
+  "measuredOn": "2026-07-26/27 local session",
+  "tool": "tccli 3.1.67.1 (local config, root account key)",
+  "callsMade": [
+    "postgres DescribeZones --region ap-singapore",
+    "postgres DescribeDBInstances --region ap-singapore",
+    "postgres DescribeClasses --region ap-singapore --Zone ap-singapore-3 --DBEngine postgresql --DBMajorVersion 16",
+    "postgres DescribeDBVersions --region ap-singapore",
+    "vpc DescribeCcns --region ap-singapore",
+    "vpc DescribeVpcs --region ap-singapore",
+    "vpc DescribeSubnets --region ap-singapore",
+    "lighthouse DescribeInstances --region ap-singapore"
+  ],
+  "callsDeliberatelyNotMade": [
+    "InquiryPriceCreateDBInstances — this is a read-only price inquiry, but the task authorised Describe* calls only, so it was NOT run. Consequence: no price in this ADR is measured from the Tencent API; every price is a dated citation of a public pricing page."
+  ],
+  "findings": {
+    "existingPostgresInstances": {
+      "TotalCount": 0,
+      "meaning": "the account has no TencentDB for PostgreSQL instance in ap-singapore today; this would be a greenfield provision"
+    },
+    "zones": [
+      { "Zone": "ap-singapore-1", "ZoneName": "新加坡一区", "ZoneState": "SUPPORTMODIFYONLY", "ZoneSupportIpv6": 0 },
+      { "Zone": "ap-singapore-2", "ZoneName": "新加坡二区", "ZoneState": "AVAILABLE", "ZoneSupportIpv6": 0 },
+      { "Zone": "ap-singapore-3", "ZoneName": "新加坡三区", "ZoneState": "AVAILABLE", "ZoneSupportIpv6": 0 },
+      { "Zone": "ap-singapore-4", "ZoneName": "新加坡四区", "ZoneState": "AVAILABLE", "ZoneSupportIpv6": 0 }
+    ],
+    "zonesNote": "Resolves the documentation ambiguity flagged during research: the pricing page's AZ selector shows four Singapore zones, but ap-singapore-1 is SUPPORTMODIFYONLY (existing instances only). New instances can go in zones 2, 3 or 4. Standby AZ options for every zone are [ap-singapore-2, ap-singapore-3, ap-singapore-4]. No Singapore zone supports IPv6 for this product.",
+    "smallestClassAvailable": {
+      "SpecCode": "pg.it.small2",
+      "CPU": 1,
+      "MemoryMB": 2048,
+      "MinStorageGB": 10,
+      "MaxStorageGB": 3000,
+      "QPS": 1800,
+      "note": "smallest of 27 classes offered in ap-singapore-3 for PostgreSQL 16. Minimum billable storage is 10 GB — well above the entire OsbornModel dataset (<10 MB)."
+    },
+    "majorVersionsAvailable": ["11", "12", "13", "14", "15", "16", "17", "18"],
+    "majorVersionsUpgradeOnly": ["9.3", "9.5", "10"],
+    "currentKernels": { "16": "v16.14_r1.27", "17": "v17.10_r1.20", "18": "v18.4_r1.11" },
+    "ccn": {
+      "TotalCount": 0,
+      "meaning": "NO Cloud Connect Network instance exists in this account. Private connectivity from Lighthouse to a TencentDB PostgreSQL instance would require creating a CCN from scratch, associating the Lighthouse region, approving the association within 7 days, and attaching the database VPC."
+    },
+    "vpcs": [
+      { "VpcId": "vpc-nzcqgmwt", "VpcName": "daoportal-prod", "CidrBlock": "10.60.0.0/16" }
+    ],
+    "subnets": [
+      { "SubnetId": "subnet-omeo3nam", "SubnetName": "daoportal-public-sg2", "CidrBlock": "10.60.2.0/24", "Zone": "ap-singapore-2" }
+    ],
+    "vpcNote": "The only VPC in ap-singapore belongs to a DIFFERENT product (DaoPlatform), and its only subnet is in ap-singapore-2. Putting an OsbornModel database in that VPC would repeat exactly the product-boundary error the owner rejected for the shared Supabase project. A clean TencentDB provision therefore also needs a new VPC + subnet, not just a database.",
+    "lighthouse": [
+      { "InstanceId": "lhins-cafjip8t", "InstanceName": "Daoplatform", "Zone": "ap-singapore-4", "PrivateAddresses": ["10.3.4.7"], "InstanceState": "RUNNING" },
+      { "InstanceId": "lhins-hok407rj", "InstanceName": "OsborN Studio", "Zone": "ap-singapore-3", "PrivateAddresses": ["10.3.0.9"], "InstanceState": "RUNNING" }
+    ],
+    "cidrConflictCheck": {
+      "lighthousePrivateRange": "10.3.x.x (observed: 10.3.0.9, 10.3.4.7)",
+      "existingVpcCidr": "10.60.0.0/16",
+      "verdict": "no overlap observed between the Lighthouse private addresses and the existing VPC CIDR, so a CCN association would not be invalidated by a CIDR conflict on these two ranges. This is an observation of two address ranges, NOT a full CCN route-table validation — that can only be confirmed after a CCN actually exists."
+    }
+  },
+  "notMeasured": [
+    "Actual TencentDB price via the Tencent API (InquiryPrice* deliberately not called — see callsDeliberatelyNotMade).",
+    "Whether the CCN 'two free connected network instances' quota is still in force (the pricing page still advertises it as expiring 2026-04-01, four months in the past, and was not updated).",
+    "Whether a Lighthouse instance can in fact reach TencentDB for PostgreSQL over CCN. Tencent's Lighthouse interconnection doc names CVM, TencentDB for MySQL and TencentDB for Redis explicitly; PostgreSQL is only covered by a generic 'TencentDB — Yes' row. This remains an inference.",
+    "Real end-to-end latency from lhins-hok407rj to a TencentDB PostgreSQL instance — impossible without provisioning one."
+  ]
+}

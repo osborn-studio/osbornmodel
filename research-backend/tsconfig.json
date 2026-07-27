@@ -10,5 +10,5 @@
     "types": ["node"],
     "noEmit": true
   },
-  "include": ["src", "tests", "scripts/rm2"]
+  "include": ["src", "tests", "scripts/rm2", "scripts/rm3-evidence"]
 }
