@@ -23,7 +23,9 @@ function harness(opts: { autoClose?: boolean } = {}) {
   const exits: number[] = [];
   const handler = createShutdownHandler({
     server,
-    onDraining: () => events.push("draining"),
+    // 返回值必须是 void：onDraining 的返回值现在有语义（Promise = 任务级排空），
+    // 顺手用箭头块把 Array.push 的 number 吃掉。
+    onDraining: () => { events.push("draining"); },
     log: () => {},
     exit: (code: number) => {
       events.push(`exit(${code})`);
@@ -69,5 +71,65 @@ describe("createShutdownHandler", () => {
     h.finishClose();
     vi.advanceTimersByTime(60_000);
     expect(h.exits).toEqual([0]);
+  });
+});
+
+// RM-3A：onDraining 现在可以返回 Promise（组合根在这里做队列任务级排空）。
+// 契约：exit(0) 同时等 server.close 与排空；强杀定时器仍然兜底；
+// 排空失败不得让停机悬挂。同步 onDraining 的旧行为逐字不变（见上面的用例）。
+describe("createShutdownHandler：异步 onDraining（RM-3A 任务级排空）", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  function asyncHarness(drain: () => Promise<void>, opts: { autoClose?: boolean } = {}) {
+    const events: string[] = [];
+    let closeCb: ((err?: Error) => void) | undefined;
+    const exits: number[] = [];
+    const handler = createShutdownHandler({
+      server: {
+        close(cb) {
+          events.push("server.close");
+          closeCb = cb;
+          if (opts.autoClose !== false) cb?.();
+        },
+      },
+      onDraining: () => {
+        events.push("draining");
+        return drain();
+      },
+      log: () => {},
+      exit: (code: number) => {
+        events.push(`exit(${code})`);
+        exits.push(code);
+      },
+      timeoutMs: 10_000,
+    });
+    return { events, exits, handler, finishClose: () => closeCb?.() };
+  }
+
+  it("排空未完成前不 exit；排空 settle 后才 exit(0)", async () => {
+    let release!: () => void;
+    const h = asyncHarness(() => new Promise<void>((r) => { release = r; }));
+    h.handler();
+    await Promise.resolve();
+    expect(h.exits).toEqual([]);              // server 已 close，但排空还没结束
+    expect(h.events).toContain("server.close");
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.exits).toEqual([0]);
+  });
+
+  it("排空抛错也不能让停机悬挂（照常 exit(0)，由日志记录）", async () => {
+    const h = asyncHarness(() => Promise.reject(new Error("drain blew up")));
+    h.handler();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.exits).toEqual([0]);
+  });
+
+  it("排空一直不结束 → 仍由 timeoutMs 强杀 exit(1)", async () => {
+    const h = asyncHarness(() => new Promise<void>(() => {}));
+    h.handler();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.exits).toEqual([1]);
   });
 });

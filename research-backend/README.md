@@ -34,5 +34,30 @@ launchd `com.refundai.backend` → `ops/backend.sh` → `node --import tsx src/i
 launchctl kickstart -k gui/$(id -u)/com.refundai.backend
 ```
 
-注意:队列是进程内存态(RM-3 前),重启会丢队列中/运行中的 job —— 重启前先查
-`GET /jobs` 确认无 running。
+## 任务队列(RM-3A,ADR-RM-005 方案 C)
+
+队列是**持久化**的:任务落在同一个 SQLite 库的 `job_queue` 表里。
+`POST /jobs` 返回的瞬间任务已经落盘,重启/断电/`kill -9` 都不会丢。
+(RM-3A 之前是进程内存态,并且每次启动都调 `failInterrupted()` 把所有
+queued/running 任务写死成"服务重启,任务中断,请重新提交"——一次部署就报废
+用户正在跑的研究。那条路径已被删除。)
+
+- **交付语义:at-least-once + 幂等提交。** 任务体(网络/LLM 调用)可能被合法地
+  执行一次以上:worker 被 `kill -9` 之后租约过期,任务会被重新投递,上一次已经
+  发出去的副作用无法回滚。**不承诺 exactly-once。** 重跑是安全的:章节与报告
+  都是 upsert,重跑只会覆盖出同样的行。
+- **租约**:认领一个任务会授出 `JOB_LEASE_MS` 的租约,worker 每 1/4 租约期续租一次。
+  优雅停机时租约立即交还(重启后马上被接手);`kill -9` 时租约自然过期后被回收。
+  两种情况下任务都**回到可认领**,绝不被判失败。
+- **有界重试**:失败按 `min(base * 2^(n-1), max)` 退避重投,退避写在 `next_run_at` 上;
+  投递次数超过 `JOB_MAX_ATTEMPTS` 即进**死信**(终态,保留最后一次错误)。
+- 运维排查:`sqlite3 $DATABASE_PATH "select job_id,state,attempts,last_error from job_queue"`。
+
+| 环境变量 | 默认 | 含义 |
+|---|---|---|
+| `JOB_CONCURRENCY` | 3 | 同时在跑的任务数 |
+| `JOB_LEASE_MS` | 60000 | 单次租约时长(= `kill -9` 后的最坏恢复延迟) |
+| `JOB_MAX_ATTEMPTS` | 3 | 投递次数上限,超过进死信 |
+| `JOB_BACKOFF_BASE_MS` | 5000 | 退避基数 |
+| `JOB_BACKOFF_MAX_MS` | 300000 | 退避上限 |
+| `JOB_DRAIN_GRACE_MS` | 5000 | SIGTERM 排空时留给在途任务的宽限(必须 < 停机强杀 10s) |

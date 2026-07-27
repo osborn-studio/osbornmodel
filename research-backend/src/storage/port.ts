@@ -40,6 +40,5 @@ export interface JobStorage {
   listSections(jobId: string): SectionRow[];
   saveReport(jobId: string, html: string): void;
   getReport(jobId: string): string | undefined;
-  failInterrupted(): void;
   health(): { ok: true; backend: "sqlite" };
 }

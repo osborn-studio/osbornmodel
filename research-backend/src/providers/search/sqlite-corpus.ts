@@ -2,8 +2,8 @@
 // 本地研究沉淀库（研究沉淀库 / LightRAG-style local research store）：
 // 将历史搜索结果持久化进 SQLite FTS5（trigram 分词，支持 CJK 子串匹配），
 // 作为搜索路由链的"最后一道兜底"——只在实时源全部落空时才被查询，绝不抢占实时结果。
-// 本文件是 src/ 里唯二允许 import better-sqlite3 / 消费 raw 句柄的位置之一
-// （另一处是 storage/sqlite.ts）。
+// 本文件是消费底层 SQLite 句柄的三处之一（另两处：storage/sqlite.ts 是唯一的
+// 值导入方与句柄来源，queue/sqlite-queue.ts 是 RM-3A 的持久化队列）。
 import type Database from "better-sqlite3";
 import type { SqliteJobStorage } from "../../storage/sqlite";
 import type { SearchOpts, SearchProvider, SearchResult } from "../types";

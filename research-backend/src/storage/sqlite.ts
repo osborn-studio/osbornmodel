@@ -1,7 +1,10 @@
 // RM-2 Task 2（plan §6 Step 2）：JobStorage 端口的 SQLite 实现。
-// 本文件是 src/ 里唯二允许 import better-sqlite3 / 暴露 raw 句柄的位置之一
-// （另一处是 providers/search/sqlite-corpus.ts；启动 ABI 门禁 abi-check.ts
-// 出于 dlopen 验证需要单独引用驱动，见 ledger 记录的允许例外）。
+// 本文件是 src/ 里唯一【值导入】better-sqlite3 的位置，也是 raw 句柄的唯一来源。
+// 句柄的合法消费者共三处（都只做 type-only 导入）：
+//   1) providers/search/sqlite-corpus.ts —— FTS5 研究沉淀库（RM-2）
+//   2) queue/sqlite-queue.ts + queue/migrations.ts —— 持久化任务队列（RM-3A）
+// 三者复用同一个连接，满足 ADR-RM-003 的单写者约束。
+// 启动 ABI 门禁 abi-check.ts 出于 dlopen 验证需要单独引用驱动，见 ledger 记录的允许例外。
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -13,7 +16,8 @@ export class SqliteJobStorage implements JobStorage {
 
   /**
    * 底层 better-sqlite3 句柄。仅限两类消费者：
-   * 1) providers/search/sqlite-corpus.ts 的 createSqliteCorpus —— 复用同一连接，
+   * 1) providers/search/sqlite-corpus.ts 的 createSqliteCorpus 与
+   *    queue/sqlite-queue.ts 的 createSqliteQueue —— 复用同一连接，
    *    避免同一文件被打开两次（单写者约束）；
    * 2) 测试夹具（tests/helpers）。
    * 业务代码不得触碰；CI 侧由 plan §6 Step 3 的 rg 检查兜底。
@@ -124,13 +128,6 @@ export class SqliteJobStorage implements JobStorage {
   getReport(jobId: string): string | undefined {
     const row = this.d.prepare("SELECT html FROM reports WHERE job_id = ?").get(jobId) as { html: string } | undefined;
     return row?.html;
-  }
-
-  /** 服务重启时调用：中断态任务直接判失败（用户可重新提交） */
-  failInterrupted(): void {
-    this.d.prepare(
-      "UPDATE jobs SET status='failed', error='服务重启，任务中断，请重新提交', updated_at=? WHERE status IN ('queued','running')",
-    ).run(new Date().toISOString());
   }
 
   /** 端口健康检查：连接可用（SELECT 1 成功）才返回；失败让异常向上抛。 */

@@ -26,6 +26,15 @@ export interface Config {
   dataRoot: string;
   jobTimeoutMs: number;
   jobConcurrency: number;
+  /** RM-3A：单次租约时长。进程被 kill -9 后，任务最多在这么久之后被重新投递。 */
+  jobLeaseMs: number;
+  /** RM-3A：投递次数上限，超过即进死信。 */
+  jobMaxAttempts: number;
+  /** RM-3A：重试退避基数与上限（第 n 次失败等待 min(base * 2^(n-1), max)）。 */
+  jobBackoffBaseMs: number;
+  jobBackoffMaxMs: number;
+  /** RM-3A：SIGTERM 排空时留给在途任务收尾的宽限，必须小于停机强杀时限。 */
+  jobDrainGraceMs: number;
   primary: ProviderConfig;
   verifier: ProviderConfig;
   search: SearchConfig;
@@ -60,6 +69,14 @@ export function loadConfig(env: Env = process.env): Config {
     dataRoot,
     jobTimeoutMs: Number(env.JOB_TIMEOUT_MS ?? 30 * 60_000),
     jobConcurrency: Math.max(1, Number(env.JOB_CONCURRENCY ?? 3)),
+    // RM-3A 队列参数。默认值的取舍：租约 60s + 心跳 15s（池内按 leaseMs/4）意味着
+    // kill -9 之后最坏 60s 恢复；退避 5s 起、封顶 5min，配合 3 次投递上限，
+    // 一个必然失败的任务最多占用 ~5min 就进死信，不会无限重投烧 provider 额度。
+    jobLeaseMs: Math.max(1_000, Number(env.JOB_LEASE_MS ?? 60_000)),
+    jobMaxAttempts: Math.max(1, Number(env.JOB_MAX_ATTEMPTS ?? 3)),
+    jobBackoffBaseMs: Math.max(0, Number(env.JOB_BACKOFF_BASE_MS ?? 5_000)),
+    jobBackoffMaxMs: Math.max(0, Number(env.JOB_BACKOFF_MAX_MS ?? 5 * 60_000)),
+    jobDrainGraceMs: Math.max(0, Number(env.JOB_DRAIN_GRACE_MS ?? 5_000)),
     primary: provider("PRIMARY", "claude-sonnet-4-6"),
     verifier: provider("VERIFIER", "deepseek-chat"),
     search: {
