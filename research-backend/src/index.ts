@@ -8,6 +8,7 @@ import { installGracefulShutdown } from "./shutdown";
 import { runJob } from "./pipeline/run";
 import { buildLlm, buildSearch } from "./providers/router";
 import { createSqliteCorpus, ResearchStoreProvider } from "./providers/search/sqlite-corpus";
+import { reconcileOrphanJobs } from "./queue/reconcile";
 import { createSqliteQueue } from "./queue/sqlite-queue";
 import { QueueWorkerPool } from "./queue/worker";
 import { createApp } from "./routes";
@@ -59,6 +60,13 @@ const queue = initOrExit("queue", () =>
 // 这里把租约已过期的任务接回来继续跑。
 const recovered = initOrExit("queue-recovery", () => queue.recoverExpiredLeases());
 
+// 孤儿对账：jobs 行写入与 job_queue 行写入是两次独立的写，中间崩溃会留下
+// "status=queued 但队列里没有条目"的僵尸；RM-3A 之前的历史遗留行同理。
+// 窗口内的收编回队列继续跑，超窗的判失败并写明原因（绝不复活远古任务烧额度）。
+const reconciled = initOrExit("queue-reconcile", () =>
+  reconcileOrphanJobs(db, queue, { now: Date.now(), maxAgeMs: config.jobReconcileMaxAgeMs }),
+);
+
 // 本实例标识：排空时按它交还自己持有的租约（同一主机上多进程也不会互相误伤）。
 const instanceId = `${hostname()}#${process.pid}`;
 
@@ -72,8 +80,12 @@ const pool = initOrExit(
       leaseMs: config.jobLeaseMs,
       // 交付语义 at-least-once：任务体可能被执行一次以上（进程被 kill -9 后租约过期重投）。
       // runJob 是可重复执行的 —— section/report 都是 upsert，重跑只会覆盖出同样的行。
-      run: async (lease) => {
-        await runJob(lease.jobId, { db, primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs });
+      run: async (lease, signal) => {
+        // signal：租约丢失或停机排空时触发 —— runJob 会在每个写点之前检查它，
+        // 保证一个已经失去写权的执行不再往业务表里写（见 pipeline/run.ts）。
+        await runJob(lease.jobId, {
+          db, primary, verifier, search, jobTimeoutMs: config.jobTimeoutMs, abort: signal,
+        });
         // runJob 自己把成败落到 jobs 行上（它从不抛），因此这里读回业务状态作为投递结果。
         const job = db.getJob(lease.jobId);
         if (job?.status === "done") return { status: "done" };
@@ -82,6 +94,11 @@ const pool = initOrExit(
       onRetry: (lease) => {
         // 重投窗口内把业务行改回排队态：否则用户会在两次投递之间看到一个假的"失败"。
         db.updateJob(lease.jobId, { status: "queued", stage: null, error: null });
+      },
+      onStale: (lease) => {
+        // 本次执行的结论已作废（租约被接管/任务被取消）：不改任何业务状态，
+        // 交给真正持有租约的那一方收尾。
+        console.error(`[queue] stale lease on ${lease.jobId} — result discarded (at-least-once)`);
       },
       onDeadLetter: (lease, error) => {
         // 死信 = 真正的终态失败，保留最后一次错误给用户。
@@ -128,5 +145,5 @@ installGracefulShutdown({
   },
 });
 console.log(
-  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"} · concurrency=${config.jobConcurrency} · corpus=${researchStore.count()} · queue=${JSON.stringify(queue.stats())} recovered=${recovered} instance=${instanceId}`,
+  `research-backend :${config.port} · primary=${primary.name}/${config.primary.model} · verifier=${verifier.name}/${config.verifier.model} · search=${search?.name ?? "none"} · concurrency=${config.jobConcurrency} · corpus=${researchStore.count()} · queue=${JSON.stringify(queue.stats())} recovered=${recovered} adopted=${reconciled.adopted.length} expired=${reconciled.expired.length} instance=${instanceId}`,
 );

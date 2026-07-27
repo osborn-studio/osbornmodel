@@ -29,6 +29,7 @@ import type { SqliteJobStorage } from "../storage/sqlite";
 import { applyQueueSchema, DEFAULT_BUSY_TIMEOUT_MS } from "./migrations";
 import {
   IdempotencyConflictError,
+  PayloadConflictError,
   type CommitResult,
   type EnqueueInput,
   type EnqueueOutcome,
@@ -119,9 +120,24 @@ export class SqliteQueue implements QueueAdapter {
   enqueue(input: EnqueueInput): EnqueueOutcome {
     const tx = this.d.transaction((): EnqueueOutcome => {
       const now = this.now();
-      // 同一个 jobId 重复入队 → 幂等（jobId 是主键，任务载荷在创建时就定死了）
+      // 同一个 jobId 重复入队 → 幂等，但**必须先校验**载荷与幂等键一致
+      // （codex review round 1 的 P1：早退会让"同 jobId + 新载荷/新键"静默变成
+      //  deduplicated:true，调用方误以为新参数生效了，而那个新键既没被绑上、
+      //  也没被消耗，后面还能指向别的任务）。
       const same = this.select(input.jobId);
-      if (same) return { jobId: same.job_id, deduplicated: true };
+      if (same) {
+        if (same.payload !== input.payload) throw new PayloadConflictError(input.jobId);
+        if (input.idempotencyKey !== undefined && input.idempotencyKey !== same.idempotency_key) {
+          throw new IdempotencyConflictError(
+            input.idempotencyKey,
+            same.job_id,
+            same.idempotency_key === null
+              ? "该任务入队时没有绑定幂等键，不接受事后绑定"
+              : `该任务已绑定另一个幂等键 "${same.idempotency_key}"`,
+          );
+        }
+        return { jobId: same.job_id, deduplicated: true };
+      }
 
       if (input.idempotencyKey !== undefined) {
         const byKey = this.d
@@ -129,7 +145,7 @@ export class SqliteQueue implements QueueAdapter {
           .get(input.idempotencyKey) as Row | undefined;
         if (byKey) {
           if (byKey.payload === input.payload) return { jobId: byKey.job_id, deduplicated: true };
-          throw new IdempotencyConflictError(input.idempotencyKey, byKey.job_id);
+          throw new IdempotencyConflictError(input.idempotencyKey, byKey.job_id, "载荷与既有任务不同");
         }
       }
 
@@ -210,10 +226,15 @@ export class SqliteQueue implements QueueAdapter {
   heartbeat(leaseId: string, extendMs: number): boolean {
     const tx = this.d.transaction((): boolean => {
       const now = this.now();
+      // MAX(...)：续租只增不减（codex review round 1 的 P1）。墙钟被 NTP 往回拨时，
+      // now + extendMs 可能小于当前 leased_until —— 直接赋值会**缩短一个健康 worker
+      // 的租约**，等时钟走回来任务就被别人抢走，凭空造出一次重复执行。
+      // 反向的代价是：worker 死后若时钟大幅回拨，回收会被推迟到墙钟追上为止
+      // （只影响恢复速度，不会丢数据；运维手动大幅回拨时钟属于需要人工介入的事件）。
       const res = this.d
         .prepare(
           `UPDATE job_queue
-              SET leased_until = @until, updated_at = @now
+              SET leased_until = MAX(COALESCE(leased_until, 0), @until), updated_at = @now
             WHERE lease_id = @leaseId AND state = 'leased'`,
         )
         .run({ leaseId, until: now + extendMs, now });

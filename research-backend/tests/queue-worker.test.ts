@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 function makePool(
-  run: (l: Lease) => Promise<{ status: "done" } | { status: "failed"; error: string }>,
+  run: (l: Lease, s: AbortSignal) => Promise<{ status: "done" } | { status: "failed"; error: string }>,
   over: Partial<ConstructorParameters<typeof QueueWorkerPool>[0]> = {},
 ): QueueWorkerPool {
   const p = new QueueWorkerPool({
@@ -159,5 +159,147 @@ describe("QueueWorkerPool", () => {
     q.enqueue({ jobId: "j1", payload: "p" });
     pool.notify();
     await waitFor(() => q.get("j1")?.state === "done", 2_000, "notify 后立刻被处理");
+  });
+});
+
+// ── codex review round 1 修复的用例（全部 test-first）─────────────────────────
+
+describe("QueueWorkerPool：租约丢失后必须停止执行（P1：fencing 不能只护住队列状态）", () => {
+  it("心跳发现租约已失 → 通过 AbortSignal 通知任务体停下（不再继续写业务数据）", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let signal: AbortSignal | undefined;
+    let finished = false;
+    makePool(async (_l, s) => {
+      signal = s;
+      await new Promise<void>((r) => { s.addEventListener("abort", () => r()); });
+      finished = true;
+      return { status: "done" };
+    }, { leaseMs: 1_000, heartbeatMs: 60 }).start();
+
+    await waitFor(() => signal !== undefined, 5_000, "任务体开始执行");
+    expect(signal!.aborted).toBe(false);
+
+    // 另一个 worker 把任务抢走（模拟"本 worker 卡住太久，租约过期被接管"）
+    q.cancel("j1");                                   // 取消会立刻作废当前租约
+    await waitFor(() => signal!.aborted, 5_000, "租约丢失后任务体被 abort");
+    await waitFor(() => finished, 5_000, "任务体收到 abort 后收尾");
+  });
+
+  it("complete 返回 stale-lease 时不得报告成功（onDone 不触发，onStale 触发）", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const done: string[] = [];
+    const stale: string[] = [];
+    let release!: () => void;
+    makePool(async () => {
+      await new Promise<void>((r) => { release = r; });
+      return { status: "done" };
+    }, {
+      leaseMs: 60_000, heartbeatMs: 30_000,           // 心跳不会在测试期内触发
+      onDone: (l) => done.push(l.jobId),
+      onStale: (l) => stale.push(l.jobId),
+    }).start();
+
+    await waitFor(() => release !== undefined, 5_000, "j1 开始跑");
+    q.cancel("j1");                                   // 租约在任务返回之前作废
+    release();
+    await waitFor(() => stale.length === 1, 5_000, "stale 回调");
+    expect(done).toEqual([]);                          // 关键：不得当成功上报
+    expect(q.get("j1")?.state).toBe("cancelled");      // 也不得把取消态改回 done
+  });
+
+  it("fail 返回 stale-lease 时同样不触发 retry/dead-letter 回调", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const retried: string[] = [];
+    const dead: string[] = [];
+    const stale: string[] = [];
+    let release!: () => void;
+    makePool(async () => {
+      await new Promise<void>((r) => { release = r; });
+      return { status: "failed", error: "late failure" };
+    }, {
+      leaseMs: 60_000, heartbeatMs: 30_000,
+      onRetry: (l) => retried.push(l.jobId),
+      onDeadLetter: (l) => dead.push(l.jobId),
+      onStale: (l) => stale.push(l.jobId),
+    }).start();
+
+    await waitFor(() => release !== undefined, 5_000, "j1 开始跑");
+    q.cancel("j1");
+    release();
+    await waitFor(() => stale.length === 1, 5_000, "stale 回调");
+    expect(retried).toEqual([]);
+    expect(dead).toEqual([]);
+    expect(q.get("j1")?.lastError).toBeNull();         // 取消态不得被写上迟到的错误
+  });
+
+  it("drain 宽限期用尽后先 abort 在途任务，再交还租约（濒死进程不许继续写）", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let signal: AbortSignal | undefined;
+    const pool = makePool(async (_l, s) => {
+      signal = s;
+      await new Promise<never>(() => {});
+      throw new Error("unreachable");
+    });
+    pool.start();
+    await waitFor(() => signal !== undefined, 5_000, "j1 开始跑");
+
+    await pool.drain(100);
+    expect(signal!.aborted).toBe(true);
+    expect(q.get("j1")?.state).toBe("queued");
+  });
+});
+
+describe("QueueWorkerPool：不安全的心跳配置必须被夹住（P2）", () => {
+  it("heartbeatMs >= leaseMs 时被夹到 leaseMs/2，活着的 worker 不会例行丢租约", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let release!: () => void;
+    const pool = makePool(async () => {
+      await new Promise<void>((r) => { release = r; });
+      return { status: "done" };
+    }, { leaseMs: 1_000, heartbeatMs: 5_000 });        // 荒谬配置：心跳比租约还长
+    expect(pool.effectiveHeartbeatMs).toBe(500);
+    pool.start();
+
+    await waitFor(() => release !== undefined, 5_000, "j1 开始跑");
+    await sleep(1_600);                                 // 远超一个租约周期
+    expect(q.get("j1")?.state).toBe("leased");          // 心跳跟上了，没丢租约
+    release();
+    await waitFor(() => q.get("j1")?.state === "done", 5_000, "j1 done");
+  });
+});
+
+describe("QueueWorkerPool：claim 抛错（例如写锁 SQLITE_BUSY）不得让池子死掉", () => {
+  it("claim 连续抛错时上报 onError，锁释放后自动恢复处理", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let failClaims = 3;
+    const errors: string[] = [];
+    // 显式委托：不能用 {...q} —— q 是 class 实例，展开只拿到自有字段，
+    // 原型上的方法一个都不会被复制（那样池子会在别的地方炸掉，测试就变成"因错误的理由变红"）。
+    const flaky: QueueAdapter = {
+      enqueue: (i) => q.enqueue(i),
+      claim: (owner, leaseMs) => {
+        if (failClaims-- > 0) throw new Error("SQLITE_BUSY: database is locked");
+        return q.claim(owner, leaseMs);
+      },
+      heartbeat: (l, ms) => q.heartbeat(l, ms),
+      complete: (l) => q.complete(l),
+      fail: (l, e) => q.fail(l, e),
+      cancel: (id) => q.cancel(id),
+      recoverExpiredLeases: () => q.recoverExpiredLeases(),
+      releaseOwned: (o) => q.releaseOwned(o),
+      get: (id) => q.get(id),
+      stats: () => q.stats(),
+      purgeTerminal: (b) => q.purgeTerminal(b),
+    };
+    const pool = new QueueWorkerPool({
+      queue: flaky, owner: "pool", concurrency: 1, leaseMs: 2_000, heartbeatMs: 200, pollMs: 20,
+      run: async () => ({ status: "done" }),
+      onError: (_e, ctx) => errors.push(ctx),
+    });
+    pools.push(pool);
+    pool.start();
+
+    await waitFor(() => q.get("j1")?.state === "done", 5_000, "锁释放后 j1 被处理");
+    expect(errors.filter((c) => c === "claim").length).toBeGreaterThanOrEqual(3);
   });
 });

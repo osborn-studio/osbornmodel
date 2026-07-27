@@ -118,9 +118,25 @@ export class IdempotencyConflictError extends Error {
   constructor(
     readonly idempotencyKey: string,
     readonly existingJobId: string,
+    reason = "已绑定其它任务或载荷不同",
   ) {
-    super(`idempotency key "${idempotencyKey}" 已绑定任务 ${existingJobId}，且载荷不同`);
+    super(`idempotency key "${idempotencyKey}"：${reason}（既有任务 ${existingJobId}）`);
     this.name = "IdempotencyConflictError";
+  }
+}
+
+/**
+ * 同一个 jobId 被用于**不同**载荷。
+ *
+ * jobId 是队列条目的主键，一个任务的载荷在创建时就定死。带着不同载荷再次入队
+ * 说明调用方以为自己在改参数 —— 静默返回既有条目会让它误以为新参数生效了
+ * （codex review round 1 的 P1）。一律抛，由调用方决定换 jobId 还是别改。
+ */
+export class PayloadConflictError extends Error {
+  readonly code = "PAYLOAD_CONFLICT" as const;
+  constructor(readonly jobId: string) {
+    super(`任务 ${jobId} 已入队，且本次载荷与既有载荷不同`);
+    this.name = "PayloadConflictError";
   }
 }
 
@@ -132,6 +148,12 @@ export interface QueueAdapter {
    *   * 同键 + 同载荷 → 返回既有任务（deduplicated: true），不新建；
    *   * 同键 + 不同载荷 → 抛 IdempotencyConflictError；
    *   * 无键 → 永不去重（同一 jobId 重复入队除外，那按 jobId 幂等）。
+   *
+   * jobId 已存在时（codex review round 1 的 P1：这条路径原本会先于幂等校验直接返回）：
+   *   * 载荷不同 → 抛 PayloadConflictError；
+   *   * 传了幂等键但与该条目当前绑定的键不同（含"该条目根本没绑键"）→
+   *     抛 IdempotencyConflictError，且**不会**把新键事后偷偷绑上去；
+   *   * 三者全一致才算干净的幂等重放。
    *
    * 保留窗口：**等于队列条目本身的存续期**。RM-3A 不做任何自动清理，
    * 因此一个幂等键在库的生命周期内都被占用；需要释放时由运维显式调用

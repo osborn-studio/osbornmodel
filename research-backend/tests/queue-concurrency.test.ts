@@ -6,7 +6,7 @@
 //
 // 断言的是**精确划分**：两个进程认领到的集合必须无交集、并集恰好等于全部任务，
 // 并且每个任务的 attempts 恰好为 1（任何一次重复认领都会把某个 attempts 顶到 2）。
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -92,4 +92,67 @@ describe("RM-3A 并发认领：两个真实进程绝不重复认领同一任务"
     expect(rows.filter((r) => r.attempts !== 1)).toEqual([]);
     expect(rows.filter((r) => r.state !== "done")).toEqual([]);
   }, 90_000);
+});
+
+// ── codex review round 1 的 P2：证明"等锁"这条路径真的被走到 ────────────────
+// 上面的划分用例只能证明结果没有重叠，证明不了 BEGIN IMMEDIATE + busy_timeout
+// 这套机制被实际触发过。这里制造一个确定的写锁冲突再断言行为。
+describe("RM-3A 写锁竞争：认领在锁上等待，而不是失败或抢跑", () => {
+  const holder = join(here, "helpers", "rm3a-lock-holder.ts");
+
+  function holdLock(ms: number): { proc: ReturnType<typeof spawn>; locked: Promise<void> } {
+    const proc = spawn(process.execPath, [...TSX_IMPORT, holder, dbPath, String(ms)], {
+      cwd: backendRoot,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, NODE_OPTIONS: "", NODE_V8_COVERAGE: "" },
+    });
+    let out = "";
+    const locked = new Promise<void>((res, rej) => {
+      proc.stdout?.on("data", (d) => {
+        out += String(d);
+        if (out.includes("LOCKED")) res();
+      });
+      proc.on("exit", () => rej(new Error(`lock holder exited before LOCKED: ${out}`)));
+      setTimeout(() => rej(new Error("lock holder never reported LOCKED")), 20_000).unref();
+    });
+    return { proc, locked };
+  }
+
+  it("另一个进程持有写锁时，claim 会等它释放后成功认领（busy_timeout 生效，不抛 SQLITE_BUSY）", async () => {
+    const db = new Db(dbPath);
+    const q = createSqliteQueue(db, { busyTimeoutMs: 10_000 });
+    q.enqueue({ jobId: "contended", payload: "{}" });
+
+    const HOLD = 600;
+    const { proc, locked } = holdLock(HOLD);
+    await locked;
+
+    const t0 = Date.now();
+    const lease = q.claim("waiter", 30_000);
+    const waited = Date.now() - t0;
+
+    expect(lease?.jobId).toBe("contended");
+    // 真的等过锁：如果 claim 没有走到"等锁"路径，这里会是个位数毫秒
+    expect(waited).toBeGreaterThan(HOLD / 2);
+    expect(q.get("contended")?.attempts).toBe(1);
+    proc.kill("SIGKILL");
+  }, 60_000);
+
+  it("busy_timeout 小于持锁时长时 claim 抛 SQLITE_BUSY —— 这是被记录的边界，且池子能自愈", async () => {
+    const db = new Db(dbPath);
+    const q = createSqliteQueue(db, { busyTimeoutMs: 50 });
+    q.enqueue({ jobId: "starved", payload: "{}" });
+
+    const { proc, locked } = holdLock(1_500);
+    await locked;
+
+    // 边界行为：等不到锁就报错，绝不"绕过锁直接认领"（那才是灾难）
+    expect(() => q.claim("waiter", 30_000)).toThrowError(/SQLITE_BUSY|database is locked/i);
+    expect(q.get("starved")?.state).toBe("queued");
+    expect(q.get("starved")?.attempts).toBe(0);
+
+    // 锁释放后照常可认领：认领失败只是延迟，不产生任何持久损坏
+    await new Promise<void>((r) => proc.on("exit", () => r()));
+    expect(q.claim("waiter", 30_000)?.jobId).toBe("starved");
+  }, 60_000);
 });

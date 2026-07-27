@@ -95,6 +95,13 @@ export class SqliteJobStorage implements JobStorage {
     return this.d.prepare("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?").all(limit) as JobRow[];
   }
 
+  listUnfinishedJobs(): JobRow[] {
+    // 刻意无 LIMIT：对账必须看到全部僵尸任务。表规模是"半年 49 行"量级。
+    return this.d
+      .prepare("SELECT * FROM jobs WHERE status IN ('queued','running') ORDER BY created_at ASC, id ASC")
+      .all() as JobRow[];
+  }
+
   updateJob(id: string, patch: JobPatch): void {
     const cur = this.getJob(id);
     if (!cur) return;

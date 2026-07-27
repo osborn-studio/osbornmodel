@@ -6,14 +6,24 @@
 //
 // 交付语义随端口：**at-least-once**。任务体可能被执行一次以上（进程被 kill -9
 // 之后租约过期重投），所以 run() 必须是可重复执行的。
+//
+// ── 租约丢失时的 fencing（codex review round 1 的 P1）────────────────────────
+// 队列侧的 fencing token 只能挡住"僵尸 worker 提交队列状态"，挡不住它**继续写业务数据**。
+// 所以池子给每次执行配一个 AbortController：心跳发现租约已失（过期被接管 / 任务被取消）
+// 或排水宽限用尽时立即 abort，run() 必须把这个 signal 一路传下去并在每个写点之前检查
+// （见 pipeline/run.ts）。这是尽力而为的协作式取消：signal 触发到任务体真的停下之间
+// 仍有一小段窗口，at-least-once 语义下这段窗口的重复写是被允许的（结果都是 upsert）。
 import type { Lease, QueueAdapter } from "./port";
 
 export type RunResult = { status: "done" } | { status: "failed"; error: string };
 
 export interface QueueWorkerPoolOptions {
   queue: QueueAdapter;
-  /** 执行任务体。抛异常等同于 { status: "failed" }。必须可重复执行。 */
-  run: (lease: Lease) => Promise<RunResult>;
+  /**
+   * 执行任务体。抛异常等同于 { status: "failed" }。必须可重复执行。
+   * signal 在租约丢失或排水宽限用尽时触发 —— 收到之后不得再写任何业务数据。
+   */
+  run: (lease: Lease, signal: AbortSignal) => Promise<RunResult>;
   /** 本实例标识：排水时按它交还自己持有的租约。 */
   owner: string;
   concurrency: number;
@@ -24,6 +34,8 @@ export interface QueueWorkerPoolOptions {
   /** 空转轮询间隔。入队方应当调用 notify() 立即唤醒，轮询只是兜底。 */
   pollMs?: number;
   onDone?: (lease: Lease) => void;
+  /** 提交时发现租约已失效：本次执行的结果被丢弃，绝不当成成功或失败上报。 */
+  onStale?: (lease: Lease) => void;
   onRetry?: (lease: Lease, nextRunAt: number, error: string) => void;
   onDeadLetter?: (lease: Lease, error: string) => void;
   onError?: (e: unknown, ctx: string) => void;
@@ -37,7 +49,7 @@ export class QueueWorkerPool {
   private readonly leaseMs: number;
   private readonly heartbeatMs: number;
   private readonly pollMs: number;
-  private readonly inFlight = new Map<string, NodeJS.Timeout>();
+  private readonly inFlight = new Map<string, { hb: NodeJS.Timeout; ac: AbortController }>();
   private timer: NodeJS.Timeout | null = null;
   private started = false;
   private draining = false;
@@ -46,12 +58,23 @@ export class QueueWorkerPool {
   constructor(opts: QueueWorkerPoolOptions) {
     this.o = opts;
     this.leaseMs = Math.max(1_000, opts.leaseMs ?? 60_000);
-    this.heartbeatMs = Math.max(50, opts.heartbeatMs ?? Math.floor(this.leaseMs / 4));
+    // 心跳周期必须**明显短于**租约，否则一个完全健康的 worker 会例行丢租约
+    // （codex review round 1 的 P2：原来只有下界，调用方传 heartbeatMs >= leaseMs 也照收）。
+    // 上界取 leaseMs/2：至少还能丢一次心跳而不失租。
+    this.heartbeatMs = Math.min(
+      Math.max(50, opts.heartbeatMs ?? Math.floor(this.leaseMs / 4)),
+      Math.floor(this.leaseMs / 2),
+    );
     this.pollMs = Math.max(10, opts.pollMs ?? 500);
   }
 
   get inFlightCount(): number {
     return this.inFlight.size;
+  }
+
+  /** 夹紧之后真正生效的心跳周期（供配置断言用）。 */
+  get effectiveHeartbeatMs(): number {
+    return this.heartbeatMs;
   }
 
   start(): void {
@@ -93,12 +116,14 @@ export class QueueWorkerPool {
   }
 
   private dispatch(lease: Lease): void {
+    const ac = new AbortController();
     const hb = setInterval(() => {
       try {
         if (!this.o.queue.heartbeat(lease.leaseId, this.leaseMs)) {
-          // 租约已丢（过期被接管 / 任务被取消）。无法中断已经发出的副作用，
-          // 但停止续租，并让后续提交按 stale 处理 —— at-least-once 的正常一幕。
+          // 租约已丢（过期被接管 / 任务被取消）。已经发出的网络副作用收不回来，
+          // 但必须立刻叫停任务体，否则它会继续往业务表里写、把新 owner 的结果盖掉。
           clearInterval(hb);
+          ac.abort();
           this.o.onError?.(new Error(`lease lost for ${lease.jobId}`), "heartbeat");
         }
       } catch (e) {
@@ -106,30 +131,38 @@ export class QueueWorkerPool {
       }
     }, this.heartbeatMs);
     hb.unref?.();
-    this.inFlight.set(lease.jobId, hb);
+    this.inFlight.set(lease.jobId, { hb, ac });
 
     void this.o
-      .run(lease)
+      .run(lease, ac.signal)
       .catch((e): RunResult => ({ status: "failed", error: msg(e) }))
       .then((result) => this.settle(lease, result))
       .catch((e) => this.o.onError?.(e, "settle"))
       .finally(() => {
         const t = this.inFlight.get(lease.jobId);
-        if (t) clearInterval(t);
+        if (t) clearInterval(t.hb);
         this.inFlight.delete(lease.jobId);
         this.pump();
       });
   }
 
   private settle(lease: Lease, result: RunResult): void {
+    // 提交结果必须被检查：租约在执行期间可能已经失效（被接管/被取消），
+    // 那样这次执行的结论就作废了，绝不能当成成功或失败上报出去
+    // （codex review round 1 的 P1：原来 complete() 的返回值被丢弃，
+    //  一个已被取消的任务也会触发 onDone）。
     if (result.status === "done") {
-      this.o.queue.complete(lease.leaseId);
+      if (this.o.queue.complete(lease.leaseId) === "stale-lease") {
+        this.o.onStale?.(lease);
+        return;
+      }
       this.o.onDone?.(lease);
       return;
     }
     const outcome = this.o.queue.fail(lease.leaseId, result.error);
     if (outcome.outcome === "retry") this.o.onRetry?.(lease, outcome.nextRunAt, result.error);
     else if (outcome.outcome === "dead-letter") this.o.onDeadLetter?.(lease, result.error);
+    else this.o.onStale?.(lease);
   }
 
   /**
@@ -149,7 +182,12 @@ export class QueueWorkerPool {
       while (this.inFlight.size > 0 && Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 20));
       }
-      for (const t of this.inFlight.values()) clearInterval(t);
+      // 宽限期用尽还没收尾的：先叫停任务体，再交还租约。顺序不能反 ——
+      // 先交还租约、后叫停，等于放任一个濒死进程和新 owner 同时往业务表里写。
+      for (const t of this.inFlight.values()) {
+        clearInterval(t.hb);
+        t.ac.abort();
+      }
       this.inFlight.clear();
       try {
         // 只会命中仍处于 leased 且属于本实例的条目：已经跑完提交掉的不受影响。

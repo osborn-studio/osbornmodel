@@ -13,6 +13,7 @@ const execFileAsync = promisify(execFile);
 const ENABLED = process.env.RM3A_DOCKER === "1" && !!process.env.RM3A_IMAGE;
 const IMAGE = process.env.RM3A_IMAGE ?? "";
 const NAME = "rm3a-restart-proof";
+const LEASE_MS = 6_000;   // 刻意调短：kill -9 用例要等租约自然过期
 const VOLUME = "rm3a-restart-data";
 const PORT = 18992;
 const API_KEY = "rm3a-fixture-key";
@@ -77,6 +78,10 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
       "-e", "VERIFIER_BASE_URL=http://192.0.2.1:81",
       "-e", "SEARCH_PROVIDER=tavily", "-e", "SEARCH_API_KEY=rm3a-fixture-not-a-real-key",
       "-e", "JOB_TIMEOUT_MS=600000",
+      "-e", `JOB_LEASE_MS=${LEASE_MS}`,
+      // 投递上限调高：本用例要连着做 SIGTERM 重启 + kill -9 两轮重投，
+      // 用生产默认的 3 会让第二幕撞到死信上限，测试就在证明别的东西了。
+      "-e", "JOB_MAX_ATTEMPTS=10",
       "-v", `${VOLUME}:/var/lib/osbornmodel`,
       IMAGE,
     ]);
@@ -125,5 +130,29 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
       await sleep(500);
     }
     expect(resumed, "重启后任务必须被重新认领（工作继续，而不是丢失）").toBe(true);
-  }, 300_000);
+
+    // ── 第二幕（codex review round 1 的 P2）：上面走的是 docker restart = SIGTERM，
+    // 证明的是优雅排水那条路。这里补上**完全没有优雅路径**的那条：docker kill -s KILL。
+    // 容器被硬杀，租约留在数据库里，只能靠自然过期被回收。
+    const attemptsBeforeKill = (await queueRows()).find((r) => r.job_id === jobId)!.attempts;
+    await sh("docker", ["kill", "-s", "KILL", NAME]);
+    const exitCode = (await sh("docker", ["inspect", "-f", "{{.State.ExitCode}}", NAME])).trim();
+    expect(exitCode, "SIGKILL 必须体现为非优雅退出码 137").toBe("137");
+
+    await sh("docker", ["start", NAME]);
+    await waitReady();
+
+    // 硬杀之后任务依旧不是失败态，且租约过期后被重新认领
+    const killDeadline = Date.now() + 60_000;
+    let resumedAfterKill = false;
+    while (Date.now() < killDeadline) {
+      const r = (await queueRows()).find((x) => x.job_id === jobId);
+      if (r && r.state === "leased" && r.attempts > attemptsBeforeKill) { resumedAfterKill = true; break; }
+      expect(r?.state).not.toBe("dead");
+      await sleep(500);
+    }
+    expect(resumedAfterKill, "kill -9 之后任务必须靠租约过期被回收重投").toBe(true);
+    const jobAfterKill = await jobRow(jobId);
+    expect(jobAfterKill?.error ?? "").not.toContain("服务重启");
+  }, 420_000);
 });

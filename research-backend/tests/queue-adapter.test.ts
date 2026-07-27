@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Db } from "../src/db";
-import { IdempotencyConflictError, type QueueAdapter } from "../src/queue/port";
+import { IdempotencyConflictError, PayloadConflictError, type QueueAdapter } from "../src/queue/port";
 import { createSqliteQueue } from "../src/queue/sqlite-queue";
 
 let tmp: string;
@@ -404,5 +404,72 @@ describe("RM-3A 认领顺序", () => {
     expect(q.claim("w", LEASE)?.jobId).toBe("a");
     expect(q.claim("w", LEASE)?.jobId).toBe("b");
     expect(q.claim("w", LEASE)?.jobId).toBe("c");
+  });
+});
+
+// ── codex review round 1 修复的用例（全部 test-first）─────────────────────────
+
+describe("RM-3A P1：租约续期必须单调，墙钟往回跳不得缩短一个健康的租约", () => {
+  it("heartbeat 取 MAX(现有到期, now+extend)：时钟回拨后租约不缩短，活着的 worker 不丢租约", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    const until0 = q.get("j1")!.leasedUntil!;
+    expect(until0).toBe(clock + LEASE);
+
+    // NTP 把数据库时钟往回拨 8s；worker 完全健康，照常心跳
+    clock -= 8_000;
+    expect(q.heartbeat(lease.leaseId, LEASE)).toBe(true);
+    expect(q.get("j1")!.leasedUntil!).toBe(until0);   // 只增不减
+
+    // 时钟拨回来之后，租约仍然有效，任务没有被别人抢走
+    clock += 8_000;
+    expect(q.claim("w2", LEASE)).toBeUndefined();
+    expect(q.get("j1")?.owner).toBe("w1");
+  });
+
+  it("向前正常推进时心跳照常延长租约（单调化不能把续租功能改没了）", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q.claim("w1", LEASE)!;
+    clock += 1_000;
+    q.heartbeat(lease.leaseId, LEASE);
+    expect(q.get("j1")!.leasedUntil!).toBe(clock + LEASE);
+  });
+});
+
+describe("RM-3A P1：jobId 已存在时，幂等契约不得被绕过", () => {
+  it("同 jobId + 不同载荷 → PayloadConflictError（绝不静默复用、也绝不静默改写）", () => {
+    q.enqueue({ jobId: "j1", payload: '{"company":"A"}' });
+    expect(() => q.enqueue({ jobId: "j1", payload: '{"company":"B"}' })).toThrowError(PayloadConflictError);
+    expect(q.get("j1")?.payload).toBe('{"company":"A"}');
+  });
+
+  it("同 jobId + 一个尚未绑定到它的幂等键 → IdempotencyConflictError（键不会被事后偷偷绑上）", () => {
+    q.enqueue({ jobId: "j1", payload: "p" });                       // 无键入队
+    let err: unknown;
+    try {
+      q.enqueue({ jobId: "j1", payload: "p", idempotencyKey: "k-new" });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(IdempotencyConflictError);
+    expect(q.get("j1")?.idempotencyKey).toBeNull();
+    // 而且 k-new 没有被消耗：它仍然可以绑定到一个新任务
+    expect(q.enqueue({ jobId: "j2", payload: "p2", idempotencyKey: "k-new" })).toEqual({
+      jobId: "j2", deduplicated: false,
+    });
+  });
+
+  it("同 jobId + 与既有条目不同的幂等键 → 冲突（不能拿另一个键去指同一个任务）", () => {
+    q.enqueue({ jobId: "j1", payload: "p", idempotencyKey: "k1" });
+    expect(() => q.enqueue({ jobId: "j1", payload: "p", idempotencyKey: "k2" }))
+      .toThrowError(IdempotencyConflictError);
+    expect(q.get("j1")?.idempotencyKey).toBe("k1");
+  });
+
+  it("同 jobId + 同键 + 同载荷 → 依旧是干净的幂等重放", () => {
+    q.enqueue({ jobId: "j1", payload: "p", idempotencyKey: "k1" });
+    expect(q.enqueue({ jobId: "j1", payload: "p", idempotencyKey: "k1" })).toEqual({
+      jobId: "j1", deduplicated: true,
+    });
   });
 });

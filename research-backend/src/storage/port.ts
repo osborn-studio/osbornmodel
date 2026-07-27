@@ -35,6 +35,12 @@ export interface JobStorage {
   createJob(company: string, notes?: string): JobRow;
   getJob(id: string): JobRow | undefined;
   listJobs(taskType?: string, limit?: number): JobRow[];
+  /**
+   * RM-3A：所有尚未终结（queued / running）的任务，**不分页、不截断**。
+   * 供启动期孤儿对账使用（queue/reconcile.ts）——用 listJobs 的默认 limit
+   * 做这件事会静默漏掉超出 limit 的僵尸任务。
+   */
+  listUnfinishedJobs(): JobRow[];
   updateJob(id: string, patch: JobPatch): void;
   saveSection(section: SectionRow): void;
   listSections(jobId: string): SectionRow[];
