@@ -222,7 +222,11 @@ export class SqliteQueue implements QueueAdapter {
       if (!candidate) return undefined;
 
       const leaseId = randomUUID();
-      const leasedUntil = now + leaseMs;
+      // 夹进上限（codex review round 4 的 P1）：leaseMs 大于 maxLeaseMs 时，
+      // 不夹的话授出的租约当场就落在"不可能的未来"之外，isLeaseValid 立刻判它无效
+      // —— fenced 写全挂、心跳/提交/失败全 stale、队列反复回收同一条任务，
+      // 整个队列彻底停摆。适配器自己保证内部自洽，不指望调用方永远配对。
+      const leasedUntil = now + Math.min(leaseMs, this.maxLeaseMs);
       // compare-and-set：仅当该行仍处于我们刚读到的状态时才写入。
       // BEGIN IMMEDIATE 已经保证了这一点，这里是第二道保险（也让意图可读）。
       const res = this.d
@@ -274,7 +278,9 @@ export class SqliteQueue implements QueueAdapter {
                   updated_at = @now
             WHERE lease_id = @leaseId AND state = 'leased'`,
         )
-        .run({ leaseId, until: now + extendMs, ceiling: now + this.maxLeaseMs, now });
+        // until 同样夹进上限：否则 MAX(..., until) 会把 leased_until 顶出天花板，
+        // 造出与 claim 同款的"生来就无效"的租约。
+        .run({ leaseId, until: now + Math.min(extendMs, this.maxLeaseMs), ceiling: now + this.maxLeaseMs, now });
       return res.changes === 1;
     });
     return tx.immediate();

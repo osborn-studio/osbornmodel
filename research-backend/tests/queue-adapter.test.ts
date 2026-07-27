@@ -602,3 +602,31 @@ describe("RM-3A P1（round 3）：已过期但尚未被接管的租约，一律�
     expect(q.get("j1")?.state).toBe("done");
   });
 });
+
+// ── codex review round 4 的 P1：租约时长与租约上限不得互相打架 ─────────────────
+// 如果 leaseMs > maxLeaseMs，claim 授出的租约会**当场**落在"不可能的未来"之外，
+// 于是 isLeaseValid 立刻判它无效：fenced 写全挂、心跳/提交/失败全 stale、
+// 队列反复回收同一条任务 —— 整个队列彻底停摆。适配器必须自己夹住，
+// 不能指望调用方永远配对。
+describe("RM-3A P1（round 4）：leaseMs 超过 maxLeaseMs 时不得造出一条生来就无效的租约", () => {
+  it("claim 把租约夹进上限之内，授出的租约立刻就是有效的", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 5_000 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q2.claim("w1", 3_600_000)!;          // 请求 1 小时，上限只有 5 秒
+
+    expect(lease.leasedUntil).toBe(clock + 5_000);
+    expect(q2.holdsLease(lease.leaseId), "刚授出的租约必须是有效的").toBe(true);
+    expect(q2.heartbeat(lease.leaseId, 3_600_000)).toBe(true);
+    expect(q2.get("j1")!.leasedUntil!).toBeLessThanOrEqual(clock + 5_000);
+    expect(q2.complete(lease.leaseId)).toBe("committed");   // 任务真的能被完成
+  });
+
+  it("整条流水线在这种配置下依然能推进（不会陷入「认领→立刻失效→再认领」的死循环）", () => {
+    const q2 = createSqliteQueue(db, { now: () => clock, maxLeaseMs: 2_000, defaultMaxAttempts: 3 });
+    q2.enqueue({ jobId: "j1", payload: "p" });
+    const lease = q2.claim("w1", 999_999_999)!;
+    expect(q2.holdsLease(lease.leaseId)).toBe(true);
+    expect(q2.fail(lease.leaseId, "boom").outcome).toBe("retry");   // 判决被接受
+    expect(q2.get("j1")?.attempts).toBe(1);
+  });
+});

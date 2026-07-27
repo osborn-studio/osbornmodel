@@ -81,7 +81,15 @@ export function loadConfig(env: Env = process.env): Config {
     jobBackoffBaseMs: Math.max(0, Number(env.JOB_BACKOFF_BASE_MS ?? 5_000)),
     jobBackoffMaxMs: Math.max(0, Number(env.JOB_BACKOFF_MAX_MS ?? 5 * 60_000)),
     jobDrainGraceMs: Math.max(0, Number(env.JOB_DRAIN_GRACE_MS ?? 5_000)),
-    jobMaxLeaseMs: Math.max(1_000, Number(env.JOB_MAX_LEASE_MS ?? 15 * 60_000)),
+    // 上限必须始终 >= 单次租约。两个值单独看都"合法"，配在一起却会让每一条
+    // 授出的租约当场落在上限之外、立刻被判为损坏 —— 整个队列停摆
+    // （codex review round 4 的 P1）。这里把上限抬上去，而不是把租约压下来：
+    // 运维显式要求的租约时长应当被尊重。
+    jobMaxLeaseMs: Math.max(
+      1_000,
+      Number(env.JOB_MAX_LEASE_MS ?? 15 * 60_000),
+      Math.max(1_000, Number(env.JOB_LEASE_MS ?? 60_000)),
+    ),
     jobReconcileMaxAdopt: Math.max(1, Number(env.JOB_RECONCILE_MAX_ADOPT ?? 1_000)),
     primary: provider("PRIMARY", "claude-sonnet-4-6"),
     verifier: provider("VERIFIER", "deepseek-chat"),
