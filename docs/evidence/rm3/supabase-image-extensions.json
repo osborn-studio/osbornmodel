@@ -1,0 +1,33 @@
+{
+  "purpose": "ADR-RM-006 Deliverable 5 — close the documentation gap on which full-text-search extensions Supabase actually ships. Supabase's docs decline to enumerate their '50+ extensions' and there is no docs page for pg_trgm (https://supabase.com/docs/guides/database/extensions/pg_trgm returns HTTP 404, verified 2026-07-26), so this was measured directly from the official image instead of inferred.",
+  "method": "Listed every *.control file under the extension directories of the official Supabase Postgres image. The image was inspected offline; NO database was contacted, no Supabase project was touched.",
+  "image": "public.ecr.aws/supabase/postgres:17.6.1.084",
+  "imageDigest": "public.ecr.aws/supabase/postgres@sha256:95d92e9563121189086690a4b7f8f2b711a4809a2499f45592199aae68ebae5f",
+  "measuredAtUtc": "2026-07-27T00:00:00Z",
+  "ftsRelevantResult": {
+    "pg_trgm": "PRESENT",
+    "pgroonga": "PRESENT (plus pgroonga_database)",
+    "rum": "PRESENT",
+    "btree_gin": "PRESENT",
+    "unaccent": "PRESENT",
+    "zhparser": "ABSENT"
+  },
+  "corroboration": {
+    "pgroonga": "https://github.com/supabase/postgres tree nix/ext contains a pgroonga build definition (checked 2026-07-26), and Supabase publishes a dedicated docs page https://supabase.com/docs/guides/database/extensions/pgroonga (read 2026-07-26) stating native Postgres FTS 'is limited to alphabet and digit based languages' while PGroonga extends support to Japanese, Chinese, etc.",
+    "pg_trgm": "no Supabase-specific build definition exists in nix/ext because pg_trgm is a PostgreSQL contrib module bundled with the server itself; its control file is present in the image."
+  },
+  "fullControlFileList": [
+    "address_standardizer", "address_standardizer_data_us", "amcheck", "autoinc", "bloom", "btree_gin",
+    "btree_gist", "citext", "cube", "dblink", "dict_int", "dict_xsyn", "earthdistance", "file_fdw",
+    "fuzzystrmatch", "hstore", "http", "hypopg", "index_advisor", "insert_username", "intagg", "intarray",
+    "isn", "lo", "ltree", "moddatetime", "pageinspect", "pg_buffercache", "pg_cron", "pg_freespacemap",
+    "pg_graphql", "pg_hashids", "pg_jsonschema", "pg_net", "pg_partman", "pg_prewarm", "pg_repack",
+    "pg_stat_monitor", "pg_stat_statements", "pg_surgery", "pg_tle", "pg_trgm", "pg_visibility",
+    "pg_walinspect", "pgaudit", "pgcrypto", "pgjwt", "pgmq", "pgroonga", "pgroonga_database", "pgrouting",
+    "pgrowlocks", "pgsodium", "pgstattuple", "pgtap", "plpgsql", "plpgsql_check", "postgis", "postgis_raster",
+    "postgis_sfcgal", "postgis_tiger_geocoder", "postgis_topology", "postgres_fdw", "refint", "rum", "seg",
+    "sslinfo", "supabase_vault", "tablefunc", "tcn", "tsm_system_rows", "tsm_system_time", "unaccent",
+    "uuid-ossp", "vector", "wal2json", "wrappers", "xml2"
+  ],
+  "honestLimit": "This proves the extension BINARIES ship in the official Supabase Postgres image. It does NOT prove the hosted platform permits CREATE EXTENSION for each of them on every plan — hosted availability is gated by Supabase's dashboard allowlist, which is not published. pgroonga is independently confirmed enableable on hosted projects by its dedicated docs page; pg_trgm is not separately documented by Supabase and its hosted availability rests on this image evidence plus Supabase's own search-indexed extension description."
+}

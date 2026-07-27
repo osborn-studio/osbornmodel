@@ -1,0 +1,2523 @@
+{
+  "generatedAtUtc": "2026-07-27T00:17:52.002Z",
+  "disclaimer": "Local container only. No production database was contacted. Every row below is a measured query result, not an inference.",
+  "serverVersion": "PostgreSQL 16.10 (Debian 16.10-1.pgdg12+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "postgresImage": "postgres@sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74",
+  "extensions": [
+    {
+      "extname": "pg_trgm",
+      "extversion": "1.6"
+    },
+    {
+      "extname": "plpgsql",
+      "extversion": "1.0"
+    }
+  ],
+  "pgroongaAvailable": false,
+  "fixtureSha256": "2e99eb33cb838801175357fa301b386ed8fbc174fc19c13cd391bc4dacca03aa",
+  "querySetSha256": "3cca04e807c5e2e4de915eb87614d2118a18d85cb57bc8b34e6021989b93bcae",
+  "frozenBaseline": "docs/evidence/rm2/corpus-parity.json",
+  "strategies": [
+    {
+      "name": "trgm_ilike",
+      "note": "per-column ILIKE '%term%' AND-ed across terms, ORDER BY id (insertion order)",
+      "available": true,
+      "firstError": null,
+      "summary": {
+        "total": 17,
+        "exact": 17,
+        "idSetOnly": 0,
+        "divergent": 0
+      },
+      "queries": [
+        {
+          "query": "宁德时代",
+          "maxResults": 10,
+          "expectedIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "actualIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "寧德時代",
+          "maxResults": 10,
+          "expectedIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "actualIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "宁德时光",
+          "maxResults": 10,
+          "expectedIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "actualIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "比亚迪 销量",
+          "maxResults": 10,
+          "expectedIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "actualIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "台積電",
+          "maxResults": 10,
+          "expectedIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "actualIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Tesla annual",
+          "maxResults": 10,
+          "expectedIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "actualIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Teslo",
+          "maxResults": 10,
+          "expectedIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "actualIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "NVIDIA datacenter",
+          "maxResults": 5,
+          "expectedIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "actualIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "CATL",
+          "maxResults": 10,
+          "expectedIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "actualIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "S&P 500",
+          "maxResults": 10,
+          "expectedIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "actualIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "C++",
+          "maxResults": 10,
+          "expectedIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "actualIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "R&D 投入",
+          "maxResults": 10,
+          "expectedIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "actualIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Moutai",
+          "maxResults": 10,
+          "expectedIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "actualIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "lithium battery",
+          "maxResults": 10,
+          "expectedIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "actualIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "鴻海精密",
+          "maxResults": 5,
+          "expectedIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "actualIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "A B",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "完全不存在的查询词组合",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "name": "trgm_similarity",
+      "note": "pg_trgm `%` similarity operator AND-ed across terms, ORDER BY similarity(haystack, full query) DESC, id",
+      "available": true,
+      "firstError": null,
+      "summary": {
+        "total": 17,
+        "exact": 2,
+        "idSetOnly": 0,
+        "divergent": 15
+      },
+      "queries": [
+        {
+          "query": "宁德时代",
+          "maxResults": 10,
+          "expectedIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "寧德時代",
+          "maxResults": 10,
+          "expectedIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "宁德时光",
+          "maxResults": 10,
+          "expectedIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "比亚迪 销量",
+          "maxResults": 10,
+          "expectedIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "台積電",
+          "maxResults": 10,
+          "expectedIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "Tesla annual",
+          "maxResults": 10,
+          "expectedIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "Teslo",
+          "maxResults": 10,
+          "expectedIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "NVIDIA datacenter",
+          "maxResults": 5,
+          "expectedIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "CATL",
+          "maxResults": 10,
+          "expectedIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "S&P 500",
+          "maxResults": 10,
+          "expectedIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "C++",
+          "maxResults": 10,
+          "expectedIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "R&D 投入",
+          "maxResults": 10,
+          "expectedIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "Moutai",
+          "maxResults": 10,
+          "expectedIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "lithium battery",
+          "maxResults": 10,
+          "expectedIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "鴻海精密",
+          "maxResults": 5,
+          "expectedIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "A B",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "完全不存在的查询词组合",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "name": "trgm_word_similarity",
+      "note": "pg_trgm `<%` word_similarity operator (the correct pg_trgm operator for 'short term inside a long document'), AND-ed across terms, ORDER BY word_similarity DESC, id",
+      "available": true,
+      "firstError": null,
+      "summary": {
+        "total": 17,
+        "exact": 17,
+        "idSetOnly": 0,
+        "divergent": 0
+      },
+      "queries": [
+        {
+          "query": "宁德时代",
+          "maxResults": 10,
+          "expectedIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "actualIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "寧德時代",
+          "maxResults": 10,
+          "expectedIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "actualIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "宁德时光",
+          "maxResults": 10,
+          "expectedIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "actualIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "比亚迪 销量",
+          "maxResults": 10,
+          "expectedIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "actualIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "台積電",
+          "maxResults": 10,
+          "expectedIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "actualIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Tesla annual",
+          "maxResults": 10,
+          "expectedIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "actualIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Teslo",
+          "maxResults": 10,
+          "expectedIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "actualIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "NVIDIA datacenter",
+          "maxResults": 5,
+          "expectedIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "actualIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "CATL",
+          "maxResults": 10,
+          "expectedIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "actualIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "S&P 500",
+          "maxResults": 10,
+          "expectedIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "actualIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "C++",
+          "maxResults": 10,
+          "expectedIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "actualIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "R&D 投入",
+          "maxResults": 10,
+          "expectedIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "actualIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Moutai",
+          "maxResults": 10,
+          "expectedIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "actualIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "lithium battery",
+          "maxResults": 10,
+          "expectedIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "actualIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "鴻海精密",
+          "maxResults": 5,
+          "expectedIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "actualIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "A B",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "完全不存在的查询词组合",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "name": "tsv_simple",
+      "note": "to_tsvector('simple', title||snippet||topic) @@ plainto_tsquery('simple', term), AND-ed; ORDER BY ts_rank DESC, id",
+      "available": true,
+      "firstError": null,
+      "summary": {
+        "total": 17,
+        "exact": 16,
+        "idSetOnly": 0,
+        "divergent": 1
+      },
+      "queries": [
+        {
+          "query": "宁德时代",
+          "maxResults": 10,
+          "expectedIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "actualIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "寧德時代",
+          "maxResults": 10,
+          "expectedIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "actualIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "宁德时光",
+          "maxResults": 10,
+          "expectedIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "actualIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "比亚迪 销量",
+          "maxResults": 10,
+          "expectedIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "台積電",
+          "maxResults": 10,
+          "expectedIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "actualIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Tesla annual",
+          "maxResults": 10,
+          "expectedIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "actualIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Teslo",
+          "maxResults": 10,
+          "expectedIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "actualIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "NVIDIA datacenter",
+          "maxResults": 5,
+          "expectedIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "actualIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "CATL",
+          "maxResults": 10,
+          "expectedIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "actualIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "S&P 500",
+          "maxResults": 10,
+          "expectedIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "actualIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "C++",
+          "maxResults": 10,
+          "expectedIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "actualIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "R&D 投入",
+          "maxResults": 10,
+          "expectedIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "actualIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Moutai",
+          "maxResults": 10,
+          "expectedIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "actualIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "lithium battery",
+          "maxResults": 10,
+          "expectedIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "actualIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "鴻海精密",
+          "maxResults": 5,
+          "expectedIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "actualIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "A B",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "完全不存在的查询词组合",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "name": "tsv_english",
+      "note": "same as tsv_simple but with the 'english' text search configuration (stemming + stopwords)",
+      "available": true,
+      "firstError": null,
+      "summary": {
+        "total": 17,
+        "exact": 16,
+        "idSetOnly": 0,
+        "divergent": 1
+      },
+      "queries": [
+        {
+          "query": "宁德时代",
+          "maxResults": 10,
+          "expectedIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "actualIds": [
+            41,
+            42,
+            43,
+            44,
+            45,
+            46,
+            47,
+            48,
+            49,
+            50
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "寧德時代",
+          "maxResults": 10,
+          "expectedIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "actualIds": [
+            81,
+            82,
+            83,
+            84,
+            85,
+            86,
+            87,
+            88,
+            89,
+            90
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "宁德时光",
+          "maxResults": 10,
+          "expectedIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "actualIds": [
+            171,
+            172,
+            173,
+            174,
+            175,
+            176,
+            177,
+            178,
+            179,
+            180
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "比亚迪 销量",
+          "maxResults": 10,
+          "expectedIds": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "actualIds": [],
+          "countMatch": false,
+          "idSetMatch": false,
+          "orderMatch": false,
+          "missing": [
+            56,
+            57,
+            58,
+            59,
+            60,
+            61,
+            62,
+            63,
+            64,
+            65
+          ],
+          "unexpected": []
+        },
+        {
+          "query": "台積電",
+          "maxResults": 10,
+          "expectedIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "actualIds": [
+            96,
+            97,
+            98,
+            99,
+            100,
+            101,
+            102,
+            103,
+            104,
+            105
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Tesla annual",
+          "maxResults": 10,
+          "expectedIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "actualIds": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Teslo",
+          "maxResults": 10,
+          "expectedIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "actualIds": [
+            181,
+            182,
+            183,
+            184,
+            185,
+            186,
+            187,
+            188,
+            189,
+            190
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "NVIDIA datacenter",
+          "maxResults": 5,
+          "expectedIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "actualIds": [
+            21,
+            22,
+            23,
+            24,
+            25
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "CATL",
+          "maxResults": 10,
+          "expectedIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "actualIds": [
+            141,
+            142,
+            143,
+            144,
+            145,
+            146,
+            147,
+            148,
+            149,
+            150
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "S&P 500",
+          "maxResults": 10,
+          "expectedIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "actualIds": [
+            121,
+            122,
+            123,
+            124,
+            125
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "C++",
+          "maxResults": 10,
+          "expectedIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "actualIds": [
+            126,
+            127,
+            128,
+            129,
+            130
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "R&D 投入",
+          "maxResults": 10,
+          "expectedIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "actualIds": [
+            131,
+            132,
+            133,
+            134,
+            135
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "Moutai",
+          "maxResults": 10,
+          "expectedIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "actualIds": [
+            151,
+            152,
+            153,
+            154,
+            155,
+            156,
+            157,
+            158,
+            159,
+            160
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "lithium battery",
+          "maxResults": 10,
+          "expectedIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "actualIds": [
+            31,
+            32,
+            33,
+            34,
+            35,
+            36,
+            37,
+            38,
+            39,
+            40
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "鴻海精密",
+          "maxResults": 5,
+          "expectedIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "actualIds": [
+            111,
+            112,
+            113,
+            114,
+            115
+          ],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "A B",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "query": "完全不存在的查询词组合",
+          "maxResults": 10,
+          "expectedIds": [],
+          "actualIds": [],
+          "countMatch": true,
+          "idSetMatch": true,
+          "orderMatch": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ]
+    },
+    {
+      "name": "pgroonga",
+      "note": "PGroonga &@~ / &@ query against title||snippet||topic; ORDER BY pgroonga_score DESC, id",
+      "available": false,
+      "reason": "extension not installed in this image"
+    }
+  ],
+  "indexProbe": {
+    "explain": {
+      "宁德时代": "Seq Scan on corpus_docs  (cost=0.00..7.50 rows=16 width=4) (actual time=0.015..0.077 rows=15 loops=1)\n  Filter: (title ~~* '%宁德时代%'::text)\n  Rows Removed by Filter: 185\n  Buffers: shared hit=5\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.055 ms\nExecution Time: 0.081 ms",
+      "Tesla": "Seq Scan on corpus_docs  (cost=0.00..7.50 rows=20 width=4) (actual time=0.002..0.061 rows=20 loops=1)\n  Filter: (title ~~* '%Tesla%'::text)\n  Rows Removed by Filter: 180\n  Buffers: shared hit=5\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.040 ms\nExecution Time: 0.069 ms",
+      "宁德时代 (enable_seqscan=off)": "Bitmap Heap Scan on corpus_docs  (cost=13.05..18.25 rows=16 width=4) (actual time=0.029..0.034 rows=15 loops=1)\n  Recheck Cond: (title ~~* '%宁德时代%'::text)\n  Heap Blocks: exact=2\n  Buffers: shared hit=7\n  ->  Bitmap Index Scan on corpus_trgm_title  (cost=0.00..13.05 rows=16 width=0) (actual time=0.017..0.017 rows=15 loops=1)\n        Index Cond: (title ~~* '%宁德时代%'::text)\n        Buffers: shared hit=5\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.043 ms\nExecution Time: 0.045 ms",
+      "Tesla (enable_seqscan=off)": "Bitmap Heap Scan on corpus_docs  (cost=17.50..22.75 rows=20 width=4) (actual time=0.006..0.012 rows=20 loops=1)\n  Recheck Cond: (title ~~* '%Tesla%'::text)\n  Heap Blocks: exact=1\n  Buffers: shared hit=8\n  ->  Bitmap Index Scan on corpus_trgm_title  (cost=0.00..17.49 rows=20 width=0) (actual time=0.004..0.004 rows=20 loops=1)\n        Index Cond: (title ~~* '%Tesla%'::text)\n        Buffers: shared hit=7\nPlanning:\n  Buffers: shared hit=1\nPlanning Time: 0.041 ms\nExecution Time: 0.015 ms"
+    },
+    "showTrgmCjk": [
+      "0x2be343",
+      "0x8ae19f",
+      "0x8ea0d9",
+      "0xbb5ff5",
+      "0xd298c5"
+    ],
+    "showTrgmEnglish": [
+      "  t",
+      " te",
+      "esl",
+      "la ",
+      "sla",
+      "tes"
+    ]
+  },
+  "cjkSubstringDiagnostic": {
+    "explanation": "substringTruth_ilike is the ground truth (what FTS5's trigram tokenizer would find). A tsvector_simple count below it is a MISS caused by PostgreSQL's default parser emitting one token per unbroken CJK run instead of indexing substrings.",
+    "probes": [
+      {
+        "term": "销量",
+        "why": "inside 比亚迪新能源汽车N月销量与刀片电池产能 (snippet, unsegmented)",
+        "substringTruth_ilike": 15,
+        "tsvector_simple": 0,
+        "trgm_word_similarity": 15,
+        "pgroonga": null
+      },
+      {
+        "term": "动力电池",
+        "why": "inside 宁德时代发布年度报告，动力电池装机量数据第N节",
+        "substringTruth_ilike": 15,
+        "tsvector_simple": 0,
+        "trgm_word_similarity": 15,
+        "pgroonga": null
+      },
+      {
+        "term": "装机量",
+        "why": "inside the same unsegmented snippet run",
+        "substringTruth_ilike": 15,
+        "tsvector_simple": 0,
+        "trgm_word_similarity": 0,
+        "pgroonga": null
+      },
+      {
+        "term": "先進製程",
+        "why": "Traditional Chinese, whitespace-delimited in title",
+        "substringTruth_ilike": 15,
+        "tsvector_simple": 15,
+        "trgm_word_similarity": 15,
+        "pgroonga": null
+      },
+      {
+        "term": "晶圓代工",
+        "why": "inside 台積電先進製程產能與晶圓代工月報第N期",
+        "substringTruth_ilike": 15,
+        "tsvector_simple": 0,
+        "trgm_word_similarity": 0,
+        "pgroonga": null
+      },
+      {
+        "term": "光伏组件",
+        "why": "whitespace-delimited in title, unsegmented in snippet",
+        "substringTruth_ilike": 10,
+        "tsvector_simple": 10,
+        "trgm_word_similarity": 10,
+        "pgroonga": null
+      }
+    ]
+  },
+  "tsvectorTokenSample": [
+    {
+      "id": 41,
+      "tsv": "'动力电池装机量数据第1节':2 '宁德时代发布年度报告':1"
+    },
+    {
+      "id": 56,
+      "tsv": "'比亚迪新能源汽车1月销量与刀片电池产能':1"
+    },
+    {
+      "id": 96,
+      "tsv": "'台積電先進製程產能與晶圓代工月報第1期':1"
+    }
+  ]
+}

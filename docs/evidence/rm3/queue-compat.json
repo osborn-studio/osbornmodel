@@ -1,0 +1,338 @@
+{
+  "generatedAtUtc": "2026-07-27T00:25:52.911Z",
+  "purpose": "ADR-RM-006 Deliverable 3 — replaces ADR-RM-005's documentation-derived claim that transaction pooling breaks pg-boss and Graphile Worker with measurement against local pinned containers.",
+  "honestyNote": "PgBouncer transaction mode is the reference implementation of transaction pooling and is what Supabase's Dedicated Pooler runs, but it is NOT Supavisor (a separate Elixir implementation, and the only pooler available on Supabase Free/Nano). Results below are evidence about transaction-pooling SEMANTICS. They were NOT measured against Supavisor itself, and they were NOT measured against TencentDB. Treat the Supavisor extrapolation as an inference, clearly labelled.",
+  "images": {
+    "postgres": "postgres:16.10-bookworm @ sha256:38471f330eb885e04de130b768d6db4e10469e2311879c7e5c699f6d2d8a1c74",
+    "pgbouncer": "edoburu/pgbouncer:v1.24.1-p1 @ sha256:3db3d7223e93af52b4116f642951a1a5fa44702a88c2a59cf7562cac19320c9e"
+  },
+  "pgbouncerConfig": {
+    "max_client_conn": 100,
+    "default_pool_size": 20,
+    "auth_type": "scram-sha-256",
+    "max_prepared_statements": "0 (PgBouncer default — named prepared statements NOT tracked by the pooler)"
+  },
+  "endpoints": {
+    "direct": "PostgreSQL 16.10, no pooler, port 55432",
+    "session": "PgBouncer 1.24.1 pool_mode=session, port 56433",
+    "txn": "PgBouncer 1.24.1 pool_mode=transaction, default_pool_size=20, port 56432",
+    "txn_pool2": "PgBouncer 1.24.1 pool_mode=transaction, default_pool_size=2, port 56434 — FORCED MULTIPLEXING. This is the honest worst case: with a larger pool and a single idle client, PgBouncer happens to hand the same backend back every time, which masks session-state loss. default_pool_size=2 with 6 concurrent logical clients guarantees backends are shared and reshuffled. (default_pool_size=1 was tried first and deadlocked every probe that legitimately needs two concurrent open transactions, which is pool exhaustion rather than a session-semantics result, so it was replaced by 2.)"
+  },
+  "libraryPrimitiveAudit": {
+    "pg-boss@10.3.2": "Source audit of node_modules/pg-boss/src: the ONLY lock primitive is pg_advisory_xact_lock (plans.js advisoryLock(), wrapped in BEGIN; SET LOCAL lock_timeout; …; COMMIT) — a TRANSACTION-scoped lock, not a session-scoped one. No SQL LISTEN/NOTIFY is used for job delivery (manager.js notify() is an in-process EventEmitter call, not pg_notify). No named PREPARE. Job fetching is polling-based.",
+    "graphile-worker@0.16.6": "Source audit of node_modules/graphile-worker: job fetching uses FOR UPDATE SKIP LOCKED (sql/0000*.sql). No advisory locks anywhere. Low-latency wake-up uses SQL LISTEN: main.js issues LISTEN \"jobs:insert\"; LISTEN \"worker:migrate\"; and migrate.js uses pg_notify. pollInterval is the fallback when the notification never arrives."
+  },
+  "primitives": {
+    "direct": [
+      {
+        "probe": "LISTEN/NOTIFY",
+        "outcome": "works",
+        "detail": "notification delivered: hello"
+      },
+      {
+        "probe": "session-level advisory lock (pg_advisory_lock)",
+        "outcome": "works",
+        "detail": "connection A held the lock; connection B's pg_try_advisory_lock correctly returned false (mutual exclusion holds)"
+      },
+      {
+        "probe": "transaction-scoped advisory lock (pg_advisory_xact_lock)",
+        "outcome": "works",
+        "detail": "mutual exclusion holds inside a single transaction (this is the primitive that survives transaction pooling)"
+      },
+      {
+        "probe": "named prepared statement across transactions (PREPARE / EXECUTE)",
+        "outcome": "works",
+        "detail": "EXECUTE returned {\"?column?\":42}"
+      },
+      {
+        "probe": "session temp table across transactions",
+        "outcome": "works",
+        "detail": "rows=1"
+      },
+      {
+        "probe": "session SET survives across transactions",
+        "outcome": "works",
+        "detail": "application_name persisted"
+      },
+      {
+        "probe": "FOR UPDATE SKIP LOCKED hands two workers different rows",
+        "outcome": "works",
+        "detail": "worker A got id=1, worker B got id=2"
+      },
+      {
+        "probe": "session state under 6 CONCURRENT clients (SET / PREPARE / TEMP TABLE)",
+        "outcome": "works",
+        "detail": "all 6 clients kept their own application_name, prepared statement and temp table"
+      }
+    ],
+    "session": [
+      {
+        "probe": "LISTEN/NOTIFY",
+        "outcome": "works",
+        "detail": "notification delivered: hello"
+      },
+      {
+        "probe": "session-level advisory lock (pg_advisory_lock)",
+        "outcome": "works",
+        "detail": "connection A held the lock; connection B's pg_try_advisory_lock correctly returned false (mutual exclusion holds)"
+      },
+      {
+        "probe": "transaction-scoped advisory lock (pg_advisory_xact_lock)",
+        "outcome": "works",
+        "detail": "mutual exclusion holds inside a single transaction (this is the primitive that survives transaction pooling)"
+      },
+      {
+        "probe": "named prepared statement across transactions (PREPARE / EXECUTE)",
+        "outcome": "works",
+        "detail": "EXECUTE returned {\"?column?\":42}"
+      },
+      {
+        "probe": "session temp table across transactions",
+        "outcome": "works",
+        "detail": "rows=1"
+      },
+      {
+        "probe": "session SET survives across transactions",
+        "outcome": "works",
+        "detail": "application_name persisted"
+      },
+      {
+        "probe": "FOR UPDATE SKIP LOCKED hands two workers different rows",
+        "outcome": "works",
+        "detail": "worker A got id=1, worker B got id=2"
+      },
+      {
+        "probe": "session state under 6 CONCURRENT clients (SET / PREPARE / TEMP TABLE)",
+        "outcome": "works",
+        "detail": "all 6 clients kept their own application_name, prepared statement and temp table"
+      }
+    ],
+    "txn": [
+      {
+        "probe": "LISTEN/NOTIFY",
+        "outcome": "silent-misbehaviour",
+        "detail": "LISTEN and NOTIFY both returned success, but the notification was NEVER delivered within 1.5s. No error was raised — the subscription is silently dead."
+      },
+      {
+        "probe": "session-level advisory lock (pg_advisory_lock)",
+        "outcome": "silent-misbehaviour",
+        "detail": "connection A took pg_advisory_lock and connection B's pg_try_advisory_lock ALSO returned true — two clients believe they hold the same exclusive lock. No error was raised. Under transaction pooling the two logical clients can land on the same physical backend (a backend can re-acquire its own session lock) or on different ones with the lock orphaned; either way the mutual-exclusion guarantee the lock exists to provide is gone."
+      },
+      {
+        "probe": "transaction-scoped advisory lock (pg_advisory_xact_lock)",
+        "outcome": "works",
+        "detail": "mutual exclusion holds inside a single transaction (this is the primitive that survives transaction pooling)"
+      },
+      {
+        "probe": "named prepared statement across transactions (PREPARE / EXECUTE)",
+        "outcome": "works",
+        "detail": "EXECUTE returned {\"?column?\":42}"
+      },
+      {
+        "probe": "session temp table across transactions",
+        "outcome": "works",
+        "detail": "rows=1"
+      },
+      {
+        "probe": "session SET survives across transactions",
+        "outcome": "works",
+        "detail": "application_name persisted"
+      },
+      {
+        "probe": "FOR UPDATE SKIP LOCKED hands two workers different rows",
+        "outcome": "works",
+        "detail": "worker A got id=1, worker B got id=2"
+      },
+      {
+        "probe": "session state under 6 CONCURRENT clients (SET / PREPARE / TEMP TABLE)",
+        "outcome": "errors",
+        "detail": "ERRORS: EXECUTE client 1: [26000] prepared statement \"rm3_p1\" does not exist | EXECUTE client 2: [26000] prepared statement \"rm3_p2\" does not exist | EXECUTE client 3: [26000] prepared statement \"rm3_p3\" does not exist | EXECUTE client 0: [26000] prepared statement \"rm3_p0\" does not exist | EXECUTE client 4: [26000] prepared statement \"rm3_p4\" does not exist | EXECUTE client 5: [26000] prepared statement \"rm3_p5\" does not exist"
+      }
+    ],
+    "txn_pool2": [
+      {
+        "probe": "LISTEN/NOTIFY",
+        "outcome": "silent-misbehaviour",
+        "detail": "LISTEN and NOTIFY both returned success, but the notification was NEVER delivered within 1.5s. No error was raised — the subscription is silently dead."
+      },
+      {
+        "probe": "session-level advisory lock (pg_advisory_lock)",
+        "outcome": "silent-misbehaviour",
+        "detail": "connection A took pg_advisory_lock and connection B's pg_try_advisory_lock ALSO returned true — two clients believe they hold the same exclusive lock. No error was raised. Under transaction pooling the two logical clients can land on the same physical backend (a backend can re-acquire its own session lock) or on different ones with the lock orphaned; either way the mutual-exclusion guarantee the lock exists to provide is gone."
+      },
+      {
+        "probe": "transaction-scoped advisory lock (pg_advisory_xact_lock)",
+        "outcome": "works",
+        "detail": "mutual exclusion holds inside a single transaction (this is the primitive that survives transaction pooling)"
+      },
+      {
+        "probe": "named prepared statement across transactions (PREPARE / EXECUTE)",
+        "outcome": "works",
+        "detail": "EXECUTE returned {\"?column?\":42}"
+      },
+      {
+        "probe": "session temp table across transactions",
+        "outcome": "works",
+        "detail": "rows=1"
+      },
+      {
+        "probe": "session SET survives across transactions",
+        "outcome": "works",
+        "detail": "application_name persisted"
+      },
+      {
+        "probe": "FOR UPDATE SKIP LOCKED hands two workers different rows",
+        "outcome": "works",
+        "detail": "worker A got id=1, worker B got id=2"
+      },
+      {
+        "probe": "session state under 6 CONCURRENT clients (SET / PREPARE / TEMP TABLE)",
+        "outcome": "errors",
+        "detail": "ERRORS: temp table client 1: [42P01] relation \"rm3_t1\" does not exist | temp table client 4: [42P01] relation \"rm3_t4\" does not exist"
+      }
+    ]
+  },
+  "libraries": {
+    "direct": [
+      {
+        "library": "pg-boss",
+        "version": "10.3.2",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "sent id=56ec4503-71a5-47bc-857e-fb00bf41ed8d; consumed id=56ec4503-71a5-47bc-857e-fb00bf41ed8d"
+      },
+      {
+        "library": "graphile-worker",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "task executed"
+      },
+      {
+        "library": "hand-rolled FOR UPDATE SKIP LOCKED",
+        "version": "pg@8.16.3",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "24 jobs, 3 concurrent workers, pool max=6; claims=24 unique=24 done=24"
+      }
+    ],
+    "session": [
+      {
+        "library": "pg-boss",
+        "version": "10.3.2",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "sent id=32aeed14-3aff-4d44-b7c3-abf697b9a64e; consumed id=32aeed14-3aff-4d44-b7c3-abf697b9a64e"
+      },
+      {
+        "library": "graphile-worker",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "task executed"
+      },
+      {
+        "library": "hand-rolled FOR UPDATE SKIP LOCKED",
+        "version": "pg@8.16.3",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "24 jobs, 3 concurrent workers, pool max=6; claims=24 unique=24 done=24"
+      }
+    ],
+    "txn": [
+      {
+        "library": "pg-boss",
+        "version": "10.3.2",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "sent id=0a005fb7-335f-4ca9-95b9-cb61f664f8ac; consumed id=0a005fb7-335f-4ca9-95b9-cb61f664f8ac"
+      },
+      {
+        "library": "graphile-worker",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "task executed"
+      },
+      {
+        "library": "hand-rolled FOR UPDATE SKIP LOCKED",
+        "version": "pg@8.16.3",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "24 jobs, 3 concurrent workers, pool max=6; claims=24 unique=24 done=24"
+      }
+    ],
+    "txn_pool2": [
+      {
+        "library": "pg-boss",
+        "version": "10.3.2",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "sent id=20f789c2-c7a1-42ff-8c71-42d7d61c640c; consumed id=20f789c2-c7a1-42ff-8c71-42d7d61c640c"
+      },
+      {
+        "library": "graphile-worker",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "task executed"
+      },
+      {
+        "library": "hand-rolled FOR UPDATE SKIP LOCKED",
+        "version": "pg@8.16.3",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "24 jobs, 3 concurrent workers, pool max=6; claims=24 unique=24 done=24"
+      }
+    ]
+  },
+  "graphileWorkerNotifyFastPath": {
+    "method": "graphile-worker run() with pollInterval=60000ms and a 20s observation window. Polling cannot fire inside the window, so a job that runs proves the LISTEN \"jobs:insert\" notification was delivered; a job that does not run proves the notify fast-path is dead and the worker is polling-only.",
+    "results": {
+      "direct": {
+        "library": "graphile-worker (NOTIFY fast-path only)",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "job ran well inside the 20s window, so the LISTEN \"jobs:insert\" notification was delivered"
+      },
+      "session": {
+        "library": "graphile-worker (NOTIFY fast-path only)",
+        "version": "0.16.6",
+        "phaseReached": "consume",
+        "consumed": true,
+        "error": null,
+        "detail": "job ran well inside the 20s window, so the LISTEN \"jobs:insert\" notification was delivered"
+      },
+      "txn": {
+        "library": "graphile-worker (NOTIFY fast-path only)",
+        "version": "0.16.6",
+        "phaseReached": "waiting for notification",
+        "consumed": false,
+        "error": "job never ran within 20s while polling was set to 60s — the LISTEN/NOTIFY wake-up did not arrive",
+        "detail": "job did not run inside the 20s window; the worker would only pick it up on the next 60s poll"
+      },
+      "txn_pool2": {
+        "library": "graphile-worker (NOTIFY fast-path only)",
+        "version": "0.16.6",
+        "phaseReached": "waiting for notification",
+        "consumed": false,
+        "error": "job never ran within 20s while polling was set to 60s — the LISTEN/NOTIFY wake-up did not arrive",
+        "detail": "job did not run inside the 20s window; the worker would only pick it up on the next 60s poll"
+      }
+    }
+  }
+}

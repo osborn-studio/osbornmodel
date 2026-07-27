@@ -1,0 +1,20 @@
+{
+  "name": "rm3-pg-evidence",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ADR-RM-006 evidence harness: PostgreSQL FTS parity + durable-queue library compatibility. Local-only, never deployed.",
+  "scripts": {
+    "parity": "tsx src/parity.ts",
+    "queue": "tsx src/queue-compat.ts"
+  },
+  "dependencies": {
+    "pg": "8.16.3",
+    "pg-boss": "10.3.2",
+    "graphile-worker": "0.16.6",
+    "tsx": "4.20.3",
+    "typescript": "5.9.2",
+    "@types/node": "22.18.0",
+    "@types/pg": "8.15.5"
+  }
+}
