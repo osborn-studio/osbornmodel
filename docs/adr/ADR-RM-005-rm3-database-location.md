@@ -1,6 +1,34 @@
 # ADR-RM-005: RM-3 数据库落点 —— 复用 Supabase Postgres vs 新开 TencentDB
 
-**日期:** 2026-07-26 · **状态:** 待 owner 裁决(证据已备齐,尚未实施)
+**日期:** 2026-07-26 · **状态:** **已裁决,且第 3 节的核心论断已被实测推翻 —— 见下方更正横幅**
+
+> # ⛔ 两处更正(2026-07-26,owner 指令,不得静默覆盖)
+>
+> ## 更正 1 —— 第 3 节关于队列库的论断是**错的**
+>
+> 本 ADR 第 3 节从**文档推断**得出「pooler transaction 模式破坏 pg-boss 与 Graphile Worker」。
+> ADR-RM-006 用**实测**推翻了它:锁定版本 pg-boss 10.3.2、Graphile Worker 0.16.6、
+> 自研 SKIP LOCKED **三者在 PgBouncer 1.24.1 transaction 模式下均能入队并消费**。
+> 源码审计显示 pg-boss v10 只用 `pg_advisory_xact_lock`(**事务级**,pooler 安全)与轮询,
+> 既不用 LISTEN/NOTIFY 也不用命名 PREPARE。
+>
+> transaction 模式真正的代价是别的:**LISTEN/NOTIFY 静默失效**、**会话级 advisory lock
+> 静默失去互斥**、prepared statement 与临时表报错失败。第 3 节的表格按此理解重读。
+>
+> ⚠️ 但请注意:该实测用的是 **PgBouncer**,而 Supabase 用的是 **Supavisor**(另一套 Elixir 实现,
+> 从未接触)。**PgBouncer 的实测不能替代 Supavisor 的实测** —— 这是 RM-3B 的硬门禁。
+>
+> ## 更正 2 —— 被评估项目的归属搞错了
+>
+> 本 ADR 评估的 `closdssdyuahxomxacju` 是 **OsbornModel 自己的 portal-v2 项目**,
+> **不是 OSBORN PA 的**(PA 用的是 `pmdexudremfmsanuvnze`,完全另一个项目)。
+> 因此**「跨产品边界」这一理由已被正式撤回**。
+>
+> **不复用该项目的决定维持不变,但依据更换为 workload / security / failure-domain 边界:**
+> portal-v2 是在线用户与鉴权数据面,research-backend 是长任务、语料、报告与队列数据面;
+> 两者负载、权限、备份、恢复与扩容周期都不同;research worker 不应消耗 portal 的连接预算;
+> client-confidential 研究输入不应与 portal auth 数据默认共处;研究队列的故障、迁移或高负载
+> 不应扩大到登录与门户可用性。**这是工作负载与故障域的隔离,不是产品边界。**
 **上游约束:** ADR-RM-004 明确要求 **RM-3 必须先评估复用已付费的 Supabase Postgres,只有当延迟、连接池上限或治理隔离否决时才新开 TencentDB**。本 ADR 执行该评估。
 
 ---
@@ -56,6 +84,9 @@ IPv6 出网:      ❌ 不可用
 
 ## 3. 结构性冲突:pooler 模式 × 持久化队列
 
+> **⛔ 本节结论已被 ADR-RM-006 的实测推翻,见文首更正 1。以下内容保留仅为决策留痕,
+> 不得作为技术依据引用。**
+
 RM-3 的核心交付是**持久化队列**(取代进程内存队列),要求 leases、heartbeat、有界重试、取消、死信、重启恢复。
 
 主流 PostgreSQL 队列方案对连接模式有硬依赖:
@@ -104,6 +135,11 @@ RM-3 的核心交付是**持久化队列**(取代进程内存队列),要求 leas
 ---
 
 ## 5. 建议
+
+> **⛔ 本节的方案 A(复用现有 Supabase)已被 owner 否决 —— 见文首更正 2。
+> RM-3B 的首选目标改为「新建独立的 OsbornModel Research Supabase 项目」,
+> TencentDB 保留为升级路径(需要独立 HA、明确 SLA、更长备份保留、私网或更高连接预算时)。
+> 方案 C(先在 SQLite 上做持久化队列)已被采纳并正在实施(RM-3A)。**
 
 **推荐方案 C 作为第一步,再在 A/B 之间裁决。**
 

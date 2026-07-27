@@ -1,5 +1,49 @@
 # ADR-RM-006: OsbornModel PostgreSQL selection — a new separate Supabase project vs TencentDB PostgreSQL (ap-singapore)
 
+> # ✅ Owner 裁决(2026-07-26)—— 本 ADR 据此更新
+>
+> **RM-3B 首选目标:新建独立的 OsbornModel Research Supabase 项目。** 职责仅限
+> `jobs` / `sections` / `reports` / `corpus` / 持久化队列。现有 portal-v2 Supabase
+> (`closdssdyuahxomxacju`)**保持不变,不迁入研究数据**。
+>
+> **不复用 portal-v2 项目的依据已正式更换**:不是"跨产品边界"(该理由已撤回 —— 那个项目
+> 就是 OsbornModel 自己的),而是 **workload / security / failure-domain 边界** ——
+> 在线鉴权数据面 vs 长任务与队列数据面,负载、权限、备份、恢复、扩容周期均不同;
+> worker 不应消耗 portal 连接预算;client-confidential 研究输入不应与 auth 数据默认共处;
+> 队列故障或迁移不应波及登录与门户可用性。
+>
+> **TencentDB 保留为升级路径**(需独立 HA、明确 SLA、更长备份保留、私网或更高连接预算时再迁),
+> 当前**不购买**;**当前不启用 Lighthouse IPv6**。
+>
+> ## ⛔ RM-3B 生产迁移的硬门禁:真实 Supavisor 实测
+>
+> **本 ADR 的 pooling 证据全部来自 PgBouncer,而 Supabase 用的是 Supavisor(另一套 Elixir
+> 实现,从未接触)。PgBouncer 实测不能替代 Supavisor 实测。** 在新 Supabase 项目上完成以下
+> 全部 11 项之前,**禁止执行 RM-3B 生产迁移**:
+>
+> 1. 真实 Supavisor transaction mode 测试
+> 2. 锁定版本 pg-boss / Graphile Worker / 自研 SKIP LOCKED 对比
+> 3. 双 worker 并发 claim
+> 4. lease 过期、heartbeat、retry、dead-letter、cancel
+> 5. 连接中断与 pooler 重连
+> 6. **至少 2 小时持续运行** —— 不再以几十秒测试下结论
+> 7. runtime 使用 transaction pooler,**禁用 prepared statements**
+> 8. migration/admin 使用 session pooler
+> 9. **独立的 runtime 与 migrator 凭据**
+> 10. anon/authenticated 默认**无**研究表访问权
+> 11. 备份与**独立**恢复演练
+>
+> **若 Supavisor 实测失败,转 TencentDB —— 不得为通过验收而降级语义。**
+>
+> ## 搜索策略裁决:`ILIKE + gin_trgm_ops`
+>
+> 理由:已覆盖原 17 条 fixture;已覆盖连续中文内部词的隐藏探针(tsvector 在此静默漏 4/6);
+> 不依赖 TencentDB 专属的 `zhparser`;不引入 PGroonga 可用性依赖。
+>
+> **仍需补充验证:** 短中文词、中英混排、简繁体、标点与空格、**321 条真实 corpus**、
+> 索引命中与延迟预算。
+
+
 **Date:** 2026-07-26 · **Status:** Proposed — evidence complete, awaiting owner decision.
 **Nothing was provisioned, purchased or migrated to produce this ADR.** RM-3B remains blocked until the
 owner approves.
