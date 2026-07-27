@@ -15,6 +15,8 @@ const IMAGE = process.env.RM3A_IMAGE ?? "";
 const NAME = "rm3a-restart-proof";
 const LEASE_MS = 6_000;   // 刻意调短：kill -9 用例要等租约自然过期
 const VOLUME = "rm3a-restart-data";
+const NETWORK = "rm3a-restart-net";
+const BLACKHOLE = "rm3a-blackhole";
 const PORT = 18992;
 const API_KEY = "rm3a-fixture-key";
 
@@ -55,27 +57,41 @@ async function waitReady(timeoutMs = 60_000): Promise<void> {
   throw new Error(`container not ready: ${await sh("docker", ["logs", NAME]).catch(() => "(no logs)")}`);
 }
 
+async function cleanup(): Promise<void> {
+  await sh("docker", ["rm", "-f", NAME]).catch(() => "");
+  await sh("docker", ["rm", "-f", BLACKHOLE]).catch(() => "");
+  await sh("docker", ["volume", "rm", VOLUME]).catch(() => "");
+  await sh("docker", ["network", "rm", NETWORK]).catch(() => "");
+}
+
 afterAll(async () => {
   if (!ENABLED) return;
-  await sh("docker", ["rm", "-f", NAME]).catch(() => "");
-  await sh("docker", ["volume", "rm", VOLUME]).catch(() => "");
+  await cleanup();
 });
 
 describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任务跑到一半被重启", () => {
   it("重启后任务被恢复重投，而不是写死 status=failed『服务重启，任务中断』", async () => {
-    await sh("docker", ["rm", "-f", NAME]).catch(() => "");
-    await sh("docker", ["volume", "rm", VOLUME]).catch(() => "");
+    await cleanup();
     await sh("docker", ["volume", "create", VOLUME]);
+    await sh("docker", ["network", "create", NETWORK]);
 
-    // provider 指向 TEST-NET-1（RFC 5737，不可路由）：任务会**挂在网络调用上**，
-    // 于是"重启时任务正在跑"这个前提是真的成立的，而不是靠 sleep 猜时序。
+    // 「黑洞」provider：接受 TCP 连接但永不回应，于是任务**确定性地**挂在
+    // 网络调用上，"重启时任务正在跑"这个前提是真成立而不是靠时序碰运气。
+    // 先前用的是 TEST-NET-1（192.0.2.1，不可路由）——本机会一直挂着，
+    // 但 GitHub runner 上会立刻 unreachable，任务瞬间失败进退避，
+    // 于是永远观察不到 leased（CI 实测踩到）。用同一个镜像起黑洞，无新依赖。
     await sh("docker", [
-      "run", "-d", "--name", NAME, "-p", `${PORT}:8990`,
+      "run", "-d", "--name", BLACKHOLE, "--network", NETWORK, "--entrypoint", "node",
+      IMAGE, "-e", "require('net').createServer(() => {}).listen(8080)",
+    ]);
+
+    await sh("docker", [
+      "run", "-d", "--name", NAME, "-p", `${PORT}:8990`, "--network", NETWORK,
       "-e", `BACKEND_API_KEY=${API_KEY}`,
       "-e", "PRIMARY_PROVIDER=openai-compat", "-e", "PRIMARY_API_KEY=rm3a-fixture-not-a-real-key",
-      "-e", "PRIMARY_BASE_URL=http://192.0.2.1:81",
+      "-e", `PRIMARY_BASE_URL=http://${BLACKHOLE}:8080`,
       "-e", "VERIFIER_PROVIDER=openai-compat", "-e", "VERIFIER_API_KEY=rm3a-fixture-not-a-real-key",
-      "-e", "VERIFIER_BASE_URL=http://192.0.2.1:81",
+      "-e", `VERIFIER_BASE_URL=http://${BLACKHOLE}:8080`,
       "-e", "SEARCH_PROVIDER=tavily", "-e", "SEARCH_API_KEY=rm3a-fixture-not-a-real-key",
       "-e", "JOB_TIMEOUT_MS=600000",
       "-e", `JOB_LEASE_MS=${LEASE_MS}`,
@@ -95,13 +111,13 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
     expect(created.status).toBe(201);
     const jobId = ((await created.json()) as { jobId: string }).jobId;
 
-    // 等到它真的被认领并跑起来（挂在不可路由的 provider 调用上）
-    const deadline = Date.now() + 30_000;
+    // 等到它真的被认领并跑起来（挂在黑洞 provider 的调用上）
+    const deadline = Date.now() + 60_000;
     let leasedBefore = false;
     while (Date.now() < deadline) {
       const rows = await queueRows();
       if (rows.some((r) => r.job_id === jobId && r.state === "leased")) { leasedBefore = true; break; }
-      await sleep(500);
+      await sleep(250);
     }
     expect(leasedBefore, "任务应当已被认领并处于 leased").toBe(true);
 
