@@ -24,9 +24,33 @@ where id in (
 
 select set_config('request.jwt.claim.role', 'service_role', true);
 
+select 1 / (to_regprocedure(
+  'public.record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)'
+) is null)::integer as weaker_rpc_overload_removed;
+
+-- The reviewed app version is a compare-and-set guard: another/retired version cannot
+-- be selected, and an activation race fails instead of silently stamping the wrong code.
+do $$
+begin
+  perform public.record_model_run(
+    '10000000-0000-4000-8000-000000000001', 'msm', '9.9.9',
+    'acceptance-version-mismatch', 'failed', '{}', '{}', '{}', '{}',
+    repeat('6', 64), null, null, null, null, null, null, null, null,
+    '1.0.0', null, '{}', null, 'not_requested', 'not_applicable',
+    'EXPECTED', 'preflight', 'expected mismatch', 'acceptance-version-mismatch'
+  );
+  raise exception 'expected exact-version guard rejection';
+exception
+  when invalid_parameter_value then
+    if sqlerrm not like '%expected active production version not found%' then
+      raise;
+    end if;
+end $$;
+
 select public.record_model_run(
   p_user_id => '10000000-0000-4000-8000-000000000001',
   p_model_id => 'msm',
+  p_expected_version => '0.9.0',
   p_idempotency_key => 'acceptance-owner-a-0001',
   p_status => 'succeeded',
   p_submitted_input => '{"revenue":100}',
@@ -58,6 +82,7 @@ select public.record_model_run(
 select public.record_model_run(
   p_user_id => '10000000-0000-4000-8000-000000000001',
   p_model_id => 'msm',
+  p_expected_version => '0.9.0',
   p_idempotency_key => 'acceptance-owner-a-0001',
   p_status => 'succeeded',
   p_submitted_input => '{"revenue":100}',
@@ -92,7 +117,7 @@ select 1 / (:'owner_a_run_id'::uuid = :'owner_a_duplicate_id'::uuid)::integer
 do $$
 begin
   perform public.record_model_run(
-    '10000000-0000-4000-8000-000000000001', 'msm',
+    '10000000-0000-4000-8000-000000000001', 'msm', '0.9.0',
     'acceptance-owner-a-0001', 'failed', '{}', '{}', '{}', '{}',
     repeat('9', 64), null, null, null, null, null, null, null, null,
     '1.0.0', null, '{}', null, 'not_requested', 'not_applicable',
@@ -107,7 +132,7 @@ exception
 end $$;
 
 select public.record_model_run(
-  '10000000-0000-4000-8000-000000000002', 'msm',
+  '10000000-0000-4000-8000-000000000002', 'msm', '0.9.0',
   'acceptance-owner-b-0001', 'failed', '{}', '{}', '{}', '{}',
   repeat('8', 64), null, null, null, null, null, null, null, null,
   '1.0.0', null, '{}', null, 'not_requested', 'not_applicable',
@@ -118,7 +143,7 @@ select public.record_model_run(
 do $$
 begin
   perform public.record_model_run(
-    '10000000-0000-4000-8000-000000000001', 'msm',
+    '10000000-0000-4000-8000-000000000001', 'msm', '0.9.0',
     'acceptance-owner-a-replay-cross-owner', 'failed', '{}', '{}', '{}', '{}',
     repeat('7', 64), null, null, null, null, null, null, null, null,
     '1.0.0', null, '{}',
@@ -182,7 +207,7 @@ from public.model_runs;
 
 select 1 / (not has_function_privilege(
     'authenticated',
-    'public.record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)',
+    'public.record_model_run(uuid,text,text,text,text,jsonb,jsonb,jsonb,jsonb,text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)',
     'execute'
   ))::integer as authenticated_cannot_record;
 

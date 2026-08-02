@@ -31,7 +31,7 @@ begin
 end $$;
 
 -- 1) Neutralize write RPCs (revoke, do NOT drop; re-running 0007 restores the grants).
-revoke execute on function record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,
+revoke execute on function record_model_run(uuid,text,text,text,text,jsonb,jsonb,jsonb,jsonb,
   text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)
   from service_role;
 revoke execute on function admin_read_run(uuid, uuid, text, text) from service_role;

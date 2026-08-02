@@ -2,6 +2,9 @@ import { NextRequest } from "next/server";
 import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
+import { executeDurableRun } from "@/lib/runs/service";
+import { serverRunStore } from "@/lib/runs/server";
+import { correlationId, privateHeaders, runErrorResponse, runPersistenceEnabled } from "@/lib/runs/http";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -16,8 +19,9 @@ export async function POST(
 ) {
   const { modelId } = await params;
   // 黑匣子防线：必须是有效登录会话且对该模型有权限才能调用计算。
+  let user: Awaited<ReturnType<typeof assertEntitled>>;
   try {
-    await assertEntitled("model", modelId);
+    user = await assertEntitled("model", modelId);
   } catch (e) {
     const r = accessErrorResponse(e);
     if (r) return r;
@@ -30,7 +34,41 @@ export async function POST(
   if (!body || typeof body !== "object") {
     return Response.json({ error: "请求体无效" }, { status: 400 });
   }
-  const inputs = (body as Record<string, unknown>).inputs ?? body;
+  const payload = body as Record<string, unknown>;
+  const inputs = payload.inputs ?? body;
+
+  // Rollout-off preserves the exact legacy response/result bytes. Once the owner-approved
+  // persistence flag is enabled, this route becomes an adapter to the same fail-closed
+  // durable service as POST /runs; it never returns an unsaved result.
+  if (runPersistenceEnabled()) {
+    const id = correlationId(request);
+    const suppliedKey = payload.idempotencyKey ?? request.headers.get("idempotency-key");
+    const idempotencyKey = typeof suppliedKey === "string" ? suppliedKey : `legacy:${crypto.randomUUID()}`;
+    const durableInputs = payload.inputs ?? Object.fromEntries(
+      Object.entries(payload).filter(([key]) => key !== "idempotencyKey" && key !== "dataSnapshots"),
+    );
+    try {
+      const durable = await executeDurableRun({
+        model,
+        rawInputs: durableInputs,
+        dataSnapshots: payload.dataSnapshots,
+        userId: user.id,
+        idempotencyKey,
+        correlationId: id,
+        store: serverRunStore(),
+        telemetry: (event) => console.info(JSON.stringify(event)),
+      });
+      return Response.json({
+        result: durable.result,
+        modelVersion: durable.modelVersion,
+        runId: durable.runId,
+        createdAt: durable.createdAt,
+        provenanceStatus: durable.provenanceStatus,
+      }, { headers: privateHeaders(id) });
+    } catch (error) {
+      return runErrorResponse(error, id);
+    }
+  }
 
   const v = validateInputs(model, inputs);
   if (!v.ok) {

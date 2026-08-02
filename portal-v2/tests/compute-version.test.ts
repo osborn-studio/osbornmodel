@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // 放行鉴权，专注验证 compute 响应形状（AC-04）。
 vi.mock("@/lib/auth-server", async (o) => {
@@ -8,10 +8,16 @@ vi.mock("@/lib/auth-server", async (o) => {
     assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
   };
 });
+vi.mock("@/lib/runs/server", () => ({ serverRunStore: vi.fn(() => ({ synthetic: true })) }));
+vi.mock("@/lib/runs/service", async (o) => {
+  const actual = await o<any>();
+  return { ...actual, executeDurableRun: vi.fn() };
+});
 
 import { POST } from "@/app/api/models/[modelId]/compute/route";
 import { MODELS, getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
+import { executeDurableRun } from "@/lib/runs/service";
 
 const IDS = Object.keys(MODELS);
 
@@ -25,6 +31,7 @@ function post(modelId: string, inputs: Record<string, unknown>) {
 
 describe("AC-04 compute response — modelVersion 附加，result 字节不变", () => {
   beforeEach(() => vi.clearAllMocks());
+  afterEach(() => { delete process.env.RUN_PERSISTENCE_ENABLED; });
 
   for (const id of IDS) {
     it(`${id}: 顶层键恰为 {result, modelVersion}，modelVersion=活跃版本`, async () => {
@@ -54,5 +61,33 @@ describe("AC-04 compute response — modelVersion 附加，result 字节不变",
     const res = await post("income-hold", {});
     const json = (await res.json()) as { result: unknown };
     expect(json.result).toMatchSnapshot();
+  });
+
+  it("feature enabled: legacy compute becomes a fail-closed durable-run adapter", async () => {
+    process.env.RUN_PERSISTENCE_ENABLED = "true";
+    (executeDurableRun as any).mockResolvedValue({
+      runId: "run-1",
+      modelId: "income-hold",
+      modelVersion: "0.9.0",
+      createdAt: "2026-08-02T00:00:00.000Z",
+      result: { outputs: { levered_irr: 0.2 } },
+      provenanceStatus: "not_applicable",
+      deduplicated: false,
+    });
+    const res = await post("income-hold", {});
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toMatchObject({
+      result: { outputs: { levered_irr: 0.2 } },
+      modelVersion: "0.9.0",
+      runId: "run-1",
+      createdAt: "2026-08-02T00:00:00.000Z",
+      provenanceStatus: "not_applicable",
+    });
+    expect(executeDurableRun).toHaveBeenCalledWith(expect.objectContaining({
+      userId: "u1",
+      model: expect.objectContaining({ id: "income-hold" }),
+      idempotencyKey: expect.stringMatching(/^legacy:/),
+    }));
   });
 });
