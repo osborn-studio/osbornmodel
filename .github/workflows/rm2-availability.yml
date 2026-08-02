@@ -1,0 +1,151 @@
+name: RM-2 service availability
+
+# Independent, spend-free availability check for the production research API.
+# This workflow runs on GitHub-hosted infrastructure, outside both the Tencent
+# origin and the retired Mac path. Failures create one owner-visible incident;
+# repeated failures update it, and the first recovery closes it.
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    - cron: "*/5 * * * *"
+
+concurrency:
+  group: rm2-availability
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe production readiness
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require healthy, non-expired production readiness
+        shell: bash
+        run: |
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          status="$(curl --silent --show-error --max-time 20 \
+            --output "$response_file" --write-out '%{http_code}' \
+            https://research-api.osbornmodel.com/ready)"
+          test "$status" = "200"
+          node - "$response_file" <<'NODE'
+          const fs = require("node:fs");
+          const file = process.argv[2];
+          const body = JSON.parse(fs.readFileSync(file, "utf8"));
+          if (body.ready !== true || body.bridgeExpired !== false) {
+            throw new Error("production readiness contract failed");
+          }
+          console.log("production readiness contract passed");
+          NODE
+
+  service-status:
+    name: update owner-visible service status
+    needs: probe
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Open or resolve the production incident
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const result = '${{ needs.probe.result }}';
+            const label = 'service-status';
+            const title = '[Service status] OsbornModel Research API outage';
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const checkedAt = new Date().toISOString();
+
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: label });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.issues.createLabel({
+                owner,
+                repo,
+                name: label,
+                color: 'b60205',
+                description: 'Active or recovered production service incident',
+              });
+            }
+
+            const { data: incidents } = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: 'open',
+              labels: label,
+              per_page: 100,
+            });
+            const incident = incidents.find((issue) => issue.title === title);
+
+            if (result !== 'success') {
+              const body = [
+                `@${owner}`,
+                '',
+                'The independent production readiness probe is failing.',
+                '',
+                `- Last failed check: ${checkedAt}`,
+                `- Result: ${result}`,
+                `- Run: ${runUrl}`,
+                '- Runbook: `docs/runbooks/research-backend-service-status.md`',
+                '',
+                'Do not repoint production to the Mac. Follow the cloud rollback runbook and reverse-sync requirement.',
+              ].join('\n');
+
+              if (incident) {
+                await github.rest.issues.update({
+                  owner,
+                  repo,
+                  issue_number: incident.number,
+                  body,
+                });
+                core.notice(`updated active incident #${incident.number}`);
+              } else {
+                const { data: created } = await github.rest.issues.create({
+                  owner,
+                  repo,
+                  title,
+                  body,
+                  labels: [label],
+                });
+                try {
+                  await github.rest.issues.addAssignees({
+                    owner,
+                    repo,
+                    issue_number: created.number,
+                    assignees: [owner],
+                  });
+                } catch (error) {
+                  core.warning(`incident created but owner assignment failed: ${error.message}`);
+                }
+                core.notice(`created active incident #${created.number}`);
+              }
+              return;
+            }
+
+            if (!incident) {
+              core.notice('service operational; no active incident');
+              return;
+            }
+
+            await github.rest.issues.createComment({
+              owner,
+              repo,
+              issue_number: incident.number,
+              body: `Recovered at ${checkedAt}. Independent readiness check passed: ${runUrl}`,
+            });
+            await github.rest.issues.update({
+              owner,
+              repo,
+              issue_number: incident.number,
+              state: 'closed',
+              state_reason: 'completed',
+            });
+            core.notice(`resolved recovered incident #${incident.number}`);
