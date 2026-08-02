@@ -1,57 +1,40 @@
-# research-backend · 部署
+# OsbornModel Research API · 部署
 
-## 形态
-独立 Node 长任务服务。一期部署在可常驻的云主机（建议国内轻量服务器，2C2G 起）；
-二期可整体搬迁公司内网/本地（SQLite 单文件 + 无外部依赖，搬迁 = 拷目录 + 配 env）。
+Research API 的权威生产位置是 Tencent Cloud Singapore，稳定入口为
+`https://research-api.osbornmodel.com`。Mac mini、launchd 和 Cloudflare quick tunnel
+均已退出生产路径。
 
-## 环境变量
-见 `.env.example`。生产必填：
-- `BACKEND_API_KEY`：与 EdgeOne 侧一致的长随机串（`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`）
-- `PRIMARY_*` / `VERIFIER_*` / `SEARCH_*`：按实际持有的 key 配置（见 .env.example 注释）
+## 生产契约
 
-**生产 provider 守卫（fail-closed，`src/provider-guard.ts`）**：`NODE_ENV=production` 下
-`PRIMARY_PROVIDER` / `VERIFIER_PROVIDER` **必须显式配置且不得为 `mock`**（不配会默认成 mock），
-搜索也不得解析为 `mock` / `none`（即必须给 `BRAVE_SEARCH_API_KEY` 或显式搜索 provider + key）。
-违反 → 一行 `[startup] FATAL config …`（点名出问题的变量）+ `exit 78`，进程根本走不到 `serve()`，
-`/ready` 因此不可能在错配实例上返回 200。非生产（测试/本地）不受影响，mock 仍是默认。
+- Node `22.23.1`，生产镜像以非 root 用户运行。
+- `8990` 只绑定回环/容器网络；公网只经独立 HTTPS 反向代理。
+- 当前数据库在 `/var/lib/osbornmodel` 持久卷，RM-3B 切换前 SQLite 是唯一权威。
+- 环境文件位于受限 secret 路径，不进镜像、Git、日志或 shell history。
+- `NODE_ENV=production` 下禁止 mock/none provider，配置错误必须 fail closed。
+- 容器有独立 CPU/内存限制和备份路径，不依赖同机其它产品。
 
-## Docker 方式（推荐，RM-2 容器契约）
-镜像为生产模式（`NODE_ENV=production`）：数据库路径经 `DATABASE_PATH` 供给，
-且必须落在挂载数据根 `DATA_ROOT`（默认 `/var/lib/osbornmodel`）之内；
-拒绝 `:memory:`、根外路径、相对路径与符号链接逃逸（fail-closed，exit 78）。
-持久卷必须挂到 `/var/lib/osbornmodel`（单写者约束，ADR-RM-003）。
-入口先跑 abi 门禁再起服务；SIGTERM 优雅停机（先停收新工作，超时强杀）；
-HEALTHCHECK 打 `/ready`（含 `bridgeExpired` 字段，ADR-RM-003 桥到期监控断言点）。
+## 构建门禁
+
 ```bash
-docker build -t rf-research-backend .
-docker run -d --name rf-research \
-  --env-file .env \
-  -v rf-research-data:/var/lib/osbornmodel \
-  -p 127.0.0.1:8990:8990 \
-  --memory=768m --memory-swap=768m --memory-reservation=256m \
-  --restart unless-stopped \
-  rf-research-backend
-```
-`--memory-swap` 必须等于 `--memory`（等值 = 容器禁用 swap）：Docker 默认 `MemorySwap=2×memory`，
-失控容器会吃掉宿主共享 swap、在 OOM killer 动手之前先把同机 `work-monitor` 拖进 swap 抖动；
-`--memory-reservation=256m` 是软下限（实测 HTTP 路径峰值 69.4MiB，真实任务并发 3 未测）。
-
-## 裸机 pm2 方式
-```bash
-npm ci --omit=dev
-pm2 start "npx tsx src/index.ts" --name rf-research
-pm2 save
+npm ci
+npm run build
+npm test
+npm audit --audit-level=high
+docker build -t osbornmodel-research-backend .
 ```
 
-## HTTPS 反代（Caddy，自动证书）
-```
-research.yourdomain.com {
-  reverse_proxy 127.0.0.1:8990
-}
-```
+发布通过仓库既有 GitHub Actions 和云主机更新流程完成。不要临时手改容器环境或
+把 key 作为命令参数传入。
 
 ## 上线自检
-1. `curl https://research.yourdomain.com/health` → `{"ok":true}`
-2. 无 Bearer 调 `/jobs` → 401
-3. 带 Bearer POST 一单 mock 不行（生产是真 provider）——用真实公司小冒烟：
-   POST /jobs {"companyName":"<真实公司>"} → 数分钟后 done → /report 输出 7 段 A4 HTML
+
+```bash
+curl -fsS https://research-api.osbornmodel.com/ready
+curl -i https://research-api.osbornmodel.com/jobs
+```
+
+期望 `/ready` 为 `200`、`ready=true`、`bridgeExpired=false`；无 Bearer 的 `/jobs`
+为 `401`。发布后手动触发 `rm2-availability.yml` 和 `rm2-synthetic-proof.yml`。
+
+故障与回滚见 `../docs/runbooks/research-backend-service-status.md`。回滚使用上一已验证
+镜像与在线备份/恢复流程；不得重新启用 Mac quick tunnel 作为捷径。

@@ -1,26 +1,16 @@
 # osstack RepoConfig (POLICY_PROFILE_V1). Identity + command contract.
-# Onboarding uses the CURRENT repo name (re-fund-ai); the osborn-model rename
-# is a separate Doc 16 §9 step and is NOT performed here.
+# The GitHub slug remains re-fund-ai for integration continuity. Canonical
+# product and operator identity is OsbornModel.
 schema_version: 1
 product: OsbornModel
 role: core_product
 priority: 100
 default_branch: main
-# CI-equivalent gate. NOTE: this repo has NO .github/workflows CI; the command
-# below is the documented auto-gate (门禁) from docs/VERIFY.md + docs/DEPLOY.md,
-# gating the primary product surface (portal-v2, Next.js 16). `next build`
-# enforces TypeScript strict (there is no separate typecheck script); `npm test`
-# runs the Vitest golden/regression suite over the financial models.
-verify_command: "cd portal-v2 && npm run build && npm test"
+# Local equivalent of the Portal GitHub Actions gate.
+verify_command: "cd portal-v2 && npm run lint && npm run build && npm test"
 build_command: "cd portal-v2 && npm run build"
-# Staging = Vercel preview deployments (automatic per-branch). EdgeOne was
-# decommissioned 2026-07-03 (see ops/tunnel-sync.sh header; the old EdgeOne URL
-# now 404s), so the previous edgeone staging_command was stale — audited
-# 2026-07-12, re-fund-ai#2.
+# Staging = Vercel preview deployments (automatic per-branch).
 staging_command: "cd portal-v2 && npx vercel deploy"
-# Canonical production (verified live 2026-07-12): Vercel project osborn-model,
-# domain https://osbornmodel.com (Supabase-auth gated; / -> 307 /login).
-# The research-backend runs on the Mac mini (launchd com.refundai.backend,
-# 127.0.0.1:8990) exposed via a cloudflared quick tunnel whose URL is synced
-# into Vercel env by ops/tunnel-sync.sh.
-production_environment: "Vercel — project osborn-model, production URL https://osbornmodel.com; research-backend on Mac mini via cloudflared tunnel (ops/tunnel-sync.sh)"
+# Canonical production: Vercel Portal plus Tencent Cloud Research API. The
+# Mac mini and quick tunnel are retired and must not be restored as routing.
+production_environment: "Portal: Vercel project osborn-model at https://osbornmodel.com; Research API: Tencent Cloud Singapore at https://research-api.osbornmodel.com"

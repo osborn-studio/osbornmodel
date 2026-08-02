@@ -22,7 +22,7 @@ export function DashboardShell({
     <>
       <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>
         <div className="mx-auto flex items-center justify-between" style={{ maxWidth: 1180, padding: "14px 28px" }}>
-          <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight"><BrandMark /> RE-Fund-AI</Link>
+          <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight"><BrandMark /> OsbornModel</Link>
           <div className="flex items-center gap-3.5" style={{ color: "var(--muted)", fontSize: 13 }}>
             <Link href="/" style={{ color: "var(--navy)", fontWeight: 600 }}>← 返回首页</Link>
             <LogoutButton />
