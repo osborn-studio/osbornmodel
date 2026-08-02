@@ -210,4 +210,4 @@ ssh z1ze 'curl -s -m 5 http://127.0.0.1:8990/ready'
 | 镜像 | **主机本地构建**(未使用 TCR) |
 | 密钥 | 加密卷上的 `secrets/backend.env`,容器只读挂载;**不经 docker env** |
 | 反代 | 主机 nginx,站点 `osbornmodel-research-api`,与 `ostag-monitor`、`fove` 共存 |
-| 外部监控 | GitHub Actions synthetic-proof(已激活);Cloudflare Worker 待上线;**未采用 UptimeRobot** |
+| 外部监控 | GitHub Actions availability(5 分钟告警)+ synthetic-proof(6 小时深检);**未采用 UptimeRobot** |

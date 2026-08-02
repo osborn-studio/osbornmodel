@@ -58,14 +58,16 @@ These are the same criteria used to evaluate Render; the pivot does not relax th
 Any platform that requires scale-to-zero, offers only ephemeral storage, or
 forces multiple SQLite writers is rejected outright.
 
-## Decision (target for the new Owner Gate B1)
+## Decision (historical pre-implementation target; superseded)
 
-**Tencent Cloud CVM (Cloud Virtual Machine), region ap-singapore (Southeast
+**The original target was** Tencent Cloud CVM (Cloud Virtual Machine), region ap-singapore (Southeast
 Asia · Singapore), running the existing container under Docker Compose behind a
 Caddy/Nginx TLS reverse proxy, with a dedicated CBS SSD data disk, secrets in
 Tencent Secrets Manager (SSM), image built by GitHub Actions and pulled from
 TCR, backups to COS, and metrics/logs to Cloud Monitor + CLS.** External
-availability monitoring stays on UptimeRobot (off-Tencent), unchanged.
+availability monitoring was to remain on UptimeRobot. **This paragraph is retained
+only as decision provenance; both the runtime and monitoring choices were superseded
+by the amendments below.**
 
 > **AMENDED 2026-07-26 (post-implementation).** Two parts of this decision were
 > changed by the owner during execution and this ADR must be read with the
@@ -81,15 +83,17 @@ availability monitoring stays on UptimeRobot (off-Tencent), unchanged.
 >    `-e` values into container metadata on the unencrypted system disk, which would
 >    have defeated the encrypted volume. Lighthouse can still reach VPC resources via
 >    **CCN**, so the RM-3 PostgreSQL path is not blocked (see ADR-RM-004).
-> 2. **UptimeRobot is NOT used.** The owner declined paid monitoring. The replacement
->    is a three-layer free stack: **L1** Tencent Cloud Monitor for host metrics
->    (explicitly NOT an independent failure domain — it runs on the platform it
->    watches); **L2** a Cloudflare Worker cron probing `/ready` every 5 minutes with KV
->    state and Telegram alerts only on DOWN/RECOVERED transitions (this is the
->    independent-failure-domain layer); **L3** the existing GitHub Actions
->    `rm2-synthetic-proof` workflow for deep authenticated business verification every
->    6 hours. Uptime Kuma on the same host was explicitly rejected — it would merely be
->    a second L1.
+> 2. **UptimeRobot is NOT used.** The owner declined paid monitoring. The implemented
+>    free stack is: **L1** Tencent Cloud Monitor for host metrics (explicitly NOT an
+>    independent failure domain — it runs on the platform it watches); **L2** GitHub
+>    Actions `rm2-availability`, probing `/ready` every 5 minutes from a hosted runner
+>    and opening an owner-notifying GitHub incident on DOWN, then closing it on
+>    RECOVERED; **L3** `rm2-synthetic-proof` for deep authenticated business
+>    verification every 6 hours. Both L2 and L3 are outside Tencent and the retired
+>    Mac path. Uptime Kuma on the same host was explicitly rejected — it would merely
+>    be a second L1. The earlier Cloudflare Worker proposal was not deployed because
+>    L2 now provides the independent check, alert delivery, and owner-visible state
+>    without another credential-bearing runtime.
 
 Why the pivot: owner directive. The owner operates from a China/US context, already
 runs Tencent Cloud infrastructure in ap-singapore (candidate reuse host `ubuntu-z1Ze`),
@@ -108,7 +112,7 @@ Hub, and osstack do **not** migrate here.
 | Stable HTTPS origin | **CVM + EIP (Elastic IP)** + Caddy/Nginx managed TLS, domain **`research-api.osbornmodel.com`** | Req 4: stable public HTTPS endpoint |
 | Metrics / logs | **Cloud Monitor** (metrics/alarms) + **CLS** (Cloud Log Service) | Observability; supports the outage budget below |
 | Snapshots / backup export | **CBS snapshot** (platform layer) + **SQLite online backup (`rm2:backup`) → COS** (encrypted bucket) | Req 7: two independent export paths off the live disk |
-| External availability monitor | ~~UptimeRobot~~ → **AMENDED 2026-07-26: Cloudflare Worker cron (independent domain, free) + GitHub Actions synthetic-proof (deep, authenticated) + Tencent Cloud Monitor (host metrics only, NOT independent)** | Independence requirement met without paid monitoring; see the amendment above |
+| External availability monitor | ~~UptimeRobot~~ → **AMENDED 2026-08-02: GitHub Actions availability (5-minute probe + owner-notifying incidents) and synthetic proof (deep, authenticated) + Tencent Cloud Monitor (host metrics only, NOT independent)** | Independence, alert delivery, and owner-visible status without paid monitoring; see the amendment above |
 
 ### Why CVM, not TKE (Kubernetes) or SCF (serverless)
 
@@ -273,7 +277,7 @@ priced recommendation. Standard **SA2** (AMD) is materially cheaper in ap-singap
 availability permits; it is recorded in the appendix but S5 is recommended for
 maturity/availability. Final family/spec is an owner choice at Gate B1.
 
-### Monthly cost ceiling and STOP rule
+### Monthly cost ceiling and STOP rule (historical unbuilt CVM proposal)
 
 **US$30/month** for Tencent platform + external monitoring combined, measured at the
 Tencent invoice **plus UptimeRobot**. This ceiling is **unchanged** from the Render
@@ -302,14 +306,15 @@ are exactly such cases. A >25% adverse change in any priced component after Gate
 reopens the cost-ceiling section only. Breaching the ceiling for two consecutive
 months after cutover is an owner-notification event under ADR-RM-002.
 
-### External synthetic monitor
+### External synthetic monitor (implemented)
 
-**UptimeRobot** — unchanged from the superseded decision. A SaaS monitor operating its
-own probe network, satisfying the plan's independence requirement: it runs outside the
-Mac, outside Vercel, outside Cloudflare, and **outside Tencent Cloud**. The GitHub
-Actions workflow `rm2-synthetic-proof.yml` remains a supplemental auditable proof
-runner only, never the sole availability monitor. Its plan cost is re-verified at Gate
-B1 and counts against the US$30 ceiling.
+**GitHub Actions** provides both implemented external layers. The spend-free
+`rm2-availability.yml` workflow probes the fixed production `/ready` contract every
+five minutes and manages a labeled, owner-visible DOWN/RECOVERED incident. The
+credentialed `rm2-synthetic-proof.yml` workflow runs the broader business-contract
+suite every six hours. GitHub-hosted runners are outside the Mac, Vercel, and Tencent
+Cloud failure domains. Tencent Cloud Monitor remains host telemetry only. UptimeRobot
+and the proposed Cloudflare Worker were not deployed.
 
 ### Outage budget
 

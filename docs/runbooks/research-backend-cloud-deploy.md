@@ -14,7 +14,7 @@
 > | 存储 | **LUKS 文件加密卷** `/var/lib/osbornmodel`(4G,建在系统盘上) | 独立 CBS 云硬盘 |
 > | 镜像 | **主机本地 `docker build`** | TCR 镜像仓库 |
 > | 密钥 | 加密卷上 `secrets/backend.env`,容器**只读挂载**,不经 docker env | SSM 凭据管理 |
-> | 外部监控 | GitHub Actions synthetic-proof(已激活)+ Cloudflare Worker(待上线) | UptimeRobot($9/月) |
+> | 外部监控 | GitHub Actions availability(5 分钟告警)+ synthetic-proof(6 小时深检) | UptimeRobot($9/月) |
 > | 主机监控 | 腾讯云监控(barad_agent)+ `notice-jmxioeb2` 通知模板 | 同(未变) |
 >
 > **要复现当前部署,请以这些为准:**
@@ -27,7 +27,7 @@
 > **另外三条必须知道的实操事实(踩过坑):**
 > 1. Mac 侧停服务必须用 `launchctl bootout`,**`stop` 会被 plist 里的 `KeepAlive=true` 立刻救活**。
 > 2. `vercel env add` 当前版本**无法从 stdin 接收密钥**(要求 `--value`,会暴露在 argv),须走 REST API。
-> 3. `com.refundai.health` 看门狗会在隧道 URL 轮换时**改写 Vercel 并重部署**,足以静默撤销割接;它现已关闭,**移除该职责前不得重新启用**。
+> 3. `com.refundai.health` 看门狗会在隧道 URL 轮换时**改写 Vercel 并重部署**,足以静默撤销割接;它与 backend、tunnel 均已 bootout 并通过 launchd disable 持久禁用,**移除该职责前不得重新启用**。
 
 - Status(历史):**SKELETON — no provisioning has happened.** Owner Gates **B1** (CVM/CBS/
   bandwidth/COS/SSM specs + billing) and **B2** (secret rotation into SSM) were

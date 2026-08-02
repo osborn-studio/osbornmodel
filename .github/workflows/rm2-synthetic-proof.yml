@@ -1,8 +1,8 @@
-name: RM-2 synthetic proof (supplemental)
+name: RM-2 synthetic proof (deep)
 
-# RM-2 Task 5 (plan §9 Step 4, sha 027f2125) — SUPPLEMENTAL auditable proof
-# runner ONLY. The primary availability monitor is UptimeRobot per ADR-RM-001;
-# this workflow must never become the sole monitor.
+# Deep authenticated business-contract proof, run outside Tencent and the retired
+# Mac path. The spend-free 5-minute availability/alert path is
+# rm2-availability.yml; this workflow provides the slower, broader evidence layer.
 #
 # Inert-by-design until Owner Gates B1/B2 open: while the repository secrets
 # SHADOW_ORIGIN / SHADOW_BEARER are absent, every run (scheduled or manual)
@@ -47,11 +47,11 @@ jobs:
 
       - name: Checkout
         if: env.HAS_SHADOW_SECRETS == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node 22.23.1 (match runtime.json pin exactly — no floating patch)
         if: env.HAS_SHADOW_SECRETS == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22.23.1
           cache: npm
@@ -95,7 +95,7 @@ jobs:
         # Upload ONLY when the leak gate ran and passed — a failed gate must
         # block the artifact even though the report was already deleted above.
         if: always() && env.HAS_SHADOW_SECRETS == 'true' && steps.leak-gate.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: rm2-shadow-smoke-report
           path: research-backend/shadow-smoke-report.json
