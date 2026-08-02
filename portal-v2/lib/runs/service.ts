@@ -6,6 +6,12 @@ import { validateInputs } from "@/lib/engine/validate";
 export type RunStatus = "succeeded" | "failed";
 export type ProvenanceStatus = "complete" | "partial" | "not_applicable";
 
+export interface ReplayDiffEntry {
+  path: string;
+  saved?: unknown;
+  replayed?: unknown;
+}
+
 export interface StoredRun {
   id: string;
   modelId: string;
@@ -15,6 +21,9 @@ export interface StoredRun {
   createdAt: string;
   result: ComputeResult | null;
   provenanceStatus: ProvenanceStatus;
+  replayResult: "not_requested" | "identical" | "drifted" | "unavailable";
+  replayDiff: ReplayDiffEntry[];
+  replayUnavailableReason: string | null;
   errorCode: string | null;
   safeErrorMessage: string | null;
 }
@@ -43,6 +52,8 @@ export interface RecordRunInput {
   runtimeManifest: Record<string, unknown>;
   replayOfRunId: string | null;
   replayResult: "not_requested" | "identical" | "drifted" | "unavailable";
+  replayDiff?: ReplayDiffEntry[];
+  replayUnavailableReason?: string | null;
   provenanceStatus: ProvenanceStatus;
   errorCode: string | null;
   errorStage: string | null;

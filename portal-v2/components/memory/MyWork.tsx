@@ -75,6 +75,11 @@ export function MyWork() {
                 {it.user_email ?? (it.user_id ? `${it.user_id.slice(0, 8)}…` : "未知用户")}
               </span>
             )}
+            {it.kind === "model_run" && (
+              <span className="block pt-1 text-[10.5px] text-[var(--negative)]">
+                旧记录 · 版本未知 · 来源不可用 · 不可重放
+              </span>
+            )}
           </li>
         ))}
       </ul>

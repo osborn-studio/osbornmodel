@@ -9,8 +9,9 @@ import type { ComputeResult, InputField, ModelMeta } from "@/lib/engine/types";
 import { initialValues, type Vals } from "@/lib/models/workbench/logic";
 import { WorkbenchForm } from "./WorkbenchForm";
 import { WorkbenchViz } from "./WorkbenchViz";
+import Link from "next/link";
 
-export default function ModelWorkbench({ model }: { model: ModelMeta }) {
+export default function ModelWorkbench({ model, durableRunsEnabled = false }: { model: ModelMeta; durableRunsEnabled?: boolean }) {
   const [vals, setVals] = useState<Vals>(() => initialValues(model.inputs));
   const [result, setResult] = useState<ComputeResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -18,6 +19,7 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
   const [series, setSeries] = useState<string>("");
   // 基准对比:把某一次的 outputs 钉为基准,仅存于组件状态(无 API / 无持久化)
   const [baseline, setBaseline] = useState<Record<string, number> | null>(null);
+  const [savedRun, setSavedRun] = useState<{ id: string; version: string } | null>(null);
 
   const groups = useMemo(() => {
     const map = new Map<string, InputField[]>();
@@ -32,10 +34,16 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/models/${model.id}/compute`, {
+      const endpoint = durableRunsEnabled
+        ? `/api/models/${model.id}/runs`
+        : `/api/models/${model.id}/compute`;
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ inputs: current }),
+        body: JSON.stringify({
+          inputs: current,
+          ...(durableRunsEnabled ? { idempotencyKey: `run:${crypto.randomUUID()}` } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -43,6 +51,7 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
         return;
       }
       setResult(data.result as ComputeResult);
+      setSavedRun(data.runId ? { id: data.runId as string, version: data.modelVersion as string } : null);
       if (!series && data.result.cashflowSeries?.length) {
         setSeries(data.result.cashflowSeries[data.result.cashflowSeries.length - 1].key);
       }
@@ -74,7 +83,16 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[340px_1fr] items-start">
+    <div>
+      {savedRun && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#cfe4d8] bg-[#f2faf5] px-3 py-2 text-[12px] text-[#276342]">
+          <span>已安全保存运行记录 · v{savedRun.version}</span>
+          <Link href={`/history/runs/${savedRun.id}`} className="font-semibold underline underline-offset-2">
+            查看证据与重放
+          </Link>
+        </div>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[340px_1fr] items-start">
       <WorkbenchForm
         vals={vals}
         groups={groups}
@@ -94,6 +112,7 @@ export default function ModelWorkbench({ model }: { model: ModelMeta }) {
         series={series}
         setSeries={setSeries}
       />
+      </div>
     </div>
   );
 }

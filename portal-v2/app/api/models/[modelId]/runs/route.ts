@@ -2,8 +2,14 @@ import { NextRequest } from "next/server";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { getModel } from "@/lib/engine/registry";
 import { executeDurableRun } from "@/lib/runs/service";
-import { serverRunStore } from "@/lib/runs/server";
-import { correlationId, privateHeaders, runErrorResponse, runPersistenceEnabled } from "@/lib/runs/http";
+import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
+import {
+  correlationId,
+  privateHeaders,
+  runErrorResponse,
+  runPersistenceEnabled,
+  runRateLimitUnavailableResponse,
+} from "@/lib/runs/http";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -43,6 +49,17 @@ export async function POST(
       { code: "RUN_PERSISTENCE_DISABLED", error: "运行记录功能尚未启用", correlationId: id, retriable: false },
       { status: 503, headers: privateHeaders(id) },
     );
+  }
+  try {
+    if (!await consumeRunRateLimit(user.id, "submit")) {
+      return Response.json(
+        { code: "RATE_LIMITED", error: "运行请求过于频繁，请稍后再试", correlationId: id, retriable: true },
+        { status: 429, headers: privateHeaders(id) },
+      );
+    }
+  } catch {
+    console.error(JSON.stringify({ event: "run.rate_limit_unavailable", correlationId: id, modelId }));
+    return runRateLimitUnavailableResponse(id);
   }
 
   const body = await request.json().catch(() => null);

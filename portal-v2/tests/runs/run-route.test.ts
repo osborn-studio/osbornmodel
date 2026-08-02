@@ -4,7 +4,10 @@ vi.mock("@/lib/auth-server", async (original) => {
   const actual = await original<typeof import("@/lib/auth-server")>();
   return { ...actual, assertEntitled: vi.fn() };
 });
-vi.mock("@/lib/runs/server", () => ({ serverRunStore: vi.fn(() => ({ synthetic: true })) }));
+vi.mock("@/lib/runs/server", () => ({
+  consumeRunRateLimit: vi.fn(async () => true),
+  serverRunStore: vi.fn(() => ({ synthetic: true })),
+}));
 vi.mock("@/lib/runs/service", async (original) => {
   const actual = await original<typeof import("@/lib/runs/service")>();
   return { ...actual, executeDurableRun: vi.fn() };
@@ -12,6 +15,7 @@ vi.mock("@/lib/runs/service", async (original) => {
 
 import { AccessError, assertEntitled } from "@/lib/auth-server";
 import { executeDurableRun, RunServiceError } from "@/lib/runs/service";
+import { consumeRunRateLimit } from "@/lib/runs/server";
 import { POST } from "@/app/api/models/[modelId]/runs/route";
 
 function request(body: unknown) {
@@ -27,6 +31,7 @@ describe("POST /api/models/[modelId]/runs", () => {
     vi.clearAllMocks();
     process.env.RUN_PERSISTENCE_ENABLED = "true";
     (assertEntitled as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "u1", status: "active", role: "owner", tier: "free" });
+    (consumeRunRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(true);
   });
   afterEach(() => { delete process.env.RUN_PERSISTENCE_ENABLED; });
 
@@ -53,6 +58,29 @@ describe("POST /api/models/[modelId]/runs", () => {
     const res = await POST(request({ inputs: {} }) as never, { params: Promise.resolve({ modelId: "income-hold" }) });
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: "IDEMPOTENCY_KEY_REQUIRED" });
+  });
+
+  it("rejects requests above the atomic per-user bound", async () => {
+    (consumeRunRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    const res = await POST(request({ idempotencyKey: "acceptance-run-0001", inputs: {} }) as never, {
+      params: Promise.resolve({ modelId: "income-hold" }),
+    });
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "RATE_LIMITED", retriable: true });
+    expect(executeDurableRun).not.toHaveBeenCalled();
+  });
+
+  it("fails closed with a stable private response when the limiter is unavailable", async () => {
+    (consumeRunRateLimit as ReturnType<typeof vi.fn>).mockRejectedValue(new Error("database secret"));
+    const res = await POST(request({ idempotencyKey: "acceptance-run-0001", inputs: {} }) as never, {
+      params: Promise.resolve({ modelId: "income-hold" }),
+    });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    const body = await res.json();
+    expect(body).toMatchObject({ code: "RUN_RATE_LIMIT_UNAVAILABLE", retriable: true });
+    expect(JSON.stringify(body)).not.toMatch(/database secret/i);
+    expect(executeDurableRun).not.toHaveBeenCalled();
   });
 
   it("returns committed run metadata with private/no-store headers", async () => {
