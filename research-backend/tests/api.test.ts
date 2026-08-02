@@ -4,10 +4,10 @@ import { MockLlm } from "../src/providers/mock";
 import { createSqliteQueue } from "../src/queue/sqlite-queue";
 import { createApp } from "../src/routes";
 
-function setup(opts?: { primary?: MockLlm }) {
+function setup(opts?: { primary?: MockLlm; search?: import("../src/providers/types").SearchProvider }) {
   const db = new Db(":memory:");
   const enqueued: string[] = [];
-  const app = createApp({ db, enqueue: (id) => { enqueued.push(id); }, apiKey: "secret", primary: opts?.primary });
+  const app = createApp({ db, enqueue: (id) => { enqueued.push(id); }, apiKey: "secret", primary: opts?.primary, search: opts?.search });
   const auth = { Authorization: "Bearer secret" };
   return { db, enqueued, app, auth };
 }
@@ -214,11 +214,33 @@ describe("API", () => {
     const res = await app.request("/fresh-data", { method: "POST", headers: { Authorization: "Bearer wrong" } });
     expect(res.status).toBe(401);
   });
-  it("POST /fresh-data 带 bearer → 200(未配置 search 返回空 facts)", async () => {
-    const { app, auth } = setup();
+  it("POST /fresh-data 未配置 search → 持久化并返回明确降级", async () => {
+    const { app, auth, db } = setup();
     const res = await app.request("/fresh-data", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ entity: "x" }) });
     expect(res.status).toBe(200);
-    expect((await res.json()).facts).toEqual([]);
+    const out = await res.json();
+    expect(out).toMatchObject({ status: "degraded", degradationReason: "SEARCH_NOT_CONFIGURED", facts: [] });
+    expect(out.provenanceId).toBeTruthy();
+    expect(db.listFreshDataRuns("x")).toHaveLength(1);
+  });
+  it("POST /fresh-data 搜索失败 → 原始错误不出 HTTP/DB，稳定降级状态落库", async () => {
+    const search = { name: "bad", async search() { throw new Error("provider-secret-never-leak"); } };
+    const { app, auth, db } = setup({ search });
+    const res = await app.request("/fresh-data", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ entity: "x", fields: ["最新财报"] }) });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain("never-leak");
+    expect(JSON.parse(text)).toMatchObject({ status: "degraded", degradationReason: "SEARCH_FAILED" });
+    expect(JSON.stringify(db.listFreshDataRuns("x"))).not.toContain("never-leak");
+  });
+  it("POST /fresh-data 证据无法落库 → 503 fail-closed，不返回未留痕结果", async () => {
+    const { app, auth, db } = setup();
+    db.saveFreshDataRun = () => { throw new Error("disk-secret-never-leak"); };
+    const res = await app.request("/fresh-data", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ entity: "x" }) });
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).not.toContain("never-leak");
+    expect(JSON.parse(text)).toMatchObject({ code: "PROVENANCE_PERSIST_FAILED" });
   });
   it("除 /health 外所有已注册路由缺 bearer 一律 401(fail-closed 合约)", async () => {
     const { app } = setup();
@@ -274,8 +296,8 @@ describe("API", () => {
   });
   it("POST /dcf 返回 §A JSON + html", async () => {
     const dcfJson = JSON.stringify({ revenueLines: [{ name: "白酒", baseRevenue: 1200, cagr: 0.1 }], grossMarginPct: 0.9, wacc: 0.09, terminalG: 0.03, sharesDiluted: 12, currency: "CNY", currencyUnit: "亿" });
-    const { app, auth } = setup({ primary: new MockLlm([{ match: "DCF", reply: dcfJson }]) });
-    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ company: "贵州茅台" }) });
+    const { app, auth, db } = setup({ primary: new MockLlm([{ match: "DCF", reply: dcfJson }]) });
+    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json", "x-osborn-actor-id": "owner-a", "x-osborn-actor-role": "owner" }, body: JSON.stringify({ company: "贵州茅台" }) });
     expect(res.status).toBe(200);
     const out = await res.json();
     expect(out.company).toBe("贵州茅台");
@@ -284,6 +306,18 @@ describe("API", () => {
     expect(out.decomposition.revenueLines[0].name).toBe("白酒");
     expect(typeof out.html).toBe("string");
     expect(out.html).toContain("DCF 估值报告");
+    expect(out.freshData).toMatchObject({ status: "degraded", degradationReason: "SEARCH_NOT_CONFIGURED" });
+    expect(out.freshData.provenanceId).toBeTruthy();
+    expect(db.listFreshDataRuns("贵州茅台")[0]).toMatchObject({ id: out.freshData.provenanceId, owner_id: "owner-a" });
+  });
+  it("POST /dcf 证据无法落库 → 503，绝不返回无证据估值", async () => {
+    const { app, auth, db } = setup({ primary: new MockLlm([{ match: "DCF", reply: "{}" }]) });
+    db.saveFreshDataRun = () => { throw new Error("disk-secret-never-leak"); };
+    const res = await app.request("/dcf", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ company: "A" }) });
+    expect(res.status).toBe(503);
+    const text = await res.text();
+    expect(text).not.toContain("never-leak");
+    expect(JSON.parse(text)).toMatchObject({ code: "PROVENANCE_PERSIST_FAILED" });
   });
   it("GET /jobs?taskType= 过滤", async () => {
     const { app, auth, db } = setup();

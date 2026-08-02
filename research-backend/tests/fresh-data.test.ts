@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFreshData, freshFactsToContext } from "../src/fresh-data";
+import { buildFreshData, buildUnavailableFreshData, freshFactsToContext } from "../src/fresh-data";
 import type { SearchProvider } from "../src/providers/types";
 import { extractAssumptions } from "../src/dcf/extract";
 import { MockLlm } from "../src/providers/mock";
@@ -11,13 +11,42 @@ describe("buildFreshData", () => {
     const search = fakeSearch([{ title: "宁德时代2025三季报", url: "https://static.cninfo.com.cn/x.PDF", snippet: "营收 2600 亿", sourceType: "authoritative", domain: "cninfo.com.cn", date: "2025-10-30" }]);
     const fd = await buildFreshData(search, { entity: "宁德时代", fields: ["财报"] });
     expect(fd.entity).toBe("宁德时代");
+    expect(fd).toMatchObject({
+      status: "fresh",
+      degradationReason: null,
+      provider: "fake",
+      query: "宁德时代 财报",
+    });
     expect(fd.facts.length).toBeGreaterThan(0);
     expect(fd.facts[0].source).toMatchObject({ url: "https://static.cninfo.com.cn/x.PDF", domain: "cninfo.com.cn" });
   });
-  it("搜索为空 → facts 空但不抛错", async () => { const fd = await buildFreshData(fakeSearch([]), { entity: "x", fields: [] }); expect(fd.facts).toEqual([]); });
-  it("搜索抛错 → facts 空（非致命）", async () => {
-    const bad: SearchProvider = { name: "bad", async search() { throw new Error("down"); } };
-    const fd = await buildFreshData(bad, { entity: "x", fields: [] }); expect(fd.facts).toEqual([]);
+  it("搜索成功但为空 → 明确 empty，不伪装成 fresh", async () => {
+    const fd = await buildFreshData(fakeSearch([]), { entity: "x", fields: [] });
+    expect(fd).toMatchObject({ status: "empty", degradationReason: null, facts: [] });
+  });
+  it("搜索抛错 → 明确 degraded，且不泄露原始错误", async () => {
+    const bad: SearchProvider = { name: "bad", async search() { throw new Error("search-token=never-leak"); } };
+    const fd = await buildFreshData(bad, { entity: "x", fields: [] });
+    expect(fd).toMatchObject({ status: "degraded", degradationReason: "SEARCH_FAILED", facts: [] });
+    expect(JSON.stringify(fd)).not.toContain("never-leak");
+  });
+  it("search 未配置 → 生成可持久化的明确降级证据", () => {
+    const fd = buildUnavailableFreshData({ entity: "x", fields: ["最新财报"] }, () => "2026-08-02T12:00:00.000Z");
+    expect(fd).toMatchObject({
+      entity: "x",
+      status: "degraded",
+      degradationReason: "SEARCH_NOT_CONFIGURED",
+      provider: "unconfigured",
+      attemptedAt: "2026-08-02T12:00:00.000Z",
+    });
+  });
+  it("拒绝把非 HTTP(S) 搜索链接写进来源证据", async () => {
+    const fd = await buildFreshData(fakeSearch([
+      { title: "bad", url: "javascript:alert(1)", snippet: "x" },
+      { title: "good", url: "https://example.com/a", snippet: "ok" },
+    ]), { entity: "x", fields: [] });
+    expect(fd.facts).toHaveLength(1);
+    expect(fd.facts[0].source.url).toBe("https://example.com/a");
   });
 });
 

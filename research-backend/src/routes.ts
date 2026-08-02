@@ -3,10 +3,11 @@ import { bearerAuth } from "hono/bearer-auth";
 import type { JobRow, JobStorage } from "./db";
 import { buildDcfResponse } from "./dcf";
 import { computeComposite } from "./dcf/engine";
-import { extractAssumptions, coerceAssumptions } from "./dcf/extract";
+import { extractAssumptionsWithProvenance, coerceAssumptions } from "./dcf/extract";
 import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
 import type { LlmProvider, SearchOpts, SearchProvider } from "./providers/types";
+import { buildFreshData, buildUnavailableFreshData, type FreshData } from "./fresh-data";
 import {
   IdempotencyConflictError,
   type EnqueueOutcome,
@@ -62,6 +63,22 @@ function canRead(job: JobRow, scope: ActorScope): boolean {
 
 function canCancel(job: JobRow, scope: ActorScope): boolean {
   return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
+}
+
+function persistFreshData(db: JobStorage, data: FreshData, ownerId: string | null) {
+  const saved = db.saveFreshDataRun({
+    owner_id: ownerId,
+    entity: data.entity,
+    query: data.query,
+    fields_json: JSON.stringify(data.fields),
+    provider: data.provider,
+    status: data.status,
+    degradation_reason: data.degradationReason,
+    facts_json: JSON.stringify(data.facts),
+    attempted_at: data.attemptedAt,
+    completed_at: data.completedAt,
+  });
+  return { ...data, provenanceId: saved.id };
 }
 
 function deriveTitle(taskType: string, input: Record<string, unknown>): string {
@@ -122,19 +139,27 @@ export function createApp(opts: {
   app.use("/dcf/*", guard);
   app.use("/search", guard);
   app.use("/fresh-data", guard);
+  app.use("/dcf", actorGuard);
+  app.use("/dcf/*", actorGuard);
+  app.use("/fresh-data", actorGuard);
 
   // 最新数据端点（generic-dcf §C task 3）：用权威搜索整理带引用的 facts，供前端/模型注入使用。
-  // 未配置 search 时非致命，直接返回空 facts。
+  // 未配置或调用失败时仍返回 200，但必须明确标记 degraded 并持久化来源尝试。
   app.post("/fresh-data", async (c) => {
-    const search = opts.search;
-    if (!search) return c.json({ entity: "", asOf: new Date().toISOString().slice(0, 10), facts: [] });
     const body = (await c.req.json().catch(() => ({}))) as { entity?: unknown; fields?: unknown };
-    const { buildFreshData } = await import("./fresh-data");
-    const fd = await buildFreshData(search, {
-      entity: typeof body.entity === "string" ? body.entity : "",
+    const request = {
+      entity: typeof body.entity === "string" ? body.entity.trim() : "",
       fields: Array.isArray(body.fields) ? body.fields.map(String) : [],
-    });
-    return c.json(fd);
+    };
+    if (!request.entity) return c.json({ code: "INVALID_ENTITY", error: "请提供实体 entity" }, 400);
+    const fd = opts.search
+      ? await buildFreshData(opts.search, request)
+      : buildUnavailableFreshData(request);
+    try {
+      return c.json(persistFreshData(opts.db, fd, actorScope(c).actorId));
+    } catch {
+      return c.json({ code: "PROVENANCE_PERSIST_FAILED", error: "最新资料证据无法保存，请稍后重试" }, 503);
+    }
   });
 
   // 通用搜索端点（generic-dcf §C task 6）：直接透传 router 搜索结果，供前端 /api/search 代理调用。
@@ -176,12 +201,19 @@ export function createApp(opts: {
     const company = typeof body?.company === "string" ? body.company.trim() : "";
     if (!company) return c.json({ error: "请提供公司名 company" }, 400);
     try {
-      const assumptions = await extractAssumptions(opts.primary, opts.search, company);
+      const extraction = await extractAssumptionsWithProvenance(opts.primary, opts.search, company);
+      const assumptions = extraction.assumptions;
       const result = computeComposite(assumptions);
       const html = assembleDcfReport(company, result, assumptions);
-      return c.json({ ...buildDcfResponse(company, assumptions, result), html });
-    } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : "估值生成失败" }, 502);
+      let freshData;
+      try {
+        freshData = persistFreshData(opts.db, extraction.freshData, actorScope(c).actorId);
+      } catch {
+        return c.json({ code: "PROVENANCE_PERSIST_FAILED", error: "最新资料证据无法保存，请稍后重试" }, 503);
+      }
+      return c.json({ ...buildDcfResponse(company, assumptions, result), freshData, html });
+    } catch {
+      return c.json({ code: "DCF_GENERATION_FAILED", error: "估值生成失败，请稍后重试" }, 502);
     }
   });
 

@@ -6,7 +6,13 @@ vi.mock("@/lib/auth-server", async (orig) => {
   const actual = await orig<any>();
   return { ...actual, assertEntitled: vi.fn(), requireUser: vi.fn(), accessErrorResponse: actual.accessErrorResponse };
 });
-vi.mock("@/lib/backend-proxy", () => ({ proxyBackend: vi.fn(async () => Response.json({ ok: true })) }));
+vi.mock("@/lib/backend-proxy", () => ({
+  backendActorHeaders: (user: { id: string; role: string | null }) => ({
+    "x-osborn-actor-id": user.id,
+    "x-osborn-actor-role": user.role ?? "user",
+  }),
+  proxyBackend: vi.fn(async () => Response.json({ ok: true })),
+}));
 vi.mock("@/lib/memory/store", () => ({ saveMemory: vi.fn(async () => undefined) }));
 
 import { assertEntitled, AccessError } from "@/lib/auth-server";

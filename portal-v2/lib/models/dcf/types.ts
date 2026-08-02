@@ -35,6 +35,23 @@ export interface Sensitivity {
   rowLabel: string; colLabel: string;
   rows: (number | string)[]; cols: (number | string)[]; grid: number[][];
 }
+export type FreshDataStatus = "fresh" | "empty" | "degraded";
+export interface DcfFreshData {
+  entity: string;
+  asOf: string;
+  query: string;
+  attemptedAt: string;
+  completedAt: string;
+  provider: string;
+  status: FreshDataStatus;
+  degradationReason: "SEARCH_NOT_CONFIGURED" | "SEARCH_FAILED" | null;
+  provenanceId: string;
+  facts: Array<{
+    field: string;
+    value: string;
+    source: { title: string; url: string; domain?: string; date?: string };
+  }>;
+}
 export interface DcfResult {
   company: string; ticker?: string; currency?: string; asOf?: string;
   decomposition: Decomposition;
@@ -44,6 +61,7 @@ export interface DcfResult {
   sensitivity?: Sensitivity;
   narrative?: string;
   warnings?: string[];
+  freshData?: DcfFreshData;
   html?: string;
 }
 

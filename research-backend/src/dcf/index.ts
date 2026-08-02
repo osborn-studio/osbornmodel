@@ -5,7 +5,7 @@ import type { DcfAssumptions, DcfResult, VariantValuation } from "./engine";
 
 export { computeComposite } from "./engine";
 export type { DcfAssumptions, DcfResult, RevenueLine } from "./engine";
-export { extractAssumptions, coerceAssumptions } from "./extract";
+export { extractAssumptions, extractAssumptionsWithProvenance, coerceAssumptions } from "./extract";
 export { assembleDcfReport } from "./report";
 
 export interface DcfResponseVariant {

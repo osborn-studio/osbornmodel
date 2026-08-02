@@ -174,6 +174,50 @@ describe("storage contract: report save / fetch", () => {
   });
 });
 
+describe("storage contract: fresh-data provenance", () => {
+  it("完整持久化一次来源尝试，并按新到旧读取", () => {
+    const db = new Db(":memory:");
+    const saved = db.saveFreshDataRun({
+      owner_id: "owner-a",
+      entity: "宁德时代",
+      query: "宁德时代 最新财报",
+      fields_json: '["最新财报"]',
+      provider: "fake",
+      status: "fresh",
+      degradation_reason: null,
+      facts_json: '[{"field":"最新财报","value":"营收","source":{"title":"公告","url":"https://example.com/a"}}]',
+      attempted_at: "2026-08-02T12:00:00.000Z",
+      completed_at: "2026-08-02T12:00:01.000Z",
+    });
+    expect(saved.id).toBeTruthy();
+    expect(db.listFreshDataRuns("宁德时代")).toEqual([saved]);
+    expect(saved).not.toHaveProperty("error");
+  });
+
+  it("进程重开后来源证据仍存在", () => {
+    const dir = mkdtempSync(join(tmpdir(), "fresh-data-storage-"));
+    const path = join(dir, "research.db");
+    try {
+      const input = {
+        owner_id: null,
+        entity: "A",
+        query: "A latest",
+        fields_json: "[]",
+        provider: "fake",
+        status: "empty" as const,
+        degradation_reason: null,
+        facts_json: "[]",
+        attempted_at: "2026-08-02T12:00:00.000Z",
+        completed_at: "2026-08-02T12:00:01.000Z",
+      };
+      const saved = new Db(path).saveFreshDataRun(input);
+      expect(new Db(path).listFreshDataRuns("A")).toEqual([saved]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("storage contract: startup queued/running handling (RM-3A：不再硬失败)", () => {
   // RM-2 时这里断言的是 failInterrupted()：启动时把所有 queued/running 写死成
   // "服务重启，任务中断，请重新提交"。RM-3A（ADR-RM-005 方案 C）删掉了那条路径 ——

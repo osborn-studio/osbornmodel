@@ -4,7 +4,12 @@
 
 import { parseJsonLoose } from "../pipeline/json";
 import type { LlmProvider, SearchProvider } from "../providers/types";
-import { buildFreshData, freshFactsToContext } from "../fresh-data";
+import {
+  buildFreshData,
+  buildUnavailableFreshData,
+  freshFactsToContext,
+  type FreshData,
+} from "../fresh-data";
 import type { DcfAssumptions, RevenueLine } from "./engine";
 
 const SYSTEM =
@@ -149,14 +154,14 @@ async function gatherContext(search: SearchProvider | undefined, company: string
  * buildFreshData 内部已把搜索失败收敛为空 facts；此处额外做 undefined 兜底与顶层 try/catch 双保险，
  * 确保 DCF 主流程绝不因该注入而中断。
  */
-async function gatherFreshData(search: SearchProvider | undefined, company: string): Promise<string> {
-  if (!search) return "";
-  try {
-    const fd = await buildFreshData(search, { entity: company, fields: ["最新股价", "最新财报", "近期公告"] });
-    return freshFactsToContext(fd.asOf, fd.facts);
-  } catch {
-    return "";
-  }
+async function gatherFreshData(search: SearchProvider | undefined, company: string): Promise<FreshData> {
+  const request = { entity: company, fields: ["最新股价", "最新财报", "近期公告"] };
+  return search ? buildFreshData(search, request) : buildUnavailableFreshData(request);
+}
+
+export interface AssumptionsExtraction {
+  assumptions: DcfAssumptions;
+  freshData: FreshData;
 }
 
 /**
@@ -168,8 +173,16 @@ export async function extractAssumptions(
   search: SearchProvider | undefined,
   company: string,
 ): Promise<DcfAssumptions> {
-  const context = await gatherContext(search, company);
-  const freshContext = await gatherFreshData(search, company);
+  return (await extractAssumptionsWithProvenance(primary, search, company)).assumptions;
+}
+
+export async function extractAssumptionsWithProvenance(
+  primary: LlmProvider,
+  search: SearchProvider | undefined,
+  company: string,
+): Promise<AssumptionsExtraction> {
+  const [context, freshData] = await Promise.all([gatherContext(search, company), gatherFreshData(search, company)]);
+  const freshContext = freshFactsToContext(freshData.asOf, freshData.facts);
   const prompt = [context, freshContext, context || freshContext ? "" : undefined, buildSchemaHint(company)]
     .filter((x) => x !== undefined)
     .join("\n");
@@ -181,5 +194,5 @@ export async function extractAssumptions(
     text = "";
   }
   const parsed = parseJsonLoose<unknown>(text);
-  return coerceAssumptions(parsed, company);
+  return { assumptions: coerceAssumptions(parsed, company), freshData };
 }
