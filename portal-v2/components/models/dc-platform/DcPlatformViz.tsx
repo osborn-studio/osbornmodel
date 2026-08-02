@@ -227,7 +227,7 @@ export function DcPlatformViz({ model }: { model: any }) {
               <tr>
                 <th style={{ textAlign: "left" }}>相</th>
                 <th style={{ textAlign: "right" }}>IT 负荷 (MW)</th>
-                <th style={{ textAlign: "right" }}>Capex ($'m)</th>
+                <th style={{ textAlign: "right" }}>Capex (USD m)</th>
                 <th style={{ textAlign: "right" }}>稳定收入</th>
                 <th style={{ textAlign: "right" }}>稳定 EBITDA</th>
                 <th style={{ textAlign: "right" }}>EBITDA 率</th>
@@ -257,7 +257,7 @@ export function DcPlatformViz({ model }: { model: any }) {
 
       {/* ── 年度现金流 ── */}
       <Card title="年度现金流" delay={220} className="rf-mt"
-        right={<span style={{ fontSize: 11, color: "var(--soft)" }}>无杠杆 vs 杠杆 · $'m · 负值红 / 正值绿</span>}>
+        right={<span style={{ fontSize: 11, color: "var(--soft)" }}>无杠杆 vs 杠杆 · USD m · 负值红 / 正值绿</span>}>
         <CashflowChart unlevered={model.annualCashflows.unlevered} levered={model.annualCashflows.levered} />
         <div className="overflow-x-auto thin-scroll" style={{ marginTop: 14 }}>
           <table className="rf-table" style={{ width: "100%" }}>

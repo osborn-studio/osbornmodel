@@ -21,16 +21,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node 22
+      # 工作包 1（RM-4 dependency + CI hygiene）：node-version 精确钉到 patch
+      # （与 research-backend/runtime.json 相同的 22.23.1），跟 GitHub Actions
+      # 官方 setup-node 建议一致：pin exact patch so that a silent Node
+      # security release cannot flip green→red mid-PR.
+      - name: Setup Node 22.23.1 (pinned exactly — no floating major/minor)
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.23.1
           cache: npm
           cache-dependency-path: portal-v2/package-lock.json
 
       - name: Install (npm ci)
         working-directory: portal-v2
         run: npm ci
+
+      - name: Lint (ESLint 9 flat + eslint-config-next flat exports)
+        working-directory: portal-v2
+        run: npm run lint
 
       - name: Build (type-check + Next 16 build gate)
         working-directory: portal-v2
@@ -39,6 +47,13 @@ jobs:
       - name: Test (vitest)
         working-directory: portal-v2
         run: npm test
+
+      # Fail-loud on any critical/high npm advisory. Moderate/low warned via `npm audit`
+      # output above; escalation to fail happens when Next/React/vite ecosystem ships
+      # a new fix and we've forgotten to bump.
+      - name: npm audit (fail on high or critical)
+        working-directory: portal-v2
+        run: npm audit --audit-level=high
 
       # Distinct red check for secret/PII regressions. Runs from repo root so it
       # scans the whole tree (stdlib-only, no extra deps).

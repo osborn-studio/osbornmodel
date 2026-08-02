@@ -62,11 +62,10 @@ function RangeBar({ min, median, max, valuation, unit }: {
     .filter((m): m is typeof m & { v: number } => Number.isFinite(m.v));
 
   // 标签交替上/下，减少重叠。
-  let above = true;
   const placed = markers
     .slice()
     .sort((a, b) => a.v - b.v)
-    .map((m) => { const top = above; above = !above; return { ...m, above: top }; });
+    .map((m, index) => ({ ...m, above: index % 2 === 0 }));
 
   return (
     <div style={{ marginTop: 18 }}>
