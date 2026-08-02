@@ -35,25 +35,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node 22.22.x (match runtime.json pin)
+      - name: Setup Node 22.23.1 (match runtime.json pin exactly — patch level, not just minor)
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.x
+          node-version: 22.23.1
           cache: npm
           cache-dependency-path: research-backend/package-lock.json
 
-      - name: Assert node minor matches runtime.json
+      - name: Assert node patch matches runtime.json exactly (工作包 1 tightening — no minor drift)
         working-directory: research-backend
         run: |
           node -e '
             const spec = require("./runtime.json");
-            const [maj, min] = process.versions.node.split(".");
-            const [emaj, emin] = spec.node.split(".");
-            if (maj !== emaj || min !== emin) {
-              console.error(`FATAL CI node ${process.versions.node} != runtime.json pin ${spec.node} (minor must match)`);
+            if (process.versions.node !== spec.node) {
+              console.error(`FATAL CI node ${process.versions.node} != runtime.json pin ${spec.node} (exact patch must match)`);
               process.exit(1);
             }
-            console.log(`node ${process.versions.node} matches runtime.json pin ${spec.node}`);
+            console.log(`node ${process.versions.node} matches runtime.json pin ${spec.node} exactly`);
           '
 
       - name: Install (npm ci)
@@ -186,10 +184,10 @@ jobs:
       # "服务重启，任务中断，请重新提交" onto every queued/running job — one deploy
       # destroyed whatever research was in flight. The test asserts that string never
       # appears and that attempts increments after the restart.
-      - name: Setup Node 22.22.x (for the RM-3A container test runner)
+      - name: Setup Node 22.23.1 (RM-3A container test runner — same pin as build-test job)
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.x
+          node-version: 22.23.1
           cache: npm
           cache-dependency-path: research-backend/package-lock.json
 

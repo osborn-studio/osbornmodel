@@ -1,9 +1,10 @@
 # RM-2 Task 4（plan §8 Step 2）：封闭生产镜像。
-# 基础镜像钉死不可变 digest（node:22.22.1-slim 与 runtime.json 的 22.22.1/ABI 127 完全一致；
-# multi-arch index digest，linux/amd64 子清单 = sha256:af5818e10f6294a719b4314f34ec03d8e8ad8f571a8d23742418790e6ebb5c90）。
+# 基础镜像钉死不可变 digest（node:22.23.1-slim 与 runtime.json 的 22.23.1/ABI 127 完全一致）。
+# 工作包 1（RM-4）：从 22.22.1 → 22.23.1（ABI 127 不变；better-sqlite3 预编译产物无需重建），
+# 仅 patch 级安全 / 稳定性升级。任何未来变更必须先改 runtime.json，再由容器契约测试逼着这里同步。
 # 无 source-time secrets：镜像只带代码 + 锁定依赖 + runtime.json + bridge-expiry.json；
 # 一切凭据运行时经环境注入。无启动期工具下载：tsx 是 npm ci 装入的生产依赖。
-FROM node:22.22.1-slim@sha256:4f77a690f2f8946ab16fe1e791a3ac0667ae1c3575c3e4d0d4589e9ed5bfaf3d
+FROM node:22.23.1-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3
 
 WORKDIR /app
 

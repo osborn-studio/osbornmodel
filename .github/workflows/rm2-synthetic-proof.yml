@@ -49,11 +49,11 @@ jobs:
         if: env.HAS_SHADOW_SECRETS == 'true'
         uses: actions/checkout@v4
 
-      - name: Setup Node 22.22.x (match runtime.json pin)
+      - name: Setup Node 22.23.1 (match runtime.json pin exactly — no floating patch)
         if: env.HAS_SHADOW_SECRETS == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: 22.22.x
+          node-version: 22.23.1
           cache: npm
           cache-dependency-path: research-backend/package-lock.json
 

@@ -39,12 +39,20 @@ const realProviders = {
 const prod = { ...base, ...realProviders, NODE_ENV: "production", DATA_ROOT: dataRoot };
 
 describe("Node 运行时契约", () => {
-  it("测试运行于 Node 主版本 22，且 runtime.json / engines 均钉在 22", () => {
-    expect(process.versions.node.split(".")[0]).toBe("22");
+  // 工作包 1（RM-4 dependency + CI hygiene）：所有 Node 版本声明必须精确到 patch
+  // 且完全一致。任何一个偏移都会让容器、CI runner、开发机三者出现难以复现的差异，
+  // 也让 better-sqlite3 的 ABI 门禁失去意义。runtime.json 是唯一真相源。
+  const PINNED_NODE = "22.23.1";
+
+  it(`所有 Node 版本声明必须精确钉在 ${PINNED_NODE}（runtime.json / package.json engines / process.versions.node）`, () => {
+    // 运行进程本身 —— 只有测试跑在 pin 上，其它断言才算数
+    expect(process.versions.node).toBe(PINNED_NODE);
+    // runtime.json 是 RM-1 ABI 门禁读取的规格
     const spec = JSON.parse(readFileSync(join(backendRoot, "runtime.json"), "utf8"));
-    expect(spec.node.split(".")[0]).toBe("22");
+    expect(spec.node).toBe(PINNED_NODE);
+    // engines 精确匹配 —— 避免 npm 在意外 minor/patch 上"看起来能装"
     const pkg = JSON.parse(readFileSync(join(backendRoot, "package.json"), "utf8"));
-    expect(pkg.engines.node).toMatch(/>=22 <23/);
+    expect(pkg.engines.node).toBe(PINNED_NODE);
   });
 
   it("ABI 门禁先于 HTTP bind：index.ts 中 assertRuntime() 出现在 serve( 之前", () => {
@@ -149,8 +157,10 @@ describe("停机排水拒收新工作（checker P1：keep-alive 连接不得在 
 describe("Dockerfile 镜像契约", () => {
   const dockerfile = readFileSync(join(backendRoot, "Dockerfile"), "utf8");
 
-  it("基础镜像钉死不可变 Node 22 digest", () => {
-    expect(dockerfile).toMatch(/^FROM node:22\.22\.1-slim@sha256:[0-9a-f]{64}\b/m);
+  it("基础镜像钉死不可变 Node 22.23.1-slim digest（工作包 1：镜像基线跟 runtime.json 同步升级到 22.23.1/ABI 127）", () => {
+    expect(dockerfile).toMatch(
+      /^FROM node:22\.23\.1-slim@sha256:6c74791e557ce11fc957704f6d4fe134a7bc8d6f5ca4403205b2966bd488f6b3\b/m,
+    );
   });
 
   it("npm ci 安装、非 root 用户运行", () => {
