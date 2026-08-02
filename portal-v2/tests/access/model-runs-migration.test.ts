@@ -69,6 +69,12 @@ describe("0007: policy boundaries", () => {
       expect(sql).not.toMatch(new RegExp(`grant\\s+[^;]+\\son\\s+${t}\\b[^;]*to\\s+(?:anon|public)\\b`, "i"));
     }
   });
+
+  it("revokes direct run-table mutations from browser roles", () => {
+    for (const t of ["model_runs", "run_events"] as const) {
+      expect(sql).toMatch(new RegExp(`revoke\\s+insert\\s*,\\s*update\\s*,\\s*delete\\s+on\\s+${t}\\s+from\\s+anon\\s*,\\s*authenticated`, "i"));
+    }
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -91,11 +97,22 @@ describe("0007: unique + lifecycle invariants", () => {
     expect(sql).toMatch(/status\s+text[\s\S]*?check\s*\(\s*status\s+in\s*\(\s*'pending'\s*,\s*'running'\s*,\s*'succeeded'\s*,\s*'failed'\s*\)\s*\)/i);
   });
 
-  it("model_runs guard trigger fires BEFORE UPDATE (lifecycle + succeeded-freeze)", () => {
+  it("model_runs guard trigger fires BEFORE UPDATE and freezes every terminal row", () => {
     expect(sql).toMatch(/create trigger\s+model_runs_guard_trg\s+before update on model_runs/i);
-    // guard must enforce the two big invariants explicitly.
     expect(sql).toMatch(/invalid status transition/i);
-    expect(sql).toMatch(/is immutable after succeeded/i);
+    expect(sql).toMatch(/terminal run rows are immutable/i);
+  });
+
+  it("requires the complete reproducibility envelope for succeeded rows", () => {
+    const required = [
+      "request_hash", "input_hash", "output_hash", "config_hash",
+      "snapshot_set_hash", "provenance_hash", "execution_manifest_hash",
+      "submitted_input", "effective_input", "defaults_applied",
+      "input_schema_version", "result", "output_schema_version",
+    ];
+    for (const column of required) {
+      expect(sql).toMatch(new RegExp(`status\\s*<>\\s*'succeeded'[\\s\\S]*?${column}\\s+is not null`, "i"));
+    }
   });
 
   it("model_versions freezes released identity/hash on UPDATE", () => {
@@ -147,17 +164,18 @@ describe("0007: model_runs preserves every §8.2-§8.5 field", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Atomic RPC shape: SECURITY DEFINER, derives auth.uid(), never trusts browser
-// user_id/version/hash/time, revokes public/anon, grants only authenticated.
+// Atomic RPC shape: SECURITY DEFINER, callable only by service_role. The application
+// server derives user_id from its verified session; browsers cannot supply evidence.
 // ─────────────────────────────────────────────────────────────────────────────
 describe("0007: atomic RPC record_model_run", () => {
   it("is SECURITY DEFINER with a locked search_path", () => {
-    expect(sql).toMatch(/create or replace function\s+record_model_run\s*\([\s\S]*?\)\s+returns uuid[\s\S]*?security definer[\s\S]*?set search_path\s*=\s*public/i);
+    expect(sql).toMatch(/create or replace function\s+record_model_run\s*\([\s\S]*?\)\s+returns uuid[\s\S]*?security definer[\s\S]*?set search_path\s*=\s*''/i);
   });
 
-  it("derives user_id from auth.uid() and rejects anonymous", () => {
-    expect(sql).toMatch(/v_uid\s+uuid\s*:=\s*auth\.uid\(\)/i);
-    expect(sql).toMatch(/record_model_run requires an authenticated caller/i);
+  it("requires service_role and accepts the server-derived owner id", () => {
+    expect(sql).toMatch(/p_user_id\s+uuid/i);
+    expect(sql).toMatch(/auth\.role\(\)\s+is distinct from\s+'service_role'/i);
+    expect(sql).toMatch(/record_model_run requires service_role/i);
   });
 
   it("resolves model_version_id server-side (never trusts a caller-supplied version)", () => {
@@ -167,7 +185,7 @@ describe("0007: atomic RPC record_model_run", () => {
     const params = sig![1].toLowerCase();
     expect(params).not.toMatch(/p_model_version_id|p_version\b/);
     // Body resolves via active status.
-    expect(sql).toMatch(/select id into v_ver_id[\s\S]*?from model_versions[\s\S]*?status\s*=\s*'active'/i);
+    expect(sql).toMatch(/select id into v_ver_id[\s\S]*?from (?:public\.)?model_versions[\s\S]*?status\s*=\s*'active'/i);
   });
 
   it("stamps timestamps with now() (never trusts caller-supplied time)", () => {
@@ -178,20 +196,32 @@ describe("0007: atomic RPC record_model_run", () => {
     expect(body![0]).toMatch(/now\(\)/);
   });
 
-  it("execute is revoked from public and granted only to authenticated", () => {
+  it("execute is unavailable to browsers and granted only to service_role", () => {
     expect(sql).toMatch(/revoke execute on function record_model_run\([\s\S]*?\)\s*from public/i);
-    expect(sql).toMatch(/grant execute on function record_model_run\([\s\S]*?\)\s*to authenticated/i);
+    expect(sql).toMatch(/revoke execute on function record_model_run\([\s\S]*?\)\s*from anon\s*,\s*authenticated/i);
+    expect(sql).toMatch(/grant execute on function record_model_run\([\s\S]*?\)\s*to service_role/i);
   });
 
   it("only issues terminal writes (status must be succeeded|failed)", () => {
     expect(sql).toMatch(/p_status must be succeeded\|failed/);
   });
+
+  it("is race-safe and rejects idempotency-key reuse with a changed request", () => {
+    expect(sql).toMatch(/on conflict\s*\(\s*user_id\s*,\s*model_id\s*,\s*idempotency_key\s*\)\s*do nothing/i);
+    expect(sql).toMatch(/IDEMPOTENCY_CONFLICT/i);
+    expect(sql).toMatch(/v_existing_request_hash\s+is distinct from\s+p_request_hash/i);
+  });
+
+  it("cannot link a replay to another owner's run", () => {
+    expect(sql).toMatch(/replay_of_run_id does not belong to the requested owner\/model/i);
+  });
 });
 
 describe("0007: server-mediated admin read admin_read_run", () => {
   it("is SECURITY DEFINER, checks role='admin', and REQUIRES a non-empty allowlisted purpose_code", () => {
-    expect(sql).toMatch(/create or replace function\s+admin_read_run[\s\S]*?security definer[\s\S]*?set search_path\s*=\s*public/i);
-    expect(sql).toMatch(/select role into v_role from profiles where id = v_uid/i);
+    expect(sql).toMatch(/create or replace function\s+admin_read_run[\s\S]*?security definer[\s\S]*?set search_path\s*=\s*''/i);
+    expect(sql).toMatch(/auth\.role\(\)\s+is distinct from\s+'service_role'/i);
+    expect(sql).toMatch(/select role into v_role from (?:public\.)?profiles where id = p_actor_user_id/i);
     expect(sql).toMatch(/purpose_code required/i);
     expect(sql).toMatch(/p_purpose_code not in \([\s\S]*?'owner_data_inspection'[\s\S]*?'reproducibility_audit'/i);
   });
@@ -199,7 +229,7 @@ describe("0007: server-mediated admin read admin_read_run", () => {
   it("atomically appends an audit event (run_events insert inside the RPC body)", () => {
     const body = sql.match(/create or replace function\s+admin_read_run[\s\S]*?end \$\$;/i);
     expect(body).toBeTruthy();
-    expect(body![0]).toMatch(/insert into run_events[\s\S]*?event_type[\s\S]*?admin\.run_read/i);
+    expect(body![0]).toMatch(/insert into (?:public\.)?run_events[\s\S]*?event_type[\s\S]*?admin\.run_read/i);
   });
 
   it("cross-owner reads are only possible through this RPC — no admin SELECT policy exists", () => {
@@ -211,6 +241,11 @@ describe("0007: server-mediated admin read admin_read_run", () => {
       expect(stmt).not.toMatch(/is_admin\(\)/i);
       expect(stmt).not.toMatch(/role\s*=\s*'admin'/i);
     }
+  });
+
+  it("is not callable by anon/authenticated clients", () => {
+    expect(sql).toMatch(/revoke execute on function admin_read_run\([\s\S]*?\) from anon\s*,\s*authenticated/i);
+    expect(sql).toMatch(/grant\s+execute on function admin_read_run\([\s\S]*?\) to service_role/i);
   });
 });
 
@@ -302,13 +337,13 @@ describe("0007 rehearsal: forward-only compensation", () => {
     expect(rehearsal).not.toMatch(/delete\s+from/i);
   });
 
-  it("neutralizes RPC execute grants (revokes) rather than dropping them", () => {
-    expect(rehearsal).toMatch(/revoke execute on function record_model_run[\s\S]*?from authenticated/i);
-    expect(rehearsal).toMatch(/revoke execute on function admin_read_run[\s\S]*?from authenticated/i);
+  it("neutralizes service-only RPC execute grants (revokes) rather than dropping them", () => {
+    expect(rehearsal).toMatch(/revoke execute on function record_model_run[\s\S]*?from service_role/i);
+    expect(rehearsal).toMatch(/revoke execute on function admin_read_run[\s\S]*?from service_role/i);
   });
 
-  it("marks the five seeded releases as blocked without destroying them", () => {
-    expect(rehearsal).toMatch(/update model_versions[\s\S]*?set status\s*=\s*'blocked'[\s\S]*?in\s*\(\s*'blth-dcf'\s*,\s*'msm'\s*,\s*'dc-idc'\s*,\s*'logistics-dev-core'\s*,\s*'income-hold'\s*\)/i);
+  it("does not mutate release status, so replay metadata remains truthful", () => {
+    expect(rehearsal).not.toMatch(/update\s+model_versions/i);
   });
 
   it("appends a rehearsal marker event (append-only, no mutation of prior events)", () => {

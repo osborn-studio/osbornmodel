@@ -7,8 +7,9 @@
 -- Scope: model_versions (§8.1), model_runs (§8.2 with §8.3-§8.5 folded per ADR-005 one-row
 -- JSONB mapping), run_events (§8.8). No app service/API/UI changes. No formula/source data
 -- is stored. All timestamps UTC (timestamptz). Owner-scoped RLS. Anonymous denied. Writes
--- occur only through SECURITY DEFINER RPCs that derive auth.uid() and never trust browser
--- user_id/version/hash/time. Admin cross-owner reads require an allowlisted purpose code
+-- occur only through service-role SECURITY DEFINER RPCs. The application server derives
+-- user_id from its verified session; browsers cannot submit user_id/version/hash/time or
+-- fabricated evidence directly. Admin cross-owner reads require an allowlisted purpose code
 -- and atomically append an audit event to run_events.
 --
 -- Retention (declarative metadata; enforcement is a later scheduled task, NOT automatic here):
@@ -66,6 +67,10 @@ alter table model_versions add constraint model_versions_shared_engine_digest_ch
 alter table model_versions drop constraint if exists model_versions_definition_hash_check;
 alter table model_versions add constraint model_versions_definition_hash_check
   check (definition_hash is null or definition_hash ~ '^(sha256:)?[0-9a-f]{64}$');
+
+alter table model_versions drop constraint if exists model_versions_semver_check;
+alter table model_versions add constraint model_versions_semver_check
+  check (version ~ '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$');
 
 -- Released identity/hash immutability: once created, released identity/hash columns freeze
 -- (spec §8.1 "prevent mutation of released identity/hash fields"). Only status/changelog
@@ -177,7 +182,21 @@ alter table model_runs add constraint model_runs_idempotency_key_check
 -- Succeeded → result/output_hash/output_schema_version must be present; failed → error_code.
 alter table model_runs drop constraint if exists model_runs_terminal_shape_check;
 alter table model_runs add constraint model_runs_terminal_shape_check check (
-  (status <> 'succeeded' or (result is not null and output_hash is not null and output_schema_version is not null))
+  (status <> 'succeeded' or (
+    request_hash is not null
+    and input_hash is not null
+    and output_hash is not null
+    and config_hash is not null
+    and snapshot_set_hash is not null
+    and provenance_hash is not null
+    and execution_manifest_hash is not null
+    and submitted_input is not null
+    and effective_input is not null
+    and defaults_applied is not null
+    and input_schema_version is not null
+    and result is not null
+    and output_schema_version is not null
+  ))
   and (status <> 'failed' or (error_code is not null))
 );
 
@@ -210,28 +229,10 @@ begin
     raise exception 'model_runs invalid status transition: % -> %', v_prev, v_next;
   end if;
 
-  -- Terminal states are terminal.
-  if v_prev in ('succeeded','failed') and v_next is distinct from v_prev then
-    raise exception 'model_runs is terminal at status=%; cannot transition to %', v_prev, v_next;
-  end if;
-
-  -- Column-freeze after succeeded (§8.4 outputs immutable; hash tamper-evidence).
-  if v_prev = 'succeeded' then
-    if new.result::text                is distinct from old.result::text                then raise exception 'model_runs.result is immutable after succeeded'; end if;
-    if new.result_display_summary::text is distinct from old.result_display_summary::text then raise exception 'model_runs.result_display_summary is immutable after succeeded'; end if;
-    if new.output_hash                 is distinct from old.output_hash                 then raise exception 'model_runs.output_hash is immutable after succeeded'; end if;
-    if new.input_hash                  is distinct from old.input_hash                  then raise exception 'model_runs.input_hash is immutable after succeeded'; end if;
-    if new.config_hash                 is distinct from old.config_hash                 then raise exception 'model_runs.config_hash is immutable after succeeded'; end if;
-    if new.request_hash                is distinct from old.request_hash                then raise exception 'model_runs.request_hash is immutable after succeeded'; end if;
-    if new.snapshot_set_hash           is distinct from old.snapshot_set_hash           then raise exception 'model_runs.snapshot_set_hash is immutable after succeeded'; end if;
-    if new.provenance_hash             is distinct from old.provenance_hash             then raise exception 'model_runs.provenance_hash is immutable after succeeded'; end if;
-    if new.execution_manifest_hash     is distinct from old.execution_manifest_hash     then raise exception 'model_runs.execution_manifest_hash is immutable after succeeded'; end if;
-    if new.submitted_input::text       is distinct from old.submitted_input::text       then raise exception 'model_runs.submitted_input is immutable after succeeded'; end if;
-    if new.effective_input::text       is distinct from old.effective_input::text       then raise exception 'model_runs.effective_input is immutable after succeeded'; end if;
-    if new.defaults_applied::text      is distinct from old.defaults_applied::text      then raise exception 'model_runs.defaults_applied is immutable after succeeded'; end if;
-    if new.input_schema_version        is distinct from old.input_schema_version        then raise exception 'model_runs.input_schema_version is immutable after succeeded'; end if;
-    if new.output_schema_version       is distinct from old.output_schema_version       then raise exception 'model_runs.output_schema_version is immutable after succeeded'; end if;
-    if new.effective_config::text      is distinct from old.effective_config::text      then raise exception 'model_runs.effective_config is immutable after succeeded'; end if;
+  -- Both terminal outcomes are evidence. Nothing on a terminal row may be rewritten;
+  -- a correction creates a new run/version instead.
+  if v_prev in ('succeeded','failed') and to_jsonb(new) is distinct from to_jsonb(old) then
+    raise exception 'model_runs terminal run rows are immutable';
   end if;
 
   return new;
@@ -301,12 +302,17 @@ drop policy if exists run_events_self_read on run_events;
 create policy run_events_self_read on run_events
   for select using (user_id = auth.uid());
 
+-- PostgREST commonly grants table verbs at the schema level. Make the mutation boundary
+-- explicit even though RLS has no write policies: browsers cannot write evidence tables.
+revoke insert, update, delete on model_versions from anon, authenticated;
+revoke insert, update, delete on model_runs     from anon, authenticated;
+revoke insert, update, delete on run_events     from anon, authenticated;
+
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 5. Atomic write RPC — record_model_run.
---    * SECURITY DEFINER, runs as table owner (bypasses RLS after this function
---      validates the caller).
---    * Derives user_id from auth.uid(); rejects anonymous.
+--    * SECURITY DEFINER, callable only by service_role. The server passes the user id
+--      it derived from requireUser(); browser roles have no EXECUTE grant.
 --    * Never trusts caller-supplied user_id/version/timestamp:
 --        - resolves model_version_id server-side by (model_id, status='active',
 --          environment='production'). Callers pass only model_id.
@@ -319,6 +325,7 @@ create policy run_events_self_read on run_events
 --      / `run.failed` on the terminal insert path).
 -- ─────────────────────────────────────────────────────────────────────────────
 create or replace function record_model_run(
+  p_user_id                 uuid,
   p_model_id                text,
   p_idempotency_key         text,
   p_status                  text,
@@ -345,15 +352,20 @@ create or replace function record_model_run(
   p_error_stage             text,
   p_safe_error_message      text,
   p_correlation_id          text
-) returns uuid language plpgsql security definer set search_path = public as $$
+) returns uuid language plpgsql security definer set search_path = '' as $$
 declare
-  v_uid    uuid := auth.uid();
   v_ver_id uuid;
   v_run_id uuid;
   v_event  text;
+  v_existing_request_hash text;
 begin
-  if v_uid is null then
-    raise exception 'record_model_run requires an authenticated caller' using errcode = '28000';
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'record_model_run requires service_role' using errcode = '42501';
+  end if;
+  if p_user_id is null or not exists (
+    select 1 from public.profiles where id = p_user_id and status = 'active'
+  ) then
+    raise exception 'record_model_run requires an active server-derived owner' using errcode = '22023';
   end if;
   if p_status not in ('succeeded','failed') then
     raise exception 'record_model_run: p_status must be succeeded|failed (this RPC is a single-shot terminal write)';
@@ -361,7 +373,7 @@ begin
 
   -- Server-side version resolution — caller never chooses the version.
   select id into v_ver_id
-    from model_versions
+    from public.model_versions
    where model_id = p_model_id
      and status = 'active'
      and environment = 'production'
@@ -371,14 +383,26 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Idempotent short-circuit: prior row for (user, model, key) wins.
-  select id into v_run_id from model_runs
-   where user_id = v_uid and model_id = p_model_id and idempotency_key = p_idempotency_key;
+  -- Fast idempotent path. Reusing a key for another canonical request is never allowed.
+  select id, request_hash into v_run_id, v_existing_request_hash from public.model_runs
+   where user_id = p_user_id and model_id = p_model_id and idempotency_key = p_idempotency_key;
   if v_run_id is not null then
+    if v_existing_request_hash is distinct from p_request_hash then
+      raise exception 'IDEMPOTENCY_CONFLICT: key already belongs to another request' using errcode = '23505';
+    end if;
     return v_run_id;
   end if;
 
-  insert into model_runs (
+  if p_replay_of_run_id is not null and not exists (
+    select 1 from public.model_runs
+     where id = p_replay_of_run_id and user_id = p_user_id and model_id = p_model_id
+  ) then
+    raise exception 'record_model_run: replay_of_run_id does not belong to the requested owner/model'
+      using errcode = '42501';
+  end if;
+
+  v_run_id := null;
+  insert into public.model_runs (
     user_id, model_id, model_version_id, status, idempotency_key,
     request_hash, input_hash, output_hash, config_hash,
     snapshot_set_hash, provenance_hash, execution_manifest_hash,
@@ -390,7 +414,7 @@ begin
     error_code, error_stage, safe_error_message,
     created_at, started_at, completed_at
   ) values (
-    v_uid, p_model_id, v_ver_id, p_status, p_idempotency_key,
+    p_user_id, p_model_id, v_ver_id, p_status, p_idempotency_key,
     p_request_hash, p_input_hash, p_output_hash, p_config_hash,
     p_snapshot_set_hash, p_provenance_hash, p_execution_manifest_hash,
     p_replay_of_run_id,
@@ -403,22 +427,40 @@ begin
     p_error_code, p_error_stage, p_safe_error_message,
     now(), now(), now()
   )
+  on conflict (user_id, model_id, idempotency_key) do nothing
   returning id into v_run_id;
 
+  -- Concurrency-safe retry: another transaction may have inserted the scoped key while
+  -- this request computed. PostgreSQL waits for that row, then this statement sees it.
+  if v_run_id is null then
+    select id, request_hash into v_run_id, v_existing_request_hash from public.model_runs
+     where user_id = p_user_id and model_id = p_model_id and idempotency_key = p_idempotency_key;
+    if v_run_id is null then
+      raise exception 'record_model_run: idempotency row unavailable after conflict';
+    end if;
+    if v_existing_request_hash is distinct from p_request_hash then
+      raise exception 'IDEMPOTENCY_CONFLICT: key already belongs to another request' using errcode = '23505';
+    end if;
+    return v_run_id;
+  end if;
+
   v_event := case when p_status = 'succeeded' then 'run.succeeded' else 'run.failed' end;
-  insert into run_events (run_id, model_version_id, user_id, actor_type, actor_id, event_type, correlation_id, detail)
-    values (v_run_id, v_ver_id, v_uid, 'user', v_uid, v_event, p_correlation_id,
+  insert into public.run_events (run_id, model_version_id, user_id, actor_type, actor_id, event_type, correlation_id, detail)
+    values (v_run_id, v_ver_id, p_user_id, 'user', p_user_id, v_event, p_correlation_id,
             jsonb_build_object('model_id', p_model_id));
 
   return v_run_id;
 end $$;
 
-revoke execute on function record_model_run(text,text,text,jsonb,jsonb,jsonb,jsonb,
+revoke execute on function record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,
   text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)
   from public;
-grant execute on function record_model_run(text,text,text,jsonb,jsonb,jsonb,jsonb,
+revoke execute on function record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,
   text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)
-  to authenticated;
+  from anon, authenticated;
+grant execute on function record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,
+  text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text)
+  to service_role;
 
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -429,17 +471,21 @@ grant execute on function record_model_run(text,text,text,jsonb,jsonb,jsonb,json
 --    * Atomically appends a run_events row of type 'admin.run_read'.
 --    * Owner-to-owner reads remain denied (no such RPC exists).
 -- ─────────────────────────────────────────────────────────────────────────────
-create or replace function admin_read_run(p_run_id uuid, p_purpose_code text, p_correlation_id text default null)
-returns model_runs language plpgsql security definer set search_path = public as $$
+create or replace function admin_read_run(
+  p_actor_user_id uuid,
+  p_run_id uuid,
+  p_purpose_code text,
+  p_correlation_id text default null
+)
+returns public.model_runs language plpgsql security definer set search_path = '' as $$
 declare
-  v_uid  uuid := auth.uid();
-  v_row  model_runs;
+  v_row  public.model_runs;
   v_role text;
 begin
-  if v_uid is null then
-    raise exception 'admin_read_run requires an authenticated caller' using errcode = '28000';
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'admin_read_run requires service_role' using errcode = '42501';
   end if;
-  select role into v_role from profiles where id = v_uid;
+  select role into v_role from public.profiles where id = p_actor_user_id and status = 'active';
   if v_role is distinct from 'admin' then
     raise exception 'admin_read_run: caller is not admin' using errcode = '42501';
   end if;
@@ -458,22 +504,23 @@ begin
       using errcode = '22023';
   end if;
 
-  select * into v_row from model_runs where id = p_run_id;
+  select * into v_row from public.model_runs where id = p_run_id;
   if not found then
     raise exception 'admin_read_run: run % not found', p_run_id using errcode = 'P0002';
   end if;
 
-  insert into run_events (run_id, model_version_id, user_id, actor_type, actor_id,
+  insert into public.run_events (run_id, model_version_id, user_id, actor_type, actor_id,
                           event_type, purpose_code, correlation_id, detail)
-    values (v_row.id, v_row.model_version_id, v_row.user_id, 'admin', v_uid,
+    values (v_row.id, v_row.model_version_id, v_row.user_id, 'admin', p_actor_user_id,
             'admin.run_read', p_purpose_code, p_correlation_id,
             jsonb_build_object('model_id', v_row.model_id));
 
   return v_row;
 end $$;
 
-revoke execute on function admin_read_run(uuid, text, text) from public;
-grant   execute on function admin_read_run(uuid, text, text) to authenticated;
+revoke execute on function admin_read_run(uuid, uuid, text, text) from public;
+revoke execute on function admin_read_run(uuid, uuid, text, text) from anon, authenticated;
+grant   execute on function admin_read_run(uuid, uuid, text, text) to service_role;
 
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -562,8 +609,8 @@ comment on column model_runs.effective_config is
   'Calculation-affecting effective configuration only (spec §8.5). Secrets are prohibited; a secret that affects deterministic output must be represented by a non-secret version identifier or digest.';
 comment on column model_runs.submitted_input is
   'Raw user intent (spec §8.3). Secrets, session identifiers, and unrelated request metadata are prohibited (application-layer contract; DB stores whatever the RPC receives).';
-comment on function record_model_run(text,text,text,jsonb,jsonb,jsonb,jsonb,
+comment on function record_model_run(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,
   text,text,text,text,text,text,text,jsonb,jsonb,text,text,jsonb,uuid,text,text,text,text,text,text) is
-  'Atomic terminal-write RPC for model runs. Derives user_id from auth.uid(); resolves model_version_id server-side by (model_id, status=active); rejects anonymous. Never trusts caller-supplied user_id/version/timestamps.';
-comment on function admin_read_run(uuid, text, text) is
-  'Server-mediated admin cross-owner read. Requires role=admin + non-empty allowlisted purpose_code. Atomically appends a run_events audit row.';
+  'Service-role-only atomic terminal-write RPC for model runs. The application server supplies the owner derived from its verified session; the database resolves model_version_id and timestamps. Browser roles cannot execute it.';
+comment on function admin_read_run(uuid, uuid, text, text) is
+  'Service-role-only admin cross-owner read. Requires an active actor with role=admin plus non-empty allowlisted purpose_code. Atomically appends a run_events audit row.';
