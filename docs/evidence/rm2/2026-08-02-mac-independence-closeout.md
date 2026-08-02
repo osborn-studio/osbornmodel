@@ -85,3 +85,18 @@ health watchdog must remain disabled.
 - [x] Deep authenticated synthetic evidence retained
 - [x] Executable reverse-sync and atomic rollback contract
 - [x] Failures and residual limitations recorded without embellishment
+
+## Activation proof after merge
+
+- PR [#54](https://github.com/gilosbornhello/re-fund-ai/pull/54) merged to `main`
+  at `ecdde8c99335a20034349778b81241af53e69c55`; all three required CI checks
+  passed.
+- Availability dispatch
+  [30751315314](https://github.com/gilosbornhello/re-fund-ai/actions/runs/30751315314)
+  passed both jobs: the readiness contract passed and the status job reported
+  `service operational; no active incident`. It also created the `service-status`
+  label used by future outage incidents; there were zero open incidents.
+- Deep synthetic dispatch
+  [30751316531](https://github.com/gilosbornhello/re-fund-ai/actions/runs/30751316531)
+  passed the spend-free business suite, bearer leak gate, and artifact upload on the
+  merged commit.
