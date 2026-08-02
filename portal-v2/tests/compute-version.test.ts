@@ -8,7 +8,10 @@ vi.mock("@/lib/auth-server", async (o) => {
     assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
   };
 });
-vi.mock("@/lib/runs/server", () => ({ serverRunStore: vi.fn(() => ({ synthetic: true })) }));
+vi.mock("@/lib/runs/server", () => ({
+  consumeRunRateLimit: vi.fn(async () => true),
+  serverRunStore: vi.fn(() => ({ synthetic: true })),
+}));
 vi.mock("@/lib/runs/service", async (o) => {
   const actual = await o<any>();
   return { ...actual, executeDurableRun: vi.fn() };
@@ -18,6 +21,7 @@ import { POST } from "@/app/api/models/[modelId]/compute/route";
 import { MODELS, getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
 import { executeDurableRun } from "@/lib/runs/service";
+import { consumeRunRateLimit } from "@/lib/runs/server";
 
 const IDS = Object.keys(MODELS);
 
@@ -30,7 +34,10 @@ function post(modelId: string, inputs: Record<string, unknown>) {
 }
 
 describe("AC-04 compute response — modelVersion 附加，result 字节不变", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (consumeRunRateLimit as any).mockResolvedValue(true);
+  });
   afterEach(() => { delete process.env.RUN_PERSISTENCE_ENABLED; });
 
   for (const id of IDS) {
@@ -65,7 +72,7 @@ describe("AC-04 compute response — modelVersion 附加，result 字节不变",
 
   it("feature enabled: legacy compute becomes a fail-closed durable-run adapter", async () => {
     process.env.RUN_PERSISTENCE_ENABLED = "true";
-    (executeDurableRun as any).mockResolvedValue({
+    (executeDurableRun as ReturnType<typeof vi.fn>).mockResolvedValue({
       runId: "run-1",
       modelId: "income-hold",
       modelVersion: "0.9.0",
@@ -89,5 +96,14 @@ describe("AC-04 compute response — modelVersion 附加，result 字节不变",
       model: expect.objectContaining({ id: "income-hold" }),
       idempotencyKey: expect.stringMatching(/^legacy:/),
     }));
+  });
+
+  it("feature enabled: legacy adapter is denied before compute when rate-limited", async () => {
+    process.env.RUN_PERSISTENCE_ENABLED = "true";
+    (consumeRunRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    const res = await post("income-hold", {});
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ code: "RATE_LIMITED", retriable: true });
+    expect(executeDurableRun).not.toHaveBeenCalled();
   });
 });

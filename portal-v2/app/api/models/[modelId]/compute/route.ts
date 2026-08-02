@@ -3,8 +3,14 @@ import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { executeDurableRun } from "@/lib/runs/service";
-import { serverRunStore } from "@/lib/runs/server";
-import { correlationId, privateHeaders, runErrorResponse, runPersistenceEnabled } from "@/lib/runs/http";
+import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
+import {
+  correlationId,
+  privateHeaders,
+  runErrorResponse,
+  runPersistenceEnabled,
+  runRateLimitUnavailableResponse,
+} from "@/lib/runs/http";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -42,6 +48,17 @@ export async function POST(
   // durable service as POST /runs; it never returns an unsaved result.
   if (runPersistenceEnabled()) {
     const id = correlationId(request);
+    try {
+      if (!await consumeRunRateLimit(user.id, "submit")) {
+        return Response.json(
+          { code: "RATE_LIMITED", error: "运行请求过于频繁，请稍后再试", correlationId: id, retriable: true },
+          { status: 429, headers: privateHeaders(id) },
+        );
+      }
+    } catch {
+      console.error(JSON.stringify({ event: "run.rate_limit_unavailable", correlationId: id, modelId }));
+      return runRateLimitUnavailableResponse(id);
+    }
     const suppliedKey = payload.idempotencyKey ?? request.headers.get("idempotency-key");
     const idempotencyKey = typeof suppliedKey === "string" ? suppliedKey : `legacy:${crypto.randomUUID()}`;
     const durableInputs = payload.inputs ?? Object.fromEntries(

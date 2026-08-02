@@ -10,6 +10,9 @@ const RUN_ROW = {
   created_at: "2026-08-02T00:00:00.000Z",
   result: { outputs: { levered_irr: 0.2 }, cashflow: [], cashflowSeries: [], sensitivity: [], waterfall: [] },
   provenance_status: "not_applicable",
+  replay_result: "not_requested",
+  replay_diff: [],
+  replay_unavailable_reason: null,
   error_code: null,
   safe_error_message: null,
   model_versions: { version: "0.9.0" },
@@ -17,7 +20,11 @@ const RUN_ROW = {
 
 function fakeClient(options: { run?: typeof RUN_ROW | null; version?: string; error?: { code: string; message: string } } = {}) {
   const calls: Array<{ table: string; filters: Array<[string, unknown]> }> = [];
-  const rpc = vi.fn(async () => ({ data: RUN_ROW.id, error: options.error ?? null }));
+  const rpc = vi.fn(async (_name: string, _params: Record<string, unknown>) => {
+    void _name;
+    void _params;
+    return { data: RUN_ROW.id, error: options.error ?? null };
+  });
   return {
     calls,
     rpc,
@@ -100,6 +107,27 @@ describe("SupabaseRunStore", () => {
     }));
     expect(run.id).toBe(RUN_ROW.id);
     expect(client.calls.at(-1)?.filters).toEqual([["id", RUN_ROW.id]]);
+  });
+
+  it("uses the cloning replay RPC so callers cannot replace retained input/config evidence", async () => {
+    const client = fakeClient();
+    const store = new SupabaseRunStore(client as never);
+    await store.record({
+      ...recordInput(),
+      replayOfRunId: "10000000-0000-4000-8000-000000000099",
+      replayResult: "drifted",
+      replayDiff: [{ path: "/outputs/irr", saved: 0.1, replayed: 0.2 }],
+    });
+    expect(client.rpc).toHaveBeenCalledWith("record_model_replay", expect.objectContaining({
+      p_original_run_id: "10000000-0000-4000-8000-000000000099",
+      p_expected_version: "0.9.0",
+      p_replay_result: "drifted",
+      p_replay_diff: [{ path: "/outputs/irr", saved: 0.1, replayed: 0.2 }],
+    }));
+    const parameters = client.rpc.mock.calls[0][1] as Record<string, unknown>;
+    expect(parameters).not.toHaveProperty("p_effective_input");
+    expect(parameters).not.toHaveProperty("p_effective_config");
+    expect(parameters).not.toHaveProperty("p_input_hash");
   });
 
   it("redacts raw database messages while retaining SQLSTATE for typed conflict mapping", async () => {

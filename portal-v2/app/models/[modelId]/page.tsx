@@ -36,7 +36,11 @@ export default async function ModelPage({
   return (
     <ModelShell title={model.name} currency={model.currency} version={model.version}>
       {/* key 绑定 model.id：切换模型时整体重挂载，避免沿用旧模型的输入/结果状态（Codex 审阅 · 中） */}
-      <ModelWorkbench key={meta.id} model={meta} />
+      <ModelWorkbench
+        key={meta.id}
+        model={meta}
+        durableRunsEnabled={process.env.RUN_PERSISTENCE_ENABLED === "true"}
+      />
     </ModelShell>
   );
 }

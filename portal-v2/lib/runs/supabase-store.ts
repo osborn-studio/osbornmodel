@@ -10,6 +10,9 @@ interface RunRow {
   created_at: string;
   result: StoredRun["result"];
   provenance_status: StoredRun["provenanceStatus"];
+  replay_result: StoredRun["replayResult"];
+  replay_diff: StoredRun["replayDiff"] | null;
+  replay_unavailable_reason: string | null;
   error_code: string | null;
   safe_error_message: string | null;
   model_versions: { version: string } | { version: string }[];
@@ -32,6 +35,9 @@ function toStored(row: RunRow): StoredRun {
     createdAt: row.created_at,
     result: row.result,
     provenanceStatus: row.provenance_status,
+    replayResult: row.replay_result,
+    replayDiff: row.replay_diff ?? [],
+    replayUnavailableReason: row.replay_unavailable_reason,
     errorCode: row.error_code,
     safeErrorMessage: row.safe_error_message,
   };
@@ -43,7 +49,7 @@ function databaseError(error: { code?: string; message?: string } | null): Error
   return wrapped;
 }
 
-const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,error_code,safe_error_message,model_versions!inner(version)";
+const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,replay_result,replay_diff,replay_unavailable_reason,error_code,safe_error_message,model_versions!inner(version)";
 
 export class SupabaseRunStore implements RunStore {
   constructor(private readonly client: SupabaseClient) {}
@@ -73,7 +79,28 @@ export class SupabaseRunStore implements RunStore {
   }
 
   async record(input: RecordRunInput): Promise<StoredRun> {
-    const { data: runId, error } = await this.client.rpc("record_model_run", {
+    const replay = input.replayOfRunId !== null;
+    const operation = replay ? "record_model_replay" : "record_model_run";
+    const parameters = replay ? {
+      p_user_id: input.userId,
+      p_original_run_id: input.replayOfRunId,
+      p_expected_version: input.expectedVersion,
+      p_idempotency_key: input.idempotencyKey,
+      p_status: input.status,
+      p_request_hash: input.requestHash,
+      p_output_hash: input.outputHash,
+      p_execution_manifest_hash: input.executionManifestHash,
+      p_result: input.result,
+      p_result_display_summary: input.resultDisplaySummary,
+      p_runtime_manifest: input.runtimeManifest,
+      p_replay_result: input.replayResult,
+      p_replay_diff: input.replayDiff ?? [],
+      p_replay_unavailable_reason: input.replayUnavailableReason ?? null,
+      p_error_code: input.errorCode,
+      p_error_stage: input.errorStage,
+      p_safe_error_message: input.safeErrorMessage,
+      p_correlation_id: input.correlationId,
+    } : {
       p_user_id: input.userId,
       p_model_id: input.modelId,
       p_expected_version: input.expectedVersion,
@@ -102,7 +129,8 @@ export class SupabaseRunStore implements RunStore {
       p_error_stage: input.errorStage,
       p_safe_error_message: input.safeErrorMessage,
       p_correlation_id: input.correlationId,
-    });
+    };
+    const { data: runId, error } = await this.client.rpc(operation, parameters);
     if (error || typeof runId !== "string") throw databaseError(error);
 
     const { data: row, error: readError } = await this.client
