@@ -5,7 +5,7 @@
  */
 export async function proxyBackend(
   path: string,
-  init?: { method?: string; body?: string },
+  init?: { method?: string; body?: string; headers?: Record<string, string> },
 ): Promise<Response> {
   const base = process.env.RESEARCH_BACKEND_URL;
   const key = process.env.BACKEND_API_KEY;
@@ -15,7 +15,11 @@ export async function proxyBackend(
   try {
     res = await fetch(`${base.replace(/\/$/, "")}${path}`, {
       method: init?.method ?? "GET",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      headers: {
+        ...init?.headers,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+      },
       body: init?.body,
     });
   } catch {
@@ -23,6 +27,13 @@ export async function proxyBackend(
   }
   return new Response(res.body, {
     status: res.status,
-    headers: { "Content-Type": res.headers.get("Content-Type") ?? "application/json" },
+    headers: {
+      "Content-Type": res.headers.get("Content-Type") ?? "application/json",
+      "Cache-Control": "private, no-store",
+    },
   });
+}
+
+export function backendActorHeaders(user: { id: string; role: string | null }): Record<string, string> {
+  return { "x-osborn-actor-id": user.id, "x-osborn-actor-role": user.role ?? "user" };
 }

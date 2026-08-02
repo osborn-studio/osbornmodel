@@ -33,6 +33,7 @@ export class SqliteJobStorage implements JobStorage {
     this.d.exec(`
       CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY,
+        owner_id TEXT,
         company TEXT NOT NULL,
         notes TEXT,
         task_type TEXT NOT NULL DEFAULT 'diligence',
@@ -60,22 +61,22 @@ export class SqliteJobStorage implements JobStorage {
         created_at TEXT NOT NULL
       );
     `);
-    for (const col of ["task_type TEXT NOT NULL DEFAULT 'diligence'", "input_json TEXT"]) {
+    for (const col of ["task_type TEXT NOT NULL DEFAULT 'diligence'", "input_json TEXT", "owner_id TEXT"]) {
       try { this.d.exec(`ALTER TABLE jobs ADD COLUMN ${col}`); } catch { /* 已存在 */ }
     }
   }
 
-  createResearchJob(taskType: string, title: string, inputJson: string): JobRow {
+  createResearchJob(taskType: string, title: string, inputJson: string, ownerId: string | null = null): JobRow {
     const now = new Date().toISOString();
     const row: JobRow = {
-      id: randomUUID(), company: title, notes: null,
+      id: randomUUID(), owner_id: ownerId, company: title, notes: null,
       task_type: taskType, input_json: inputJson,
       status: "queued", stage: null, progress: 0, error: null,
       created_at: now, updated_at: now,
     };
     this.d.prepare(
-      `INSERT INTO jobs (id, company, notes, task_type, input_json, status, stage, progress, error, created_at, updated_at)
-       VALUES (@id, @company, @notes, @task_type, @input_json, @status, @stage, @progress, @error, @created_at, @updated_at)`,
+      `INSERT INTO jobs (id, owner_id, company, notes, task_type, input_json, status, stage, progress, error, created_at, updated_at)
+       VALUES (@id, @owner_id, @company, @notes, @task_type, @input_json, @status, @stage, @progress, @error, @created_at, @updated_at)`,
     ).run(row);
     return row;
   }
@@ -88,10 +89,10 @@ export class SqliteJobStorage implements JobStorage {
     return this.d.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as JobRow | undefined;
   }
 
-  listJobs(taskType?: string, limit = 50): JobRow[] {
-    if (taskType) {
-      return this.d.prepare("SELECT * FROM jobs WHERE task_type = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(taskType, limit) as JobRow[];
-    }
+  listJobs(taskType?: string, limit = 50, ownerId?: string): JobRow[] {
+    if (taskType && ownerId) return this.d.prepare("SELECT * FROM jobs WHERE task_type = ? AND owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(taskType, ownerId, limit) as JobRow[];
+    if (taskType) return this.d.prepare("SELECT * FROM jobs WHERE task_type = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(taskType, limit) as JobRow[];
+    if (ownerId) return this.d.prepare("SELECT * FROM jobs WHERE owner_id = ? ORDER BY created_at DESC, id DESC LIMIT ?").all(ownerId, limit) as JobRow[];
     return this.d.prepare("SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT ?").all(limit) as JobRow[];
   }
 

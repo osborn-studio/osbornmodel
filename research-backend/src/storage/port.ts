@@ -1,10 +1,11 @@
 // RM-2 Task 2（plan §6 Step 2）：存储端口（JobStorage port）。
 // 这里只有类型与契约，不允许出现任何底层数据库驱动细节；
 // 唯一实现在 ./sqlite.ts。业务代码一律面向本端口编程。
-export type JobStatus = "queued" | "running" | "done" | "failed";
+export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface JobRow {
   id: string;
+  owner_id: string | null;
   company: string;
   notes: string | null;
   task_type: string;
@@ -31,10 +32,10 @@ export interface SectionRow {
 export type JobPatch = Partial<Pick<JobRow, "status" | "stage" | "progress" | "error">>;
 
 export interface JobStorage {
-  createResearchJob(taskType: string, title: string, inputJson: string): JobRow;
+  createResearchJob(taskType: string, title: string, inputJson: string, ownerId?: string | null): JobRow;
   createJob(company: string, notes?: string): JobRow;
   getJob(id: string): JobRow | undefined;
-  listJobs(taskType?: string, limit?: number): JobRow[];
+  listJobs(taskType?: string, limit?: number, ownerId?: string): JobRow[];
   /**
    * RM-3A：所有尚未终结（queued / running）的任务，**不分页、不截断**。
    * 供启动期孤儿对账使用（queue/reconcile.ts）——用 listJobs 的默认 limit
