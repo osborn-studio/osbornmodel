@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, relative } from "node:path";
 
-// 结构性守卫（checker N1 / AC-A09）：请求路径上，除 policy-service 外，任何模块都不得为「变更」目的
-// 导入 service-role 客户端（supabaseAdmin / @/lib/supabase/admin）。这把「唯一变更入口」变成可测的边界。
+// 结构性守卫（checker N1 / AC-A09 / AC-05）：请求路径不得直接导入 service-role
+// 客户端。每个获批的数据域只有一个窄服务边界，路由只依赖其受限端口。
 // 允许清单：
 //   - lib/supabase/admin.ts  —— 定义 supabaseAdmin 本身；
-//   - lib/access/policy-service.ts —— 唯一被授权的 service-role 变更模块。
+//   - lib/access/policy-service.ts —— access/grant 事务边界；
+//   - lib/runs/server.ts —— model-run store 的唯一 composition boundary。
 const PORTAL = resolve(__dirname, "..", "..");
 const ROOTS = ["lib", "app"].map((d) => resolve(PORTAL, d));
-const ALLOW = new Set(["lib/supabase/admin.ts", "lib/access/policy-service.ts"]);
+const ALLOW = new Set([
+  "lib/supabase/admin.ts",
+  "lib/access/policy-service.ts",
+  "lib/runs/server.ts",
+]);
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -29,14 +34,14 @@ function walk(dir: string): string[] {
 const IMPORT_RE = /from\s+['"](?:@\/lib\/supabase\/admin|[^'"]*\/supabase\/admin)['"]/;
 const IDENT_RE = /\bsupabaseAdmin\b/;
 
-describe("service-role client confined to policy-service (request path)", () => {
+describe("service-role client confined to narrow domain boundaries", () => {
   const files = ROOTS.flatMap(walk);
 
   it("scans a non-trivial number of lib/+app source files", () => {
     expect(files.length).toBeGreaterThan(10);
   });
 
-  it("only admin.ts (definition) and policy-service.ts reference the service-role client", () => {
+  it("only the client definition and approved access/run boundaries reference service-role", () => {
     const offenders = files
       .filter((f) => {
         const src = readFileSync(f, "utf8");

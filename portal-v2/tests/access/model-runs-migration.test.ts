@@ -10,10 +10,15 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const MIGRATION_PATH = resolve(__dirname, "../../supabase/migrations/0007_model_runs.sql");
+const VERSION_GUARD_PATH = resolve(__dirname, "../../supabase/migrations/0008_model_runs_expected_version.sql");
 const REHEARSAL_PATH = resolve(__dirname, "../../supabase/rehearsal/0007_model_runs_rehearsal.sql");
 const RELEASES_PATH  = resolve(__dirname, "../../lib/engine/releases.json");
 
-const sql = readFileSync(MIGRATION_PATH, "utf8");
+const baseSql = readFileSync(MIGRATION_PATH, "utf8");
+const versionGuardSql = readFileSync(VERSION_GUARD_PATH, "utf8");
+// Latest RPC migration first makes single-match regexes inspect the effective function,
+// while the concatenated base still proves all 0007 table/RLS/seed contracts.
+const sql = `${versionGuardSql}\n${baseSql}`;
 const rehearsal = readFileSync(REHEARSAL_PATH, "utf8");
 const releases = JSON.parse(readFileSync(RELEASES_PATH, "utf8")) as {
   releases: Array<{ modelId: string; version: string; engineArtifactDigest: string; sourceCommitSha: string }>;
@@ -179,13 +184,14 @@ describe("0007: atomic RPC record_model_run", () => {
   });
 
   it("resolves model_version_id server-side (never trusts a caller-supplied version)", () => {
-    // Function signature has no p_model_version_id or p_version param.
+    // There is no caller-selected model_version_id. p_expected_version is only a
+    // compare-and-set guard and must match the active production row.
     const sig = sql.match(/create or replace function\s+record_model_run\s*\(([\s\S]*?)\)\s+returns uuid/i);
     expect(sig, "record_model_run signature must be present").toBeTruthy();
     const params = sig![1].toLowerCase();
     expect(params).not.toMatch(/p_model_version_id|p_version\b/);
-    // Body resolves via active status.
-    expect(sql).toMatch(/select id into v_ver_id[\s\S]*?from (?:public\.)?model_versions[\s\S]*?status\s*=\s*'active'/i);
+    expect(params).toMatch(/p_expected_version\s+text/);
+    expect(sql).toMatch(/select id into v_ver_id[\s\S]*?from (?:public\.)?model_versions[\s\S]*?version\s*=\s*p_expected_version[\s\S]*?status\s*=\s*'active'[\s\S]*?environment\s*=\s*'production'/i);
   });
 
   it("stamps timestamps with now() (never trusts caller-supplied time)", () => {
@@ -214,6 +220,10 @@ describe("0007: atomic RPC record_model_run", () => {
 
   it("cannot link a replay to another owner's run", () => {
     expect(sql).toMatch(/replay_of_run_id does not belong to the requested owner\/model/i);
+  });
+
+  it("removes the weaker pre-version-guard RPC overload", () => {
+    expect(sql).toMatch(/drop function if exists record_model_run\(uuid,text,text,text,jsonb,jsonb,jsonb,jsonb,/i);
   });
 });
 
