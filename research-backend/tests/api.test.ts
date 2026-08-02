@@ -1,14 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { Db } from "../src/db";
 import { MockLlm } from "../src/providers/mock";
+import { createSqliteQueue } from "../src/queue/sqlite-queue";
 import { createApp } from "../src/routes";
 
 function setup(opts?: { primary?: MockLlm }) {
   const db = new Db(":memory:");
   const enqueued: string[] = [];
-  const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret", primary: opts?.primary });
+  const app = createApp({ db, enqueue: (id) => { enqueued.push(id); }, apiKey: "secret", primary: opts?.primary });
   const auth = { Authorization: "Bearer secret" };
   return { db, enqueued, app, auth };
+}
+
+function queueBackedSetup() {
+  const db = new Db(":memory:");
+  const queue = createSqliteQueue(db, { now: () => 1_000 });
+  const app = createApp({
+    db,
+    enqueue: (jobId, idempotencyKey) => {
+      const job = db.getJob(jobId)!;
+      return queue.enqueue({ jobId, payload: job.input_json ?? "{}", idempotencyKey });
+    },
+    cancel: (jobId) => db.transaction(() => {
+      const cancelled = queue.cancel(jobId);
+      if (cancelled) db.updateJob(jobId, { status: "cancelled", stage: null, error: null });
+      return cancelled;
+    }),
+    queueStatus: (jobId) => queue.get(jobId),
+    apiKey: "secret",
+  });
+  return { app, auth: { Authorization: "Bearer secret" }, db, queue };
 }
 
 describe("API", () => {
@@ -32,6 +53,89 @@ describe("API", () => {
     const { jobId } = await res.json();
     expect(db.getJob(jobId)!.company).toBe("宁德时代");
     expect(enqueued).toEqual([jobId]);
+  });
+  it("POST /jobs 同一幂等键+同载荷只保留一个任务", async () => {
+    const { app, auth, db } = queueBackedSetup();
+    const init = {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "幂等公司", idempotencyKey: "job:idem-0001" }),
+    };
+    const first = await app.request("/jobs", init);
+    const second = await app.request("/jobs", init);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    const firstBody = await first.json() as { jobId: string; deduplicated: boolean };
+    const secondBody = await second.json() as { jobId: string; deduplicated: boolean };
+    expect(secondBody).toEqual({ jobId: firstBody.jobId, deduplicated: true });
+    expect(db.listJobs()).toHaveLength(1);
+  });
+  it("POST /jobs 同一幂等键+不同载荷稳定返回 409 且不留僵尸行", async () => {
+    const { app, auth, db } = queueBackedSetup();
+    const submit = (companyName: string) => app.request("/jobs", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName, idempotencyKey: "job:idem-0002" }),
+    });
+    expect((await submit("原始公司")).status).toBe(201);
+    const conflict = await submit("不同公司");
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
+    expect(db.listJobs()).toHaveLength(1);
+  });
+  it("POST /jobs 拒绝不可审计的短幂等键", async () => {
+    const { app, auth } = queueBackedSetup();
+    const response = await app.request("/jobs", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "A", idempotencyKey: "short" }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code: "INVALID_IDEMPOTENCY_KEY" });
+  });
+  it("GET 暴露安全投递状态，取消 queued 任务后成为明确终态", async () => {
+    const { app, auth, queue } = queueBackedSetup();
+    const created = await app.request("/jobs", {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName: "可取消公司", idempotencyKey: "job:cancel-0001" }),
+    });
+    const { jobId } = await created.json() as { jobId: string };
+    const before = await (await app.request(`/jobs/${jobId}`, { headers: auth })).json() as Record<string, any>;
+    expect(before).toMatchObject({ status: "queued", queue: { state: "queued", attempts: 0, cancelable: true } });
+    expect(before.queue).not.toHaveProperty("payload");
+    expect(before.queue).not.toHaveProperty("idempotencyKey");
+    expect(before.queue).not.toHaveProperty("leaseId");
+
+    const cancelled = await app.request(`/jobs/${jobId}/cancel`, { method: "POST", headers: auth });
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toMatchObject({ job: { id: jobId, status: "cancelled", queue: { state: "cancelled", cancelable: false } } });
+    expect(queue.get(jobId)?.state).toBe("cancelled");
+    expect((await app.request(`/jobs/${jobId}/cancel`, { method: "POST", headers: auth })).status).toBe(409);
+  });
+  it("Portal actor 只能读取和取消自己的任务，Admin 可审计查看全部", async () => {
+    const { app, auth, db } = queueBackedSetup();
+    const actorA = { ...auth, "x-osborn-actor-id": "actor-a", "x-osborn-actor-role": "owner" };
+    const actorB = { ...auth, "x-osborn-actor-id": "actor-b", "x-osborn-actor-role": "owner" };
+    const admin = { ...auth, "x-osborn-actor-id": "admin-a", "x-osborn-actor-role": "admin" };
+    const submit = (headers: Record<string, string>, companyName: string) => app.request("/jobs", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ companyName, idempotencyKey: "same-client-key" }),
+    });
+    const first = await submit(actorA, "A 的任务");
+    const second = await submit(actorB, "B 的任务");
+    const legacyJob = db.createJob("迁移前无归属任务");
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201); // 同一个客户端键按 owner 命名空间隔离
+    const { jobId: actorAJob } = await first.json() as { jobId: string };
+    expect(db.listJobs()).toHaveLength(3);
+
+    expect((await (await app.request("/jobs", { headers: actorB })).json()).jobs).toHaveLength(1);
+    expect((await app.request(`/jobs/${actorAJob}`, { headers: actorB })).status).toBe(404);
+    expect((await app.request(`/jobs/${actorAJob}/cancel`, { method: "POST", headers: actorB })).status).toBe(404);
+    expect((await app.request(`/jobs/${legacyJob.id}`, { headers: actorA })).status).toBe(404);
+    expect((await (await app.request("/jobs", { headers: admin })).json()).jobs).toHaveLength(3);
   });
   it("POST /jobs 非法 body → 400", async () => {
     const { app, auth } = setup();
@@ -219,7 +323,7 @@ describe("RM-3A：POST /jobs 的业务行与队列行同生共死", () => {
     const { Db } = await import("../src/db");
     const db = new Db(":memory:");
     const enqueued: string[] = [];
-    const app = createApp({ db, enqueue: (id) => enqueued.push(id), apiKey: "secret" });
+    const app = createApp({ db, enqueue: (id) => { enqueued.push(id); }, apiKey: "secret" });
     const res = await app.request("/jobs", {
       method: "POST",
       headers: { Authorization: "Bearer secret", "Content-Type": "application/json" },

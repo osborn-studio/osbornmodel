@@ -1,17 +1,18 @@
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
-import { proxyBackend } from "@/lib/backend-proxy";
+import { backendActorHeaders, proxyBackend } from "@/lib/backend-proxy";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ jobId: string }> }) {
+  let user;
   try {
-    await requireUser();
+    user = await requireUser();
   } catch (e) {
     const r = accessErrorResponse(e);
     if (r) return r;
     throw e;
   }
   const { jobId } = await params;
-  return proxyBackend(`/jobs/${encodeURIComponent(jobId)}/report`);
+  return proxyBackend(`/jobs/${encodeURIComponent(jobId)}/report`, { headers: backendActorHeaders(user) });
 }

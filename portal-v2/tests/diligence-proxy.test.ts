@@ -28,6 +28,7 @@ describe("proxyBackend", () => {
     const res = await proxyBackend("/jobs");
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("text/html");
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await res.text()).toBe("<html>r</html>");
   });
   it("POST 透传 body", async () => {

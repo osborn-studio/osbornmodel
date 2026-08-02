@@ -34,14 +34,14 @@ export function fencedStorage(storage: JobStorage, queue: QueueAdapter, leaseId:
 
   return {
     // ── 写：全部经过 fence
-    createResearchJob: (t, title, input) => fenced(() => storage.createResearchJob(t, title, input)),
+    createResearchJob: (t, title, input, ownerId) => fenced(() => storage.createResearchJob(t, title, input, ownerId)),
     createJob: (company, notes) => fenced(() => storage.createJob(company, notes)),
     updateJob: (id: string, patch: JobPatch) => fenced(() => storage.updateJob(id, patch)),
     saveSection: (s: SectionRow) => fenced(() => storage.saveSection(s)),
     saveReport: (jobId: string, html: string) => fenced(() => storage.saveReport(jobId, html)),
     // ── 读：直通（读不破坏任何东西，且 runJob 要读回自己的任务行）
     getJob: (id: string): JobRow | undefined => storage.getJob(id),
-    listJobs: (taskType?: string, limit?: number) => storage.listJobs(taskType, limit),
+    listJobs: (taskType?: string, limit?: number, ownerId?: string) => storage.listJobs(taskType, limit, ownerId),
     listUnfinishedJobs: () => storage.listUnfinishedJobs(),
     listSections: (jobId: string) => storage.listSections(jobId),
     getReport: (jobId: string) => storage.getReport(jobId),

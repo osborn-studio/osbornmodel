@@ -2,19 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-
-interface JobSummary {
-  id: string;
-  company: string;
-  status: "queued" | "running" | "done" | "failed";
-  stage: string | null;
-  progress: number;
-  createdAt: string;
-}
-
-const STATUS_LABEL: Record<JobSummary["status"], string> = {
-  queued: "排队中", running: "研究中", done: "已完成", failed: "失败",
-};
+import { deliveryLabel, RESEARCH_STATUS_LABEL, type ResearchJobSummary } from "@/lib/research-job-ui";
 const STAGE_LABEL: Record<string, string> = {
   entity: "确认公司主体", plan: "生成研究计划", research: "分段检索与起草",
   verify: "交叉校验", report: "汇编报告",
@@ -23,10 +11,13 @@ const STAGE_LABEL: Record<string, string> = {
 export default function DiligencePanel() {
   const [company, setCompany] = useState("");
   const [notes, setNotes] = useState("");
-  const [jobs, setJobs] = useState<JobSummary[]>([]);
+  const [jobs, setJobs] = useState<ResearchJobSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  const [canceling, setCanceling] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pendingIdempotencyKey = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -47,24 +38,45 @@ export default function DiligencePanel() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!company.trim()) return;
-    setError("");
+    setError(""); setNotice("");
     setBusy(true);
     try {
+      const idempotencyKey = pendingIdempotencyKey.current ?? `diligence:${crypto.randomUUID()}`;
+      pendingIdempotencyKey.current = idempotencyKey;
       const res = await fetch("/api/diligence/jobs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ companyName: company.trim(), notes: notes.trim() || undefined }),
+        body: JSON.stringify({ companyName: company.trim(), notes: notes.trim() || undefined, idempotencyKey }),
       });
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError((await res.json().catch(() => ({}))).error ?? "提交失败，请稍后重试");
+        if (res.status < 500) pendingIdempotencyKey.current = null;
+        setError(body.error ?? "提交失败，请稍后重试");
         return;
       }
+      pendingIdempotencyKey.current = null;
+      setNotice(body.deduplicated ? "网络重试已复用原任务，没有重复创建。" : "任务已持久化入队。即使服务重启也会继续处理。");
       setCompany("");
       setNotes("");
       await refresh();
+    } catch {
+      setError("网络中断；再次提交会使用同一幂等键，不会重复创建任务。");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function cancel(jobId: string) {
+    setCanceling(jobId); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/diligence/jobs/${jobId}`, { method: "DELETE" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(body.error ?? "取消失败，请刷新后重试"); return; }
+      setNotice("任务已取消；在途执行的旧租约已失效，后续结果不会写入。");
+      await refresh();
+    } catch {
+      setError("取消请求未送达，请刷新状态后重试。");
+    } finally { setCanceling(null); }
   }
 
   const input = {
@@ -76,7 +88,7 @@ export default function DiligencePanel() {
     <div style={{ marginTop: 28 }}>
       <form onSubmit={submit} className="rounded-[18px] p-6"
         style={{ background: "var(--surface)", border: "1px solid var(--border)", boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)" }}>
-        <div className="grid gap-4" style={{ gridTemplateColumns: "1fr 1.6fr auto" }}>
+        <div className="grid gap-4 md:grid-cols-[1fr_1.6fr_auto]">
           <div>
             <label className="block mb-1.5" style={{ fontSize: 12, color: "var(--muted)" }}>公司名 *</label>
             <input style={input} value={company} onChange={(e) => setCompany(e.target.value)} placeholder="如：宁德时代" maxLength={100} required />
@@ -94,10 +106,29 @@ export default function DiligencePanel() {
           </div>
         </div>
         {error && <p style={{ color: "#a13030", fontSize: 13, marginTop: 10 }}>{error}</p>}
+        {notice && <p role="status" style={{ color: "#276342", fontSize: 13, marginTop: 10 }}>{notice}</p>}
       </form>
 
       <div className="rounded-[18px] mt-5 overflow-hidden" style={{ border: "1px solid var(--border)", background: "var(--surface)" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        <div className="grid gap-3 p-3 md:hidden">
+          {jobs.length === 0 && <p className="px-1 py-3 text-[13px] text-[var(--muted)]">尚无尽调任务，输入公司名发起第一单。</p>}
+          {jobs.map((j) => (
+            <article key={j.id} className="rounded-xl border border-[var(--border)] p-4">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="text-[14px] font-semibold text-[var(--navy)]">{j.company}</h2>
+                <span className="shrink-0 text-[12px] font-semibold">{RESEARCH_STATUS_LABEL[j.status]}</span>
+              </div>
+              <p className="mt-2 text-[12px] text-[var(--muted)]">{deliveryLabel(j.queue) ?? "旧任务 · 无投递状态"}</p>
+              <p className="num mt-1 text-[11px] text-[var(--soft)]">{j.progress}/7 段 · {j.createdAt.slice(0, 16).replace("T", " ")}</p>
+              <div className="mt-3 flex items-center gap-3">
+                {j.status === "done" ? <Link href={`/diligence/${j.id}`} className="text-[12px] font-semibold text-[var(--navy)]">查看报告 →</Link> : null}
+                {j.status === "failed" ? <span className="text-[12px] text-[#a13030]">已失败，可重新提交</span> : null}
+                {j.queue?.cancelable ? <button type="button" onClick={() => void cancel(j.id)} disabled={canceling === j.id} className="text-[12px] font-semibold text-[#a13030] disabled:opacity-50">{canceling === j.id ? "取消中…" : "取消任务"}</button> : null}
+              </div>
+            </article>
+          ))}
+        </div>
+        <table className="hidden md:table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead>
             <tr style={{ background: "#f4f6fb", color: "var(--muted)", fontSize: 12, textAlign: "left" }}>
               <th style={{ padding: "10px 16px" }}>公司</th>
@@ -115,10 +146,11 @@ export default function DiligencePanel() {
               <tr key={j.id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={{ padding: "11px 16px", fontWeight: 600 }}>{j.company}</td>
                 <td style={{ padding: "11px 16px" }}>
-                  {STATUS_LABEL[j.status]}
+                  {RESEARCH_STATUS_LABEL[j.status]}
                   {j.status === "running" && j.stage ? (
                     <span style={{ color: "var(--muted)", fontSize: 12 }}>（{STAGE_LABEL[j.stage] ?? j.stage}）</span>
                   ) : null}
+                  {deliveryLabel(j.queue) && <div style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 2 }}>{deliveryLabel(j.queue)}</div>}
                 </td>
                 <td style={{ padding: "11px 16px" }} className="num">{j.progress}/7 段</td>
                 <td style={{ padding: "11px 16px", color: "var(--muted)" }} className="num">{j.createdAt.slice(0, 16).replace("T", " ")}</td>
@@ -128,6 +160,7 @@ export default function DiligencePanel() {
                   ) : j.status === "failed" ? (
                     <span style={{ color: "#a13030", fontSize: 12 }}>已失败，可重新提交</span>
                   ) : null}
+                  {j.queue?.cancelable ? <button type="button" onClick={() => void cancel(j.id)} disabled={canceling === j.id} className="ml-3 text-[12px] font-semibold text-[#a13030] disabled:opacity-50">{canceling === j.id ? "取消中…" : "取消任务"}</button> : null}
                 </td>
               </tr>
             ))}

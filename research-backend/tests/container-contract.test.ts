@@ -140,7 +140,7 @@ describe("停机排水拒收新工作（checker P1：keep-alive 连接不得在 
     const enqueued: string[] = [];
     const app = createApp({
       db: new Db(":memory:"),
-      enqueue: (id) => enqueued.push(id),
+      enqueue: (id) => { enqueued.push(id); },
       apiKey: "secret",
       ready: () => false,
     });

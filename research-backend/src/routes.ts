@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
 import type { JobRow, JobStorage } from "./db";
 import { buildDcfResponse } from "./dcf";
@@ -7,10 +7,61 @@ import { extractAssumptions, coerceAssumptions } from "./dcf/extract";
 import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
 import type { LlmProvider, SearchOpts, SearchProvider } from "./providers/types";
+import {
+  IdempotencyConflictError,
+  type EnqueueOutcome,
+  type QueueEntry,
+} from "./queue/port";
 import { getTask } from "./tasks/registry";
 
-function summary(j: JobRow) {
-  return { id: j.id, company: j.company, taskType: j.task_type, status: j.status, stage: j.stage, progress: j.progress, createdAt: j.created_at };
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:\-]{8,128}$/;
+
+function publicQueue(entry: QueueEntry | undefined) {
+  if (!entry) return null;
+  return {
+    state: entry.state,
+    attempts: entry.attempts,
+    maxAttempts: entry.maxAttempts,
+    nextRunAt: entry.nextRunAt,
+    cancelable: entry.state === "queued" || entry.state === "leased",
+  };
+}
+
+function summary(j: JobRow, queue?: QueueEntry) {
+  return {
+    id: j.id,
+    company: j.company,
+    taskType: j.task_type,
+    status: j.status,
+    stage: j.stage,
+    progress: j.progress,
+    createdAt: j.created_at,
+    queue: publicQueue(queue),
+  };
+}
+
+class DeduplicatedSubmission extends Error {
+  constructor(readonly jobId: string) {
+    super("submission deduplicated");
+  }
+}
+
+interface ActorScope {
+  actorId: string | null;
+  admin: boolean;
+}
+
+function actorScope(c: Context): ActorScope {
+  const actorId = c.req.header("x-osborn-actor-id") ?? null;
+  return { actorId, admin: actorId === null || c.req.header("x-osborn-actor-role") === "admin" };
+}
+
+function canRead(job: JobRow, scope: ActorScope): boolean {
+  return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
+}
+
+function canCancel(job: JobRow, scope: ActorScope): boolean {
+  return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
 }
 
 function deriveTitle(taskType: string, input: Record<string, unknown>): string {
@@ -23,7 +74,9 @@ function deriveTitle(taskType: string, input: Record<string, unknown>): string {
 
 export function createApp(opts: {
   db: JobStorage;
-  enqueue: (jobId: string) => void;
+  enqueue: (jobId: string, idempotencyKey?: string) => EnqueueOutcome | void;
+  cancel?: (jobId: string) => boolean;
+  queueStatus?: (jobId: string) => QueueEntry | undefined;
   apiKey: string;
   primary?: LlmProvider;
   search?: SearchProvider;
@@ -51,6 +104,19 @@ export function createApp(opts: {
   const guard = bearerAuth({ token: opts.apiKey });
   app.use("/jobs", guard);
   app.use("/jobs/*", guard);
+  const actorGuard = async (c: Context, next: () => Promise<void>) => {
+    const actorId = c.req.header("x-osborn-actor-id");
+    const role = c.req.header("x-osborn-actor-role");
+    if (actorId !== undefined && !/^[A-Za-z0-9._:@\-]{1,128}$/.test(actorId)) {
+      return c.json({ code: "INVALID_ACTOR_CONTEXT", error: "调用身份上下文无效" }, 400);
+    }
+    if (actorId !== undefined && !["admin", "owner", "user"].includes(role ?? "")) {
+      return c.json({ code: "INVALID_ACTOR_CONTEXT", error: "调用身份角色无效" }, 400);
+    }
+    await next();
+  };
+  app.use("/jobs", actorGuard);
+  app.use("/jobs/*", actorGuard);
   app.use("/pitch", guard);
   app.use("/dcf", guard);
   app.use("/dcf/*", guard);
@@ -145,6 +211,10 @@ export function createApp(opts: {
       return c.json({ error: "服务正在停机排水，暂不接受新任务，请稍后重试" }, 503);
     }
     const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+    const idempotencyKey = body?.idempotencyKey;
+    if (idempotencyKey !== undefined && (typeof idempotencyKey !== "string" || !IDEMPOTENCY_KEY.test(idempotencyKey))) {
+      return c.json({ code: "INVALID_IDEMPOTENCY_KEY", error: "idempotencyKey 必须为 8-128 位安全字符" }, 400);
+    }
     // 兼容旧 {companyName, notes}
     let taskType: string;
     let rawInput: unknown;
@@ -165,32 +235,82 @@ export function createApp(opts: {
     // 错误、入队冲突）都会留下一个既不可认领、也到不了终态的僵尸任务，而对账只在
     // 启动时跑，服务不重启它就一直卡着。放进同一个事务后这个口子在源头消失。
     try {
+      const scope = actorScope(c);
       const job = opts.db.transaction(() => {
-        const created = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value));
-        opts.enqueue(created.id);
+        const created = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value), scope.actorId);
+        const queueKey = typeof idempotencyKey === "string"
+          ? `${scope.actorId ?? "service"}:${idempotencyKey}`
+          : undefined;
+        const outcome = opts.enqueue(created.id, queueKey);
+        if (outcome?.deduplicated && outcome.jobId !== created.id) {
+          // Throwing rolls the newly-created jobs row back with the surrounding transaction.
+          // The existing queue/job pair remains the sole durable owner of this key.
+          throw new DeduplicatedSubmission(outcome.jobId);
+        }
         return created;
       });
-      return c.json({ jobId: job.id }, 201);
+      return c.json({ jobId: job.id, deduplicated: false }, 201);
     } catch (e) {
+      if (e instanceof DeduplicatedSubmission) {
+        return c.json({ jobId: e.jobId, deduplicated: true }, 200);
+      }
+      if (e instanceof IdempotencyConflictError) {
+        return c.json(
+          { code: "IDEMPOTENCY_CONFLICT", error: "该幂等键已用于不同任务载荷", jobId: e.existingJobId },
+          409,
+        );
+      }
       // 入队失败 = 整笔回滚，没有任何行留下。诚实地报 502，让调用方重试。
-      return c.json({ error: e instanceof Error ? e.message : "任务入队失败，请重试" }, 502);
+      return c.json({ code: "QUEUE_SUBMISSION_FAILED", error: "任务入队失败，请重试" }, 502);
     }
   });
 
   app.get("/jobs", (c) => {
     const taskType = c.req.query("taskType");
-    return c.json({ jobs: opts.db.listJobs(taskType).map(summary) });
+    const scope = actorScope(c);
+    const ownerFilter = scope.admin ? undefined : scope.actorId ?? undefined;
+    return c.json({
+      jobs: opts.db.listJobs(taskType, 50, ownerFilter)
+        .map((job) => summary(job, opts.queueStatus?.(job.id))),
+    });
   });
 
   app.get("/jobs/:id", (c) => {
     const job = opts.db.getJob(c.req.param("id"));
-    if (!job) return c.json({ error: "任务不存在" }, 404);
-    return c.json({ ...summary(job), notes: job.notes, error: job.error, updatedAt: job.updated_at });
+    if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
+    return c.json({
+      ...summary(job, opts.queueStatus?.(job.id)),
+      notes: job.notes,
+      error: job.error,
+      updatedAt: job.updated_at,
+    });
+  });
+
+  app.post("/jobs/:id/cancel", (c) => {
+    const jobId = c.req.param("id");
+    const job = opts.db.getJob(jobId);
+    if (!job || !canCancel(job, actorScope(c))) {
+      return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
+    }
+    if (!opts.cancel) return c.json({ code: "QUEUE_CONTROL_UNAVAILABLE", error: "任务控制暂不可用" }, 503);
+    if (job.status === "done" || job.status === "failed" || job.status === "cancelled") {
+      return c.json({ code: "JOB_NOT_CANCELABLE", error: "任务已处于终态，不能取消" }, 409);
+    }
+    try {
+      if (!opts.cancel(jobId)) {
+        return c.json({ code: "JOB_NOT_CANCELABLE", error: "任务已进入终态，不能取消" }, 409);
+      }
+      const cancelled = opts.db.getJob(jobId);
+      if (!cancelled) return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
+      return c.json({ job: summary(cancelled, opts.queueStatus?.(jobId)) });
+    } catch {
+      return c.json({ code: "QUEUE_CONTROL_UNAVAILABLE", error: "任务控制暂不可用" }, 503);
+    }
   });
 
   app.get("/jobs/:id/report", (c) => {
     const job = opts.db.getJob(c.req.param("id"));
-    if (!job) return c.json({ error: "任务不存在" }, 404);
+    if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
     if (job.status !== "done") return c.json({ error: "报告尚未生成" }, 409);
     const html = opts.db.getReport(job.id);
     if (!html) return c.json({ error: "报告缺失" }, 404);

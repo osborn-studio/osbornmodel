@@ -128,11 +128,18 @@ const app = createApp({
   db,
   // RM-3A：入队 = 往 job_queue 写一行。**本调用返回时任务已落盘**，
   // 此刻断电也不会丢；随后 notify() 只是省掉一个轮询周期的延迟。
-  enqueue: (id) => {
+  enqueue: (id, idempotencyKey) => {
     const job = db.getJob(id);
-    queue.enqueue({ jobId: id, payload: job?.input_json ?? "{}" });
-    pool.notify();
+    const outcome = queue.enqueue({ jobId: id, payload: job?.input_json ?? "{}", idempotencyKey });
+    if (!outcome.deduplicated) pool.notify();
+    return outcome;
   },
+  cancel: (id) => db.transaction(() => {
+    const cancelled = queue.cancel(id);
+    if (cancelled) db.updateJob(id, { status: "cancelled", stage: null, error: null });
+    return cancelled;
+  }),
+  queueStatus: (id) => queue.get(id),
   apiKey: config.backendApiKey,
   primary,
   search,

@@ -3,19 +3,24 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TaskConfig } from "@/lib/research-tasks";
-
-interface JobSummary { id: string; company: string; status: "queued" | "running" | "done" | "failed"; stage: string | null; progress: number; createdAt: string; }
-const STATUS_LABEL: Record<JobSummary["status"], string> = { queued: "排队中", running: "研究中", done: "已完成", failed: "失败" };
+import {
+  deliveryLabel,
+  RESEARCH_STATUS_LABEL,
+  type ResearchJobSummary,
+} from "@/lib/research-job-ui";
 
 // 仅接收可序列化字段（不含 buildInput 函数——服务端组件不能向客户端传函数）。
 export type ResearchTaskView = Omit<TaskConfig, "buildInput">;
 
 export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
   const [form, setForm] = useState<Record<string, string>>({});
-  const [jobs, setJobs] = useState<JobSummary[]>([]);
+  const [jobs, setJobs] = useState<ResearchJobSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  const [canceling, setCanceling] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pendingIdempotencyKey = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -37,7 +42,7 @@ export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!requiredOk) return;
-    setError(""); setBusy(true);
+    setError(""); setNotice(""); setBusy(true);
     try {
       // 仅提交非空字段（字段 name 即后端 validateInput 读取的 input 键）。
       // 不能把 task.buildInput 函数从服务端组件传到客户端，故在此就地组装。
@@ -46,13 +51,37 @@ export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
         const v = (form[f.name] ?? "").trim();
         if (v) input[f.name] = v;
       }
+      const idempotencyKey = pendingIdempotencyKey.current ?? `research:${crypto.randomUUID()}`;
+      pendingIdempotencyKey.current = idempotencyKey;
       const res = await fetch("/api/research/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskType: task.id, input }),
+        body: JSON.stringify({ taskType: task.id, input, idempotencyKey }),
       });
-      if (!res.ok) { setError((await res.json().catch(() => ({}))).error ?? "提交失败，请稍后重试"); return; }
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status < 500) pendingIdempotencyKey.current = null;
+        setError(body.error ?? "提交失败，请稍后重试");
+        return;
+      }
+      pendingIdempotencyKey.current = null;
+      setNotice(body.deduplicated ? "网络重试已复用原任务，没有重复创建。" : "任务已持久化入队。即使服务重启也会继续处理。");
       setForm({}); await refresh();
+    } catch {
+      setError("网络中断；再次提交会使用同一幂等键，不会重复创建任务。");
     } finally { setBusy(false); }
+  }
+
+  async function cancel(jobId: string) {
+    setCanceling(jobId); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/research/jobs/${jobId}`, { method: "DELETE" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { setError(body.error ?? "取消失败，请刷新后重试"); return; }
+      setNotice("任务已取消；在途执行的旧租约已失效，后续结果不会写入。");
+      await refresh();
+    } catch {
+      setError("取消请求未送达，请刷新状态后重试。");
+    } finally { setCanceling(null); }
   }
 
   const inputStyle = { width: "100%", padding: "10px 13px", borderRadius: 10, fontSize: 14, border: "1px solid var(--border)", background: "var(--surface)" } as const;
@@ -78,10 +107,29 @@ export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
           </div>
         </div>
         {error && <p style={{ color: "#a13030", fontSize: 13, marginTop: 10 }}>{error}</p>}
+        {notice && <p role="status" style={{ color: "#276342", fontSize: 13, marginTop: 10 }}>{notice}</p>}
       </form>
 
       <div className="rounded-[18px] mt-5 overflow-hidden" style={{ border: "1px solid var(--border)", background: "var(--surface)" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+        <div className="grid gap-3 p-3 md:hidden">
+          {jobs.length === 0 && <p className="px-1 py-3 text-[13px] text-[var(--muted)]">尚无任务，填写上方表单发起第一单。</p>}
+          {jobs.map((j) => (
+            <article key={j.id} className="rounded-xl border border-[var(--border)] p-4">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="text-[14px] font-semibold text-[var(--navy)]">{j.company}</h2>
+                <span className="shrink-0 text-[12px] font-semibold">{RESEARCH_STATUS_LABEL[j.status]}</span>
+              </div>
+              <p className="mt-2 text-[12px] text-[var(--muted)]">{deliveryLabel(j.queue) ?? "旧任务 · 无投递状态"}</p>
+              <p className="num mt-1 text-[11px] text-[var(--soft)]">{j.progress} 段 · {j.createdAt.slice(0, 16).replace("T", " ")}</p>
+              <div className="mt-3 flex items-center gap-3">
+                {j.status === "done" ? <Link href={`/research/${task.id}/${j.id}`} className="text-[12px] font-semibold text-[var(--navy)]">查看报告 →</Link> : null}
+                {j.status === "failed" ? <span className="text-[12px] text-[#a13030]">失败，可重提</span> : null}
+                {j.queue?.cancelable ? <button type="button" onClick={() => void cancel(j.id)} disabled={canceling === j.id} className="text-[12px] font-semibold text-[#a13030] disabled:opacity-50">{canceling === j.id ? "取消中…" : "取消任务"}</button> : null}
+              </div>
+            </article>
+          ))}
+        </div>
+        <table className="hidden md:table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
           <thead><tr style={{ background: "#f4f6fb", color: "var(--muted)", fontSize: 12, textAlign: "left" }}>
             <th style={{ padding: "10px 16px" }}>任务</th><th style={{ padding: "10px 16px" }}>状态</th><th style={{ padding: "10px 16px" }}>进度</th><th style={{ padding: "10px 16px" }}>发起时间</th><th style={{ padding: "10px 16px" }}></th>
           </tr></thead>
@@ -90,10 +138,17 @@ export default function ResearchPanel({ task }: { task: ResearchTaskView }) {
             {jobs.map((j) => (
               <tr key={j.id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={{ padding: "11px 16px", fontWeight: 600 }}>{j.company}</td>
-                <td style={{ padding: "11px 16px" }}>{STATUS_LABEL[j.status]}{j.status === "running" && j.stage ? <span style={{ color: "var(--muted)", fontSize: 12 }}>（{j.stage}）</span> : null}</td>
+                <td style={{ padding: "11px 16px" }}>
+                  {RESEARCH_STATUS_LABEL[j.status]}{j.status === "running" && j.stage ? <span style={{ color: "var(--muted)", fontSize: 12 }}>（{j.stage}）</span> : null}
+                  {deliveryLabel(j.queue) && <div style={{ color: "var(--muted)", fontSize: 11.5, marginTop: 2 }}>{deliveryLabel(j.queue)}</div>}
+                </td>
                 <td style={{ padding: "11px 16px" }} className="num">{j.progress} 段</td>
                 <td style={{ padding: "11px 16px", color: "var(--muted)" }} className="num">{j.createdAt.slice(0, 16).replace("T", " ")}</td>
-                <td style={{ padding: "11px 16px", textAlign: "right" }}>{j.status === "done" ? <Link href={`/research/${task.id}/${j.id}`} style={{ color: "var(--navy)", fontWeight: 600 }}>查看报告 →</Link> : j.status === "failed" ? <span style={{ color: "#a13030", fontSize: 12 }}>失败，可重提</span> : null}</td>
+                <td style={{ padding: "11px 16px", textAlign: "right" }}>
+                  {j.status === "done" ? <Link href={`/research/${task.id}/${j.id}`} style={{ color: "var(--navy)", fontWeight: 600 }}>查看报告 →</Link> : null}
+                  {j.status === "failed" ? <span style={{ color: "#a13030", fontSize: 12 }}>失败，可重提</span> : null}
+                  {j.queue?.cancelable ? <button type="button" onClick={() => void cancel(j.id)} disabled={canceling === j.id} className="ml-3 text-[12px] font-semibold text-[#a13030] disabled:opacity-50">{canceling === j.id ? "取消中…" : "取消任务"}</button> : null}
+                </td>
               </tr>
             ))}
           </tbody>
