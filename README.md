@@ -1,43 +1,57 @@
-# RE-Fund-AI · 房地产承销测算门户
+# OsbornModel · 投资研究与承销测算平台
 
-把 Excel 里的房地产承销（UW）模型变成一个**登录保护、多模型**的在线测算门户。
-用户在网页填写输入与假设，后端「黑匣子」跑公式，前端展示 IRR / MOIC / 现金流 / 敏感性 / 利润瀑布。
+OsbornModel 是登录保护的投资研究和房地产承销平台。用户可以运行五个版本化
+财务模型、保存与重放不可变运行记录，并发起联网研究、DCF、尽调和报告任务。
 
-本仓库由 **OSStack（项目经理 Agent）** 编排的角色化流水线产出：
-**设计（Claude Design → HTML） → 编码（Claude Code） → 测试验证（Codex CLI） → 部署上线**。
+## 生产架构
 
-## 目录
+| 层 | 权威生产位置 |
+|---|---|
+| Portal | Vercel 项目 `osborn-model`：<https://osbornmodel.com> |
+| 身份与模型运行历史 | OsbornModel Portal Supabase 项目 |
+| Research API | Tencent Cloud Singapore：<https://research-api.osbornmodel.com> |
+| 当前 Research 状态 | 云主机持久卷中的 SQLite；RM-3B 完成前仍是权威存储 |
+| 可用性与深度验证 | GitHub Actions：`rm2-availability.yml`、`rm2-synthetic-proof.yml` |
+
+Mac mini 上的旧 backend、tunnel 和 health launch service 已停用并持久禁用，
+不在生产流量路径中。EdgeOne 和 quick tunnel 只出现在历史材料中，不得用于新部署。
+
+## 仓库结构
+
 | 路径 | 说明 |
 |---|---|
-| `MSM_Model_Portal_DevSpec.md` | 开发蓝图（§5 MSM / §5B income-hold / §5C logistics-dev-core）|
-| `Sample_Model_Analysis.md` · `MSM_UW_Model_Analysis.*` | 模型审计/分析件 |
-| `design/` | 高保真 HTML 设计稿（`01-login` / `02-portal` / `03-workbench`）+ `DESIGN.md` |
-| `docs/` | `REBUILD_PLAN.md`（OSStack 编排计划）· `VERIFY.md`（Codex 验证与修复）|
-| `portal/` | v1 实现（Claude Code 直接构建）|
-| `portal-v2/` | **设计先行重建**（IBM Plex + 机构金融 UI），当前主线 |
+| `portal-v2/` | 当前 Next.js 16 Portal 与五模型计算引擎 |
+| `research-backend/` | Hono 长任务、研究、搜索和持久队列服务 |
+| `portal/` | 已被 `portal-v2` 取代的历史 v1 |
+| `docs/` | 架构决策、运行手册、验证和关账证据 |
 
-## 运行 portal-v2
+仓库的 GitHub slug 仍是 `re-fund-ai`，仅作为已有集成的技术标识；产品名称、
+用户界面、包名和运维文档统一使用 **OsbornModel**。若重命名仓库，必须另行验证
+Vercel、GitHub Actions、Supabase 回调、云主机拉取路径和外部链接。
+
+## 本地验证
+
+使用仓库锁定的 Node `22.23.1`：
+
 ```bash
 cd portal-v2
-cp .env.example .env.local      # 设置 APP_PASSWORD 与 AUTH_SECRET
-npm install
-npm run dev                     # http://localhost:3000，默认口令见 .env.local
-npm test                        # 黄金回归（18 项）
-npm run build && npm start      # 生产
+npm ci
+npm run lint
+npm run build
+npm test
+
+cd ../research-backend
+npm ci
+npm run build
+npm test
 ```
 
-## 技术
-Next.js 16（App Router, Turbopack）· React 19 · Tailwind v4 · TypeScript（strict）·
-自实现 XIRR · 自绘 SVG/CSS 图表（零图表依赖）· HMAC httpOnly cookie 鉴权 + middleware · Vitest。
+环境变量从各子项目的 `.env.example` 建立；真实密钥只放在本地密钥文件、Vercel
+或云主机的受限 secret 文件中，不得提交到 Git 或写进日志。
 
-## 黑匣子保证
-`compute` 仅在服务端 route handler（`runtime="nodejs"`）执行；页面只下发模型元数据，
-浏览器侧打包不含任何公式源码。
+## 运维入口
 
-## 关于黄金校验值
-源 Excel 真值（MSM / Sample Model `.xlsx`）未随交付提供，仅有分析件。
-确定性标量、无杠杆 MOIC、YoC 可精确复刻；IRR / 杠杆 / 投资人 / promote 指标为**文档化偏差**，
-详见 `portal-v2/README.md` 与各 `tests/*.golden.test.ts`（遵循规格 §11「以 Excel 为准并报告差异」）。
-
-## 生命周期产物（OSStack 看板）
-设计 → 编码 → 测试验证 → 部署，四张卡见 `docs/REBUILD_PLAN.md`。
+- 部署说明：[`docs/DEPLOY.md`](docs/DEPLOY.md)
+- 服务状态与响应：[`docs/runbooks/research-backend-service-status.md`](docs/runbooks/research-backend-service-status.md)
+- Mac 独立性关账：[`docs/evidence/rm2/2026-08-02-mac-independence-closeout.md`](docs/evidence/rm2/2026-08-02-mac-independence-closeout.md)
+- 关账执行台账：[`docs/evidence/rm2/EXECUTION_LEDGER.md`](docs/evidence/rm2/EXECUTION_LEDGER.md)

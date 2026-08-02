@@ -69,7 +69,7 @@
    "references": [
     "widget-spec.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "dashboard.market-tracking",
@@ -136,7 +136,7 @@
    "references": [
     "widget-spec.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "deck.project-pitch",
@@ -197,7 +197,7 @@
    "references": [
     "deck-structure.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "equity.blth-dcf",
@@ -271,7 +271,7 @@
    "references": [
     "model-spec.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "equity.generic-dcf",
@@ -333,7 +333,7 @@
    "references": [
     "dcf-method.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "re.datacenter-idc-underwriting",
@@ -399,7 +399,7 @@
    "references": [
     "inputs.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "re.dc-platform-model",
@@ -538,7 +538,7 @@
    "references": [
     "inputs.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "re.logistics-dev-underwriting",
@@ -610,7 +610,7 @@
    "references": [
     "inputs.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "re.mixeduse-dev-underwriting",
@@ -679,7 +679,7 @@
    "references": [
     "inputs.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.company-diligence",
@@ -738,7 +738,7 @@
    "references": [
     "section-plan.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.ic-memo",
@@ -799,7 +799,7 @@
    "references": [
     "section-framework.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.industry-chain-diligence",
@@ -859,7 +859,7 @@
    "references": [
     "chain-framework.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.investor-lp-tracking",
@@ -919,7 +919,7 @@
    "references": [
     "tracking-plan.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.ma-scan",
@@ -978,7 +978,7 @@
    "references": [
     "scan-plan.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "research.pe-portfolio",
@@ -1038,7 +1038,7 @@
    "references": [
     "portfolio-plan.md"
    ],
-   "captured_from": "RE-Fund-AI"
+   "captured_from": "OsbornModel"
   },
   {
    "id": "signals.group-effect-ledger",
@@ -1110,8 +1110,8 @@
   {
    "schema_version": "1.0",
    "id": "re-fund-ai",
-   "display_name": "RE-Fund-AI Skill Pack",
-   "summary": "All capabilities surfaced by the RE-Fund-AI portal, standardized as Anthropic-spec skills.",
+   "display_name": "OsbornModel Skill Pack",
+   "summary": "All capabilities surfaced by the OsbornModel portal, standardized as Anthropic-spec skills.",
    "version": "0.2.0",
    "visibility": "private",
    "skills": [

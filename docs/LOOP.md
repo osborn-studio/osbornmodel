@@ -1,10 +1,10 @@
 # Closed Loop Contract
 
-> Repo: re-fund-ai (core_product)
+> Product: OsbornModel · repository slug: re-fund-ai (core_product)
 
 <!-- Structure follows osstack supervisor `renderLoopDoc`, filled with
-     repo-specific facts. Product: OsbornModel. Onboarding uses the current
-     repo name; the osborn-model rename is a separate Doc 16 §9 step. -->
+     repo-specific facts. The existing repository slug is a technical identifier;
+     user-facing and operator-facing identity is OsbornModel. -->
 
 ## Product/Repo Purpose
 OsbornModel is a login-protected, multi-model real-estate underwriting (UW)
@@ -14,7 +14,8 @@ server-side "black box" runs the formulas, and the UI renders IRR / MOIC / cash
 flows / sensitivity / profit waterfall. Model definitions, calculation
 correctness, provenance, and versioning are the core assets — not any single
 page. Companion surfaces: `portal/` (v1, superseded) and `research-backend/`
-(Hono + SQLite long-task diligence backend, deployed separately).
+(Hono long-task diligence backend, deployed on Tencent Cloud; SQLite remains
+the Research authority until gated RM-3B cutover).
 
 ## Inputs
 - Model input forms and assumptions submitted through portal-v2.
@@ -34,13 +35,12 @@ Under policy `mode: propose` the loop proposes changes on a branch/worktree and
 opens a PR; it does not auto-apply. Owner-gated repo.
 
 ## Verification
-- `cd portal-v2 && npm run build && npm test`
+- `cd portal-v2 && npm run lint && npm run build && npm test`
 
-This is the documented CI-equivalent auto-gate (docs/VERIFY.md, docs/DEPLOY.md).
-There is currently **no** `.github/workflows` CI. `next build` enforces
-TypeScript strict (no separate typecheck script exists); `npm test` runs the
-Vitest golden/regression suite over the financial models. `npm run lint`
-currently fails (no `eslint.config.*` yet) and is therefore NOT part of the gate.
+This is the local form of the GitHub Actions gate (`ci.yml`). `next build`
+enforces TypeScript strict; Vitest runs golden/regression coverage; ESLint uses
+the committed flat config. Research API CI, availability and deep synthetic
+proof are separate required workflows.
 
 ## Feedback Assets
 _Eval cases, pitfall lessons, knowledge memories, and runbook notes distilled

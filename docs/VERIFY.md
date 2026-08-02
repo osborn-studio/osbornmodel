@@ -1,26 +1,44 @@
-# RE-Fund-AI v2 — 测试验证（Codex CLI）+ 系统调试
+# OsbornModel · 验证门禁
 
-**验证 Agent**: Codex CLI（`codex exec -s read-only`，model `gpt-5.5`）· 只读审阅，不改文件。
-**自动门禁**: `npm run build` ✅ · `npx vitest run` 18/18 ✅ · TypeScript ✅。
+## 固定运行时
 
-## 环境修复（验证前置）
-- Codex 0.121.0 + ChatGPT 账号无法使用任何可选模型（`gpt-5.5` 需更新版、`gpt-5*` 在 ChatGPT 账号不受支持）。
-  → 升级 `@openai/codex` 至 **0.135.0**，配置默认 `gpt-5.5` 即可运行。
-- 磁盘曾 100% 满（npm 缓存 3.8G + portal-v2 半装）：清缓存 + portal-v2 软链复用 v1 `node_modules`（turbopack root 上移一级）。
+Portal、Research API 和 GitHub Actions 都使用精确 Node `22.23.1`。CI 不允许
+`22.x` 或其它 minor-floating 写法。
 
-## Codex 审阅发现与处置
-| 严重度 | 问题 | 文件 | 处置 |
-|---|---|---|---|
-| 高 | 生产缺 env 时退回公开默认密钥/口令，会话可伪造 | `lib/auth.ts` | ✅ 生产缺 `AUTH_SECRET`/`APP_PASSWORD` 直接抛错；默认值仅 dev |
-| 中 | `from` 参数开放重定向 | `app/login/page.tsx` | ✅ 仅允许同源相对路径（拒 `//` 与带 scheme）|
-| 中 | 切换模型未重置客户端状态 | `app/models/[modelId]/page.tsx` | ✅ `<ModelWorkbench key={meta.id}>` 重挂载 |
-| 中 | `z.coerce.number` 把 `""`/null 静默成 0 | `lib/engine/validate.ts` | ✅ 预处理空值→未提供（走默认）+ `.finite()` |
-| 低 | 开关无 aria | `components/ModelWorkbench.tsx` | ✅ `role=switch` + `aria-checked` + `aria-label` |
-| 低 | 数组下标作 React key（敏感性卡）| `components/ModelWorkbench.tsx` | ✅ 改用 `g.title` |
-| 低 | 无 `eslint.config.*`，`npm run lint` 失败 | `eslint.config.mjs` | ⚠️ 受 config-protection 钩子保护未加；不影响 build/部署，后续补 flat config |
+## Portal
 
-## 自查发现（视觉走查）
-- **Hero KPI 选错**：`"unlevered_irr".includes("levered")` 为真，导致头条误显示「无杠杆」。
-  → 改为正则 `/(^|_)levered/`，头条正确显示「杠杆 IRR」。已在浏览器确认。
+```bash
+cd portal-v2
+npm ci
+npm run lint
+npm test
+npm run build
+npm audit --audit-level=high
+```
 
-Codex 结论：前端确经 `/api/models/[id]/compute` 调服务端黑匣子，`compute` 未被客户端导入——**黑匣子约束成立**。
+门禁覆盖 ESLint flat config、Vitest 回归、Next production build、包锁一致性和
+依赖漏洞。需要浏览器交互的改动另跑 `npm run test:e2e`，并分别检查桌面与移动宽度。
+
+## Research API
+
+```bash
+cd research-backend
+npm ci
+npm run build
+npm test
+npm audit --audit-level=high
+docker build -t osbornmodel-research-backend .
+```
+
+后台门禁还验证镜像以非 root 用户运行、精确 Node ABI、只读/挂载数据路径契约、
+生产 provider fail-closed、队列恢复与在线备份/恢复。
+
+## 生产验证
+
+- `ci.yml`：Portal lint/test/build/audit 与 production smoke
+- `research-backend-ci.yml`：后台测试、镜像和契约门禁
+- `rm2-availability.yml`：每 5 分钟公网 `/ready` 与 incident 生命周期
+- `rm2-synthetic-proof.yml`：无付费模型调用的深度业务检查、泄漏门禁与证据产物
+
+生产入口只有 Vercel `osbornmodel.com` 与 Tencent Cloud
+`research-api.osbornmodel.com`。EdgeOne、Mac mini 和 quick tunnel 不属于当前验收路径。
