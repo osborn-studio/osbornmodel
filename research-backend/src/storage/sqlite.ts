@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { JobPatch, JobRow, JobStorage, SectionRow } from "./port";
+import type { FreshDataRunInput, FreshDataRunRow, JobPatch, JobRow, JobStorage, SectionRow } from "./port";
 
 export class SqliteJobStorage implements JobStorage {
   private d: Database.Database;
@@ -60,6 +60,27 @@ export class SqliteJobStorage implements JobStorage {
         html TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS fresh_data_runs (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT,
+        entity TEXT NOT NULL,
+        query TEXT NOT NULL,
+        fields_json TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('fresh','empty','degraded')),
+        degradation_reason TEXT CHECK (degradation_reason IN ('SEARCH_NOT_CONFIGURED','SEARCH_FAILED') OR degradation_reason IS NULL),
+        facts_json TEXT NOT NULL,
+        attempted_at TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        CHECK (
+          (status = 'degraded' AND degradation_reason IS NOT NULL)
+          OR (status IN ('fresh','empty') AND degradation_reason IS NULL)
+        )
+      );
+      CREATE INDEX IF NOT EXISTS fresh_data_runs_entity_time_idx
+        ON fresh_data_runs (entity, completed_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS fresh_data_runs_owner_time_idx
+        ON fresh_data_runs (owner_id, completed_at DESC, id DESC);
     `);
     for (const col of ["task_type TEXT NOT NULL DEFAULT 'diligence'", "input_json TEXT", "owner_id TEXT"]) {
       try { this.d.exec(`ALTER TABLE jobs ADD COLUMN ${col}`); } catch { /* 已存在 */ }
@@ -136,6 +157,27 @@ export class SqliteJobStorage implements JobStorage {
   getReport(jobId: string): string | undefined {
     const row = this.d.prepare("SELECT html FROM reports WHERE job_id = ?").get(jobId) as { html: string } | undefined;
     return row?.html;
+  }
+
+  saveFreshDataRun(input: FreshDataRunInput): FreshDataRunRow {
+    const row: FreshDataRunRow = { id: randomUUID(), ...input };
+    this.d.prepare(
+      `INSERT INTO fresh_data_runs
+       (id, owner_id, entity, query, fields_json, provider, status, degradation_reason, facts_json, attempted_at, completed_at)
+       VALUES (@id, @owner_id, @entity, @query, @fields_json, @provider, @status, @degradation_reason, @facts_json, @attempted_at, @completed_at)`,
+    ).run(row);
+    return row;
+  }
+
+  listFreshDataRuns(entity?: string, limit = 50): FreshDataRunRow[] {
+    if (entity) {
+      return this.d.prepare(
+        "SELECT * FROM fresh_data_runs WHERE entity = ? ORDER BY completed_at DESC, id DESC LIMIT ?",
+      ).all(entity, limit) as FreshDataRunRow[];
+    }
+    return this.d.prepare(
+      "SELECT * FROM fresh_data_runs ORDER BY completed_at DESC, id DESC LIMIT ?",
+    ).all(limit) as FreshDataRunRow[];
   }
 
   /**

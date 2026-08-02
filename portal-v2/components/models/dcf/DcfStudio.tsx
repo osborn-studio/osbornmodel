@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { buildDraft, draftToFlat } from "@/lib/models/dcf/transform";
 import type { DcfResult, Draft } from "@/lib/models/dcf/types";
 import { DcfForm } from "./DcfForm";
+import { DcfFreshDataNotice } from "./DcfFreshDataNotice";
 import { DcfViz } from "./DcfViz";
 
 const STORAGE_KEY = "rf_dcf_last";
@@ -23,6 +24,7 @@ export default function DcfStudio() {
   const [recomputing, setRecomputing] = useState(false); // 确定性重算
   const [error, setError] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const frame = useRef<HTMLIFrameElement | null>(null);
 
   // 恢复上次结果
@@ -35,6 +37,7 @@ export default function DcfStudio() {
         setDraft(buildDraft(r));
       }
     } catch { /* 损坏数据忽略 */ }
+    finally { setHydrated(true); }
   }, []);
 
   function persist(r: DcfResult | null, resetDraft = true) {
@@ -90,7 +93,8 @@ export default function DcfStudio() {
         return;
       }
       // 重算保留当前编辑草稿（不覆盖用户输入），仅更新计算结果。
-      persist((await res.json()) as DcfResult, false);
+      const next = (await res.json()) as DcfResult;
+      persist({ ...next, freshData: result.freshData }, false);
     } catch (e) {
       setError((e as Error)?.name === "AbortError" ? "重算超时，请稍后重试" : "网络错误，请稍后重试");
     } finally {
@@ -138,9 +142,10 @@ export default function DcfStudio() {
         <div className="flex gap-3 flex-wrap">
           <input className="rf-input" style={{ flex: "1 1 280px" }} value={company}
             onChange={(e) => setCompany(e.target.value)}
+            disabled={!hydrated || busy}
             placeholder="如：宁德时代 / Apple / 比亚迪…"
             onKeyDown={(e) => { if (e.key === "Enter" && !busy) void generate(); }} />
-          <button type="button" className="rf-btn rf-btn-primary" disabled={busy || !company.trim()} onClick={() => void generate()}>
+          <button type="button" className="rf-btn rf-btn-primary" disabled={!hydrated || busy || !company.trim()} onClick={() => void generate()}>
             {busy ? "建模中…" : "生成估值"}
           </button>
           {result && !busy && (
@@ -153,6 +158,7 @@ export default function DcfStudio() {
           </div>
         )}
         {error && <p style={{ color: "var(--negative)", fontSize: 13, marginTop: 12, fontWeight: 500 }}>{error}</p>}
+        {result?.freshData && <DcfFreshDataNotice data={result.freshData} />}
       </div>
 
       {/* ── 结果区：左假设栏 + 右结果 ── */}

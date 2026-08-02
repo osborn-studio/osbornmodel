@@ -4,7 +4,13 @@ vi.mock("@/lib/auth-server", async (o) => {
   const a = await o<any>();
   return { ...a, assertEntitled: vi.fn() };
 });
-vi.mock("@/lib/backend-proxy", () => ({ proxyBackend: vi.fn(async () => Response.json({ ok: true })) }));
+vi.mock("@/lib/backend-proxy", () => ({
+  backendActorHeaders: (user: { id: string; role: string | null }) => ({
+    "x-osborn-actor-id": user.id,
+    "x-osborn-actor-role": user.role ?? "user",
+  }),
+  proxyBackend: vi.fn(async () => Response.json({ ok: true })),
+}));
 vi.mock("@/lib/memory/store", () => ({ saveMemory: vi.fn(async () => undefined) }));
 
 import { assertEntitled, AccessError } from "@/lib/auth-server";
@@ -25,7 +31,10 @@ describe("POST /api/dcf", () => {
     (assertEntitled as any).mockResolvedValueOnce({ id: "u1", tier: "pro", role: "user" });
     const res = await POST(new Request("http://x/api/dcf", { method: "POST", body: JSON.stringify({ company: "贵州茅台" }) }));
     expect(res.status).toBe(200);
-    expect(proxyBackend).toHaveBeenCalledWith("/dcf", expect.objectContaining({ method: "POST" }));
+    expect(proxyBackend).toHaveBeenCalledWith("/dcf", expect.objectContaining({
+      method: "POST",
+      headers: { "x-osborn-actor-id": "u1", "x-osborn-actor-role": "user" },
+    }));
     expect(saveMemory).toHaveBeenCalledWith("u1", expect.objectContaining({ kind: "model_run" }));
   });
 

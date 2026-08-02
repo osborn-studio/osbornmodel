@@ -28,6 +28,25 @@ export interface SectionRow {
   citations_json: string;
 }
 
+export type FreshDataRunStatus = "fresh" | "empty" | "degraded";
+
+export interface FreshDataRunInput {
+  owner_id: string | null;
+  entity: string;
+  query: string;
+  fields_json: string;
+  provider: string;
+  status: FreshDataRunStatus;
+  degradation_reason: "SEARCH_NOT_CONFIGURED" | "SEARCH_FAILED" | null;
+  facts_json: string;
+  attempted_at: string;
+  completed_at: string;
+}
+
+export interface FreshDataRunRow extends FreshDataRunInput {
+  id: string;
+}
+
 /** updateJob 允许修改的列集合（其余列不可经 patch 注入）。 */
 export type JobPatch = Partial<Pick<JobRow, "status" | "stage" | "progress" | "error">>;
 
@@ -47,6 +66,8 @@ export interface JobStorage {
   listSections(jobId: string): SectionRow[];
   saveReport(jobId: string, html: string): void;
   getReport(jobId: string): string | undefined;
+  saveFreshDataRun(run: FreshDataRunInput): FreshDataRunRow;
+  listFreshDataRuns(entity?: string, limit?: number): FreshDataRunRow[];
   /**
    * RM-3A（codex review round 2 的 P1）：把若干次写合成一个原子单元。
    * 用途一：`POST /jobs` 的 jobs 行与 job_queue 行必须同生共死，否则中途失败会

@@ -10,7 +10,7 @@
 // 租约已失时抛 LeaseLostError，整笔事务回滚，一个字节都落不了盘。
 //
 // 读一律放行：读不会破坏任何东西，而且 runJob 需要读回自己的任务行。
-import type { JobPatch, JobRow, JobStorage, SectionRow } from "../storage/port";
+import type { FreshDataRunInput, JobPatch, JobRow, JobStorage, SectionRow } from "../storage/port";
 import type { QueueAdapter } from "./port";
 
 export class LeaseLostError extends Error {
@@ -39,12 +39,14 @@ export function fencedStorage(storage: JobStorage, queue: QueueAdapter, leaseId:
     updateJob: (id: string, patch: JobPatch) => fenced(() => storage.updateJob(id, patch)),
     saveSection: (s: SectionRow) => fenced(() => storage.saveSection(s)),
     saveReport: (jobId: string, html: string) => fenced(() => storage.saveReport(jobId, html)),
+    saveFreshDataRun: (run: FreshDataRunInput) => fenced(() => storage.saveFreshDataRun(run)),
     // ── 读：直通（读不破坏任何东西，且 runJob 要读回自己的任务行）
     getJob: (id: string): JobRow | undefined => storage.getJob(id),
     listJobs: (taskType?: string, limit?: number, ownerId?: string) => storage.listJobs(taskType, limit, ownerId),
     listUnfinishedJobs: () => storage.listUnfinishedJobs(),
     listSections: (jobId: string) => storage.listSections(jobId),
     getReport: (jobId: string) => storage.getReport(jobId),
+    listFreshDataRuns: (entity?: string, limit?: number) => storage.listFreshDataRuns(entity, limit),
     transaction: <T>(fn: () => T): T => storage.transaction(fn),
     health: () => storage.health(),
   };
