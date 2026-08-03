@@ -16,6 +16,7 @@ import {
 import { getTask } from "./tasks/registry";
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:\-]{8,128}$/;
+const JOB_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function publicQueue(entry: QueueEntry | undefined) {
   if (!entry) return null;
@@ -322,7 +323,9 @@ export function createApp(opts: {
   });
 
   app.get("/jobs/:id", async (c) => {
-    const job = await opts.db.getJob(c.req.param("id"));
+    const jobId = c.req.param("id");
+    if (!JOB_ID.test(jobId)) return c.json({ error: "任务不存在" }, 404);
+    const job = await opts.db.getJob(jobId);
     if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
     return c.json({
       ...summary(job, await opts.queueStatus?.(job.id)),
@@ -334,6 +337,9 @@ export function createApp(opts: {
 
   app.post("/jobs/:id/cancel", async (c) => {
     const jobId = c.req.param("id");
+    if (!JOB_ID.test(jobId)) {
+      return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
+    }
     const job = await opts.db.getJob(jobId);
     if (!job || !canCancel(job, actorScope(c))) {
       return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
@@ -355,7 +361,9 @@ export function createApp(opts: {
   });
 
   app.get("/jobs/:id/report", async (c) => {
-    const job = await opts.db.getJob(c.req.param("id"));
+    const jobId = c.req.param("id");
+    if (!JOB_ID.test(jobId)) return c.json({ error: "任务不存在" }, 404);
+    const job = await opts.db.getJob(jobId);
     if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
     if (job.status !== "done") return c.json({ error: "报告尚未生成" }, 409);
     const html = await opts.db.getReport(job.id);

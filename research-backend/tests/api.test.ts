@@ -151,6 +151,22 @@ describe("API", () => {
     expect(detail.company).toBe("A");
     expect((await app.request("/jobs/nope", { headers: auth })).status).toBe(404);
   });
+  it("非 UUID 任务 ID 在访问存储前统一返回 404", async () => {
+    const db = new Db(":memory:");
+    const guardedDb = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property === "getJob") return () => { throw new Error("storage must not be queried"); };
+        const value = Reflect.get(target, property, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const app = createApp({ db: guardedDb, apiKey: "secret" });
+    const auth = { Authorization: "Bearer secret" };
+
+    expect((await app.request("/jobs/not-a-uuid", { headers: auth })).status).toBe(404);
+    expect((await app.request("/jobs/not-a-uuid/cancel", { method: "POST", headers: auth })).status).toBe(404);
+    expect((await app.request("/jobs/not-a-uuid/report", { headers: auth })).status).toBe(404);
+  });
   it("报告：未完成 409，完成后 200 text/html", async () => {
     const { app, auth, db } = setup();
     const job = db.createJob("A");
