@@ -1,0 +1,36 @@
+{
+  "cancelled": 75,
+  "cleanupVerification": {
+    "allResearchTablesEmpty": true,
+    "counts": {
+      "corpus_docs": 0,
+      "fresh_data_runs": 0,
+      "job_queue": 0,
+      "jobs": 0,
+      "reports": 0,
+      "sections": 0
+    },
+    "target": "Supavisor transaction mode (6543)",
+    "tls": "CA verified; rejectUnauthorized=true",
+    "verifiedAtUtc": "2026-08-03T12:24:35.222Z"
+  },
+  "completed": 3075,
+  "cycles": 525,
+  "duplicates": 0,
+  "elapsedMs": 7206723,
+  "errors": [],
+  "finishedAtUtc": "2026-08-03T12:24:21.181Z",
+  "latencyMs": {
+    "max": 16651,
+    "p50": 7720,
+    "p95": 11161,
+    "samples": 525
+  },
+  "reconnects": 52,
+  "retried": 105,
+  "startedAtUtc": "2026-08-03T10:24:14.458Z",
+  "submitted": 3150,
+  "targetDurationMs": 7200000,
+  "updatedAtUtc": "2026-08-03T12:24:21.181Z",
+  "verdict": "PASS"
+}

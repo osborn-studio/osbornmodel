@@ -1,0 +1,278 @@
+{
+  "clientLatencyMs": {
+    "max": 351,
+    "p50": 321,
+    "p95": 333,
+    "samples": 36
+  },
+  "generatedAtUtc": "2026-08-03T12:33:31.703Z",
+  "index": {
+    "name": "corpus_docs_search_trgm_idx",
+    "serverExecutionMs": 0.078,
+    "used": true
+  },
+  "privacy": "query text, query-derived hashes, URLs, row IDs, and corpus content are omitted",
+  "shortCjk": [
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-01",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-02",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-03",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 3,
+      "match": true,
+      "postgres": 3,
+      "probeId": "short-cjk-04",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-05",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-06",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-07",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-08",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-09",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 2,
+      "match": true,
+      "postgres": 2,
+      "probeId": "short-cjk-10",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-11",
+      "sqlite": "not-applicable"
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "short-cjk-12",
+      "sqlite": "not-applicable"
+    }
+  ],
+  "source": {
+    "corpusRows": 595,
+    "name": "osbornmodel-rm3b-final-20260803T123009Z.sqlite",
+    "pathDigest": "44bfdfc08e19ce07"
+  },
+  "target": "supavisor-live",
+  "trigrams": [
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-01",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-02",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-03",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-04",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-05",
+      "sqlite": 1
+    },
+    {
+      "expected": 2,
+      "match": true,
+      "postgres": 2,
+      "probeId": "trigram-06",
+      "sqlite": 2
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-07",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-08",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-09",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-10",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-11",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-12",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-13",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-14",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-15",
+      "sqlite": 1
+    },
+    {
+      "expected": 12,
+      "match": true,
+      "postgres": 12,
+      "probeId": "trigram-16",
+      "sqlite": 12
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-17",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-18",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-19",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-20",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-21",
+      "sqlite": 1
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-22",
+      "sqlite": 1
+    },
+    {
+      "expected": 6,
+      "match": true,
+      "postgres": 6,
+      "probeId": "trigram-23",
+      "sqlite": 6
+    },
+    {
+      "expected": 1,
+      "match": true,
+      "postgres": 1,
+      "probeId": "trigram-24",
+      "sqlite": 1
+    }
+  ],
+  "verdict": "PASS"
+}

@@ -1,0 +1,49 @@
+{
+  "counts": {
+    "corpus_docs": 595,
+    "fresh_data_runs": 0,
+    "job_queue": 6,
+    "jobs": 55,
+    "reports": 49,
+    "sections": 282
+  },
+  "countsMatch": true,
+  "credentialCaveat": "database role passwords are external secrets and are deliberately not contained in the logical backup",
+  "digests": {
+    "corpus_docs": "8eb30f039db5b31e643f5734f179b1278ec1b2e50d0a4addd5ce2ce5ea13ac5b",
+    "fresh_data_runs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "job_queue": "0bdb4318120204b9bd7f795e9064416e7bb9cfb5c64f6fd2e458de64140dcf6d",
+    "jobs": "1a6d601898bcd13bc321bb1355996655b3efd8599c1275a37d42e8f83f05be96",
+    "reports": "6c05d121414b22d8755850d93eb5c05d1aaa3bfeaec56913cdd38e65f603bad4",
+    "sections": "a9d231ebb50048fe8b685efc496ddaefb91f046d1d9f0d1939c253dd47a70d28"
+  },
+  "digestsMatch": true,
+  "dump": {
+    "name": "osbornmodel-rm3b-research-20260803.dump",
+    "sha256": "676d47ebaa6922d9e6540a675af798a584a9ae017297c7435b37e0fc384b6702"
+  },
+  "generatedAtUtc": "2026-08-03T12:34:56.571Z",
+  "method": "pg_dump custom-format data-only backup over TLS; restore into independent local PostgreSQL 17 database",
+  "restored": {
+    "database": "rm3_restore_drill_20260803",
+    "host": "localhost",
+    "independentConnection": true
+  },
+  "sequence": {
+    "match": true,
+    "restored": {
+      "is_called": true,
+      "last_value": "595"
+    },
+    "source": {
+      "is_called": true,
+      "last_value": "595"
+    }
+  },
+  "source": {
+    "pooler": "Supavisor transaction mode",
+    "projectRef": "xwawomhbenqjexuqiniv",
+    "tls": "CA verified"
+  },
+  "verdict": "PASS"
+}

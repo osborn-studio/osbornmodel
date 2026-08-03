@@ -1,0 +1,52 @@
+{
+  "counts": {
+    "corpus_docs": 595,
+    "fresh_data_runs": 0,
+    "job_queue": 6,
+    "jobs": 55,
+    "reports": 49,
+    "sections": 282
+  },
+  "countsMatch": true,
+  "digests": {
+    "corpus_docs": "8eb30f039db5b31e643f5734f179b1278ec1b2e50d0a4addd5ce2ce5ea13ac5b",
+    "fresh_data_runs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "job_queue": "0bdb4318120204b9bd7f795e9064416e7bb9cfb5c64f6fd2e458de64140dcf6d",
+    "jobs": "1a6d601898bcd13bc321bb1355996655b3efd8599c1275a37d42e8f83f05be96",
+    "reports": "6c05d121414b22d8755850d93eb5c05d1aaa3bfeaec56913cdd38e65f603bad4",
+    "sections": "a9d231ebb50048fe8b685efc496ddaefb91f046d1d9f0d1939c253dd47a70d28"
+  },
+  "digestsMatch": true,
+  "generatedAtUtc": "2026-08-03T12:32:52.928Z",
+  "source": {
+    "absentColumns": {
+      "jobs": [
+        "owner_id"
+      ]
+    },
+    "absentTables": [
+      "fresh_data_runs"
+    ],
+    "fileSha256": "05b359986b87f70140bcdb55c41ebeb4e1d018becc20cd8862f71934fad63976",
+    "integrityCheck": "ok",
+    "name": "osbornmodel-rm3b-final-20260803T123009Z.sqlite",
+    "pathDigest": "44bfdfc08e19ce07",
+    "textTransform": {
+      "affectedCells": 1,
+      "columns": {
+        "corpus_docs.snippet": 1
+      },
+      "nulCharacters": 2,
+      "reversible": true,
+      "sentinelCollisionCheck": "PASS",
+      "strategy": "NUL_TO_SYMBOL_FOR_NULL_U+2400"
+    }
+  },
+  "target": {
+    "pooler": "Supavisor session mode (5432)",
+    "projectRef": "xwawomhbenqjexuqiniv",
+    "tls": "CA verified; rejectUnauthorized=true",
+    "transaction": "single SERIALIZABLE transaction"
+  },
+  "verdict": "PASS"
+}

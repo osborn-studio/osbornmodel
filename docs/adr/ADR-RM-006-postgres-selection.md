@@ -1,6 +1,6 @@
 # ADR-RM-006: OsbornModel PostgreSQL selection — a new separate Supabase project vs TencentDB PostgreSQL (ap-singapore)
 
-> # ✅ Owner 裁决(2026-07-26)—— 本 ADR 据此更新
+> # ✅ Accepted and implemented (2026-08-03)
 >
 > **RM-3B 首选目标:新建独立的 OsbornModel Research Supabase 项目。** 职责仅限
 > `jobs` / `sections` / `reports` / `corpus` / 持久化队列。现有 portal-v2 Supabase
@@ -15,11 +15,11 @@
 > **TencentDB 保留为升级路径**(需独立 HA、明确 SLA、更长备份保留、私网或更高连接预算时再迁),
 > 当前**不购买**;**当前不启用 Lighthouse IPv6**。
 >
-> ## ⛔ RM-3B 生产迁移的硬门禁:真实 Supavisor 实测
+> ## ✅ RM-3B production gate: completed on real Supavisor
 >
-> **本 ADR 的 pooling 证据全部来自 PgBouncer,而 Supabase 用的是 Supavisor(另一套 Elixir
-> 实现,从未接触)。PgBouncer 实测不能替代 Supavisor 实测。** 在新 Supabase 项目上完成以下
-> 全部 11 项之前,**禁止执行 RM-3B 生产迁移**:
+> The original comparison below used PgBouncer and therefore prohibited production migration until all
+> 11 gates had been repeated against real Supavisor. That condition is now satisfied on the dedicated
+> `OsbornModel Research` Supabase project (`xwawomhbenqjexuqiniv`, Singapore):
 >
 > 1. 真实 Supavisor transaction mode 测试
 > 2. 锁定版本 pg-boss / Graphile Worker / 自研 SKIP LOCKED 对比
@@ -33,20 +33,22 @@
 > 10. anon/authenticated 默认**无**研究表访问权
 > 11. 备份与**独立**恢复演练
 >
-> **若 Supavisor 实测失败,转 TencentDB —— 不得为通过验收而降级语义。**
+> All gates passed. Production cut over from SQLite to PostgreSQL on 2026-08-03. The authoritative
+> acceptance record is `docs/evidence/rm3/2026-08-03-postgres-cutover.md`; the dated JSON files beside it
+> contain the sanitized machine-readable evidence.
 >
 > ## 搜索策略裁决:`ILIKE + gin_trgm_ops`
 >
 > 理由:已覆盖原 17 条 fixture;已覆盖连续中文内部词的隐藏探针(tsvector 在此静默漏 4/6);
 > 不依赖 TencentDB 专属的 `zhparser`;不引入 PGroonga 可用性依赖。
 >
-> **仍需补充验证:** 短中文词、中英混排、简繁体、标点与空格、**321 条真实 corpus**、
-> 索引命中与延迟预算。
+> **Completed:** short CJK probes, mixed-language/spacing cases, all **595 live corpus rows**, trigram
+> index use and client latency were verified before cutover.
 
 
-**Date:** 2026-07-26 · **Status:** Proposed — evidence complete, awaiting owner decision.
-**Nothing was provisioned, purchased or migrated to produce this ADR.** RM-3B remains blocked until the
-owner approves.
+**Date:** 2026-07-26 · **Accepted:** 2026-08-03 · **Status:** Accepted / Implemented.
+The comparison sections below are retained as the decision record. Live implementation evidence is in
+`docs/evidence/rm3/`.
 
 **Supersedes in part:** ADR-RM-005, whose §3 claim that pooler transaction mode breaks pg-boss and
 Graphile Worker was derived from documentation and is now **shown by measurement to be wrong for
@@ -589,41 +591,40 @@ here — no measurement in this work supports a capacity argument at this data s
 
 ---
 
-## 8. What the owner must decide
+## 8. Owner decisions and implementation disposition
 
-- [ ] **D1. Candidate 1 or Candidate 2?** The recommendation is Candidate 1.
-- [ ] **D2. If Candidate 1: same organisation or a new organisation?** Same org = ~$10/month and shares
-      only billing. New org = $25/month and shares nothing at all. Both give a fully separate database,
-      connection budget, permission boundary and failure domain. **This decision moves the headline cost
-      ratio from ~5× to ~2×**, so the "one fifth the cost" framing is only valid for the same-org
-      answer. The recommendation holds either way, but the number quoted to anyone else depends on D2.
-- [ ] **D3. If Candidate 1: pooler mode, or the IPv4 add-on ($4/month, Pro+, not covered by the Spend
-      Cap)?** Transaction-pooling semantics were measured as workable **against PgBouncer**; applying
-      that to Supavisor is the single remaining inference in this ADR. Three ways to close it:
-      session mode (no separate charge documented, full session semantics), transaction mode (accept the
-      inference), or the IPv4 add-on at $4/month (direct connection, inference removed entirely).
-- [ ] **D4. Queue implementation.** **Two options are measurably equivalent on the evidence**, and the
-      choice is a judgement call, not a finding:
-      - *Hand-rolled `FOR UPDATE SKIP LOCKED`* — no library, no primitive that transaction pooling
-        touches, and full control of lease/heartbeat/dead-letter. Measured: 24 jobs, 3 concurrent
-        workers, no duplicates, on every endpoint. **That is a healthy-path run — it does NOT establish
-        exactly-once under worker crash, lease expiry, retry or recovery**, none of which were exercised.
-      - *pg-boss 10.3.2* — also consumed on every endpoint, and its source audit shows it uses only
-        `pg_advisory_xact_lock` and polling, so **no transaction-pooling degradation was measured for it
-        either**. Recommending the hand-rolled queue over pg-boss is a preference for owning the
-        semantics, not a measured superiority.
-      - *Graphile Worker 0.16.6* — the only library with a measured degradation: its `LISTEN` fast-path
-        is silently dead under transaction pooling (§4.5).
-- [ ] **D5. Confirm which product owns Supabase project `closdssdyuahxomxacju`.** ADR-RM-004 records it
-      as `portal-v2`'s. This does not change the recommendation but it should be on the record.
-- [ ] **D6. If Candidate 2: who confirms the CCN free-quota question with Tencent?** The $0-vs-$43.80
-      swing is 90% of the database cost and cannot be resolved from documentation.
-- [ ] **D7. Accept that no RPO/RTO is published by either vendor**, and decide whether an internally
-      defined recovery objective plus a restore drill is required before RM-3B.
+- [x] **D1. Candidate 1.** A new, separate Supabase project was selected and provisioned in Singapore.
+- [x] **D2. Same paid organisation.** `OsbornModel Research` is in `Gilbert Business Pro`, with a Micro
+      compute add-on of **US$10/month**. Only billing is shared; database, connection, permission and
+      failure domains remain separate.
+- [x] **D3. Shared Supavisor transaction mode for runtime.** Runtime uses port 6543 with unnamed
+      parameterized queries and a bounded 20-connection role. Migration/admin uses the session endpoint
+      on 5432 with a separate role limited to two connections. TLS CA verification and server-side SSL
+      enforcement are mandatory; plaintext connections were explicitly rejected after enforcement.
+- [x] **D4. Hand-rolled `FOR UPDATE SKIP LOCKED` queue.** The alternatives considered were:
+      - *Hand-rolled `FOR UPDATE SKIP LOCKED`* — selected. The live gate partitioned 24 jobs across
+        three workers exactly once; the subsequent two-hour run covered 3,150 submissions, bounded
+        retry/cancel, 52 forced reconnects and cleanup with zero duplicates or errors.
+      - *pg-boss 10.3.2* — passed its isolated live Supavisor enqueue/consume gate, but was not selected;
+        owning the existing lease/fencing semantics avoids a second queue model.
+      - *Graphile Worker 0.16.6* — rejected. Its isolated live job did not complete inside the acceptance
+        window and the explicit 60-second-poll probe confirmed the `LISTEN` fast-path was unavailable.
+- [x] **D5. Ownership confirmed.** `closdssdyuahxomxacju` belongs to OsbornModel's `portal-v2`; Research
+      remains separate because it is a distinct workload/security/failure-domain boundary, not because
+      it is a different product.
+- [x] **D6. Not applicable.** Candidate 2 was not purchased, so the Tencent CCN price question does not
+      gate this implementation.
+- [x] **D7. Independent restore required.** A PostgreSQL 17 data-only dump was restored into an
+      independent local database; all six table counts and logical digests plus the `corpus_docs`
+      identity sequence matched before production cutover.
 
 ---
 
-## 9. What could NOT be measured, and why
+## 9. Pre-implementation measurement limits (historical)
+
+This section records what the 2026-07-26 comparison could not establish. Items 1, 9, 11 and 14 were
+subsequently closed for the selected implementation by the dated live evidence in `docs/evidence/rm3/`; the remaining TencentDB
+and equivalent-capability cost limits stay historical because Candidate 2 was not provisioned.
 
 1. **Supavisor itself.** All pooling evidence is PgBouncer 1.24.1. Supavisor is a separate Elixir
    implementation and is the only pooler on Free/Nano. Extrapolation is an inference, labelled as such.
