@@ -1,9 +1,8 @@
-# Tencent Lighthouse — OsbornModel research-backend (RM-2 shadow)
+# Tencent Lighthouse — OsbornModel Research API production runtime
 
-These two files are the **byte-for-byte copies of what is actually running** on the
-Lighthouse host `lhins-hok407rj` (ap-singapore-3), captured after the shadow was
-brought up and verified. They live here for reproducibility; the authoritative
-copies remain on the host, on the LUKS2 volume:
+These files define the production runtime on Lighthouse host `lhins-hok407rj`
+(ap-singapore-3). The authoritative compose copy remains on the host's LUKS2
+volume; the repository copy is the reviewable, secret-free deployment contract:
 
 | Repo file | Host path |
 |---|---|
@@ -19,7 +18,8 @@ encrypted volume and is **not** in this repository and never will be.
 
 The point of that design is that `docker inspect` / `/var/lib/docker/containers/<id>/config.v2.json`
 — which live on the **unencrypted** system disk — contain only the mount *path*, never a
-value. Putting the same variables in compose `environment:` or using `docker run --env-file`
+value. The Supabase CA is public certificate material and is mounted separately,
+read-only. Putting the same variables in compose `environment:` or using `docker run --env-file`
 would write every secret into that file and make the LUKS volume decorative.
 
 ## Host preconditions the files assume
@@ -30,6 +30,10 @@ would write every secret into that file and make the LUKS volume decorative.
   `node` = uid 1000 / gid 1000, so the group bit is what lets it read the file.
   The `0700` directory above it means no host user can traverse to it — only root
   and the container (through the bind mount, which the daemon opens as root).
+- `secrets/prod-ca-2021.crt` is `0640 root:1000` and mounted read-only. Production
+  refuses PostgreSQL startup if the CA path is absent.
+- `secrets/postgres-migrator-password` is `0600 root:root`. It is used only for
+  controlled migration/backup/restore work and is never mounted into the runtime container.
 - `/var/lib/osbornmodel/data` is `0700` owned by uid/gid 1000 so the container can
   write `research.db` onto the encrypted volume.
 - Docker's DNAT runs **before** ufw, so the `127.0.0.1:` prefix on the port mapping is

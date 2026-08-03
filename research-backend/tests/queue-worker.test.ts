@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Db } from "../src/db";
-import type { Lease, QueueAdapter } from "../src/queue/port";
+import type { AsyncQueueAdapter, Lease, QueueAdapter } from "../src/queue/port";
 import { createSqliteQueue } from "../src/queue/sqlite-queue";
 import { QueueWorkerPool } from "../src/queue/worker";
 
@@ -150,6 +150,49 @@ describe("QueueWorkerPool", () => {
     await sleep(150);
     expect(q.get("j1")?.state).toBe("queued");
     expect(q.get("j1")?.attempts).toBe(0);
+  });
+
+  it("异步 claim 若在 drain 完成后才返回，必须归还刚取得的租约且不启动任务", async () => {
+    q.enqueue({ jobId: "j1", payload: "p" });
+    let claimStarted!: () => void;
+    const started = new Promise<void>((resolve) => { claimStarted = resolve; });
+    let releaseClaim!: () => void;
+    const claimGate = new Promise<void>((resolve) => { releaseClaim = resolve; });
+    let ran = false;
+    const asyncQueue: AsyncQueueAdapter = {
+      enqueue: async (input) => q.enqueue(input),
+      claim: async (owner, leaseMs) => {
+        claimStarted();
+        await claimGate;
+        return q.claim(owner, leaseMs);
+      },
+      heartbeat: async (leaseId, extendMs) => q.heartbeat(leaseId, extendMs),
+      holdsLease: async (leaseId) => q.holdsLease(leaseId),
+      complete: async (leaseId) => q.complete(leaseId),
+      fail: async (leaseId, error) => q.fail(leaseId, error),
+      cancel: async (jobId) => q.cancel(jobId),
+      recoverExpiredLeases: async () => q.recoverExpiredLeases(),
+      releaseOwned: async (owner) => q.releaseOwned(owner),
+      get: async (jobId) => q.get(jobId),
+      stats: async () => q.stats(),
+      purgeTerminal: async (before) => q.purgeTerminal(before),
+    };
+    const pool = new QueueWorkerPool({
+      queue: asyncQueue,
+      owner: "pool",
+      concurrency: 1,
+      pollMs: 5_000,
+      run: async () => { ran = true; return { status: "done" }; },
+    });
+    pools.push(pool);
+    pool.start();
+    await started;
+
+    await pool.drain(0);
+    releaseClaim();
+    await waitFor(() => q.get("j1")?.state === "queued" && q.get("j1")?.attempts === 1, 2_000, "迟到租约被归还");
+    expect(ran).toBe(false);
+    expect(pool.inFlightCount).toBe(0);
   });
 
   it("notify 立即唤醒轮询（入队后无需等待一个完整 poll 周期）", async () => {

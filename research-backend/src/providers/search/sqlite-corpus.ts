@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import type { SqliteJobStorage } from "../../storage/sqlite";
 import type { SearchOpts, SearchProvider, SearchResult } from "../types";
 import { hostnameOf } from "./authoritative";
-import type { CorpusSearch } from "./corpus-port";
+import type { CorpusSearch, CorpusSearchLike } from "./corpus-port";
 
 interface CorpusDocRow {
   id: number;
@@ -148,9 +148,9 @@ export function createSqliteCorpus(storage: SqliteJobStorage): SqliteCorpusSearc
 export class ResearchStoreProvider implements SearchProvider {
   name = "research-store";
 
-  constructor(private store: CorpusSearch) {}
+  constructor(private store: CorpusSearchLike) {}
 
   async search(query: string, opts?: SearchOpts): Promise<SearchResult[]> {
-    return this.store.search(query, opts?.maxResults ?? 5);
+    return await this.store.search(query, opts?.maxResults ?? 5);
   }
 }

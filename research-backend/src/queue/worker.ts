@@ -13,12 +13,13 @@
 // 或排水宽限用尽时立即 abort，run() 必须把这个 signal 一路传下去并在每个写点之前检查
 // （见 pipeline/run.ts）。这是尽力而为的协作式取消：signal 触发到任务体真的停下之间
 // 仍有一小段窗口，at-least-once 语义下这段窗口的重复写是被允许的（结果都是 upsert）。
-import type { Lease, QueueAdapter } from "./port";
+import type { Lease, QueueAdapterLike } from "./port";
+import type { MaybePromise } from "../maybe-promise";
 
 export type RunResult = { status: "done" } | { status: "failed"; error: string };
 
 export interface QueueWorkerPoolOptions {
-  queue: QueueAdapter;
+  queue: QueueAdapterLike;
   /**
    * 执行任务体。抛异常等同于 { status: "failed" }。必须可重复执行。
    * signal 在租约丢失或排水宽限用尽时触发 —— 收到之后不得再写任何业务数据。
@@ -33,11 +34,11 @@ export interface QueueWorkerPoolOptions {
   heartbeatMs?: number;
   /** 空转轮询间隔。入队方应当调用 notify() 立即唤醒，轮询只是兜底。 */
   pollMs?: number;
-  onDone?: (lease: Lease) => void;
+  onDone?: (lease: Lease) => MaybePromise<unknown>;
   /** 提交时发现租约已失效：本次执行的结果被丢弃，绝不当成成功或失败上报。 */
-  onStale?: (lease: Lease) => void;
-  onRetry?: (lease: Lease, nextRunAt: number, error: string) => void;
-  onDeadLetter?: (lease: Lease, error: string) => void;
+  onStale?: (lease: Lease) => MaybePromise<unknown>;
+  onRetry?: (lease: Lease, nextRunAt: number, error: string) => MaybePromise<unknown>;
+  onDeadLetter?: (lease: Lease, error: string) => MaybePromise<unknown>;
   onError?: (e: unknown, ctx: string) => void;
 }
 
@@ -54,6 +55,8 @@ export class QueueWorkerPool {
   private started = false;
   private draining = false;
   private drainPromise: Promise<void> | null = null;
+  private pumping = false;
+  private pumpRequested = false;
 
   constructor(opts: QueueWorkerPoolOptions) {
     this.o = opts;
@@ -80,13 +83,14 @@ export class QueueWorkerPool {
   start(): void {
     if (this.draining || this.started) return;
     this.started = true;
-    this.pump();
+    void this.pump();
   }
 
   /** 入队之后立刻唤醒，省掉一个轮询周期的延迟。排水后为空操作。 */
   notify(): void {
     if (!this.started || this.draining) return;
-    this.pump();
+    this.pumpRequested = true;
+    void this.pump();
   }
 
   private schedule(): void {
@@ -94,25 +98,49 @@ export class QueueWorkerPool {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
-      this.pump();
+      void this.pump();
     }, this.pollMs);
     this.timer.unref?.();
   }
 
-  private pump(): void {
+  private async pump(): Promise<void> {
     if (!this.started || this.draining) return;
-    while (this.inFlight.size < this.o.concurrency) {
-      let lease: Lease | undefined;
-      try {
-        lease = this.o.queue.claim(this.o.owner, this.leaseMs);
-      } catch (e) {
-        this.o.onError?.(e, "claim");
-        break;
-      }
-      if (!lease) break;
-      this.dispatch(lease);
+    if (this.pumping) {
+      this.pumpRequested = true;
+      return;
     }
-    this.schedule();
+    this.pumping = true;
+    try {
+      do {
+        this.pumpRequested = false;
+        while (this.inFlight.size < this.o.concurrency) {
+          let lease: Lease | undefined;
+          try {
+            lease = await this.o.queue.claim(this.o.owner, this.leaseMs);
+          } catch (e) {
+            this.o.onError?.(e, "claim");
+            break;
+          }
+          if (!lease) break;
+          // PostgreSQL claim is asynchronous. A shutdown can begin while the
+          // query is in flight, after drain() has already observed no local
+          // work and released this owner's then-current leases. Re-check after
+          // the await and return any just-acquired lease before dispatching it.
+          if (this.draining) {
+            try {
+              await this.o.queue.releaseOwned(this.o.owner);
+            } catch (e) {
+              this.o.onError?.(e, "claim-during-drain");
+            }
+            break;
+          }
+          this.dispatch(lease);
+        }
+      } while (this.pumpRequested && !this.draining);
+    } finally {
+      this.pumping = false;
+      this.schedule();
+    }
   }
 
   private dispatch(lease: Lease): void {
@@ -128,20 +156,27 @@ export class QueueWorkerPool {
       ac.abort();
       this.o.onError?.(new Error(`lease lost for ${lease.jobId}: ${why}`), "heartbeat");
     };
+    let heartbeatRunning = false;
     const hb = setInterval(() => {
-      try {
-        if (this.o.queue.heartbeat(lease.leaseId, this.leaseMs)) {
-          lastConfirmed = Date.now();
-          return;
+      if (heartbeatRunning || ac.signal.aborted) return;
+      heartbeatRunning = true;
+      void (async () => {
+        try {
+          if (await this.o.queue.heartbeat(lease.leaseId, this.leaseMs)) {
+            lastConfirmed = Date.now();
+            return;
+          }
+          // 租约已丢（过期被接管 / 任务被取消）。已经发出的网络副作用收不回来，
+          // 但必须立刻叫停任务体，否则它会继续往业务表里写、把新 owner 的结果盖掉。
+          loseLease("heartbeat rejected");
+        } catch (e) {
+          this.o.onError?.(e, "heartbeat");
+          // 异常本身不等于失租（可能只是一次连接抖动）；但持续无法确认就等于失租。
+          if (Date.now() - lastConfirmed >= this.leaseMs) loseLease("heartbeat unconfirmed for a full lease");
+        } finally {
+          heartbeatRunning = false;
         }
-        // 租约已丢（过期被接管 / 任务被取消）。已经发出的网络副作用收不回来，
-        // 但必须立刻叫停任务体，否则它会继续往业务表里写、把新 owner 的结果盖掉。
-        loseLease("heartbeat rejected");
-      } catch (e) {
-        this.o.onError?.(e, "heartbeat");
-        // 异常本身不等于失租（可能只是一次写锁抖动）；但**持续**无法确认就等于失租。
-        if (Date.now() - lastConfirmed >= this.leaseMs) loseLease("heartbeat unconfirmed for a full lease");
-      }
+      })();
     }, this.heartbeatMs);
     hb.unref?.();
     this.inFlight.set(lease.jobId, { hb, ac });
@@ -155,27 +190,28 @@ export class QueueWorkerPool {
         const t = this.inFlight.get(lease.jobId);
         if (t) clearInterval(t.hb);
         this.inFlight.delete(lease.jobId);
-        this.pump();
+        this.pumpRequested = true;
+        void this.pump();
       });
   }
 
-  private settle(lease: Lease, result: RunResult): void {
+  private async settle(lease: Lease, result: RunResult): Promise<void> {
     // 提交结果必须被检查：租约在执行期间可能已经失效（被接管/被取消），
     // 那样这次执行的结论就作废了，绝不能当成成功或失败上报出去
     // （codex review round 1 的 P1：原来 complete() 的返回值被丢弃，
     //  一个已被取消的任务也会触发 onDone）。
     if (result.status === "done") {
-      if (this.o.queue.complete(lease.leaseId) === "stale-lease") {
-        this.o.onStale?.(lease);
+      if ((await this.o.queue.complete(lease.leaseId)) === "stale-lease") {
+        await this.o.onStale?.(lease);
         return;
       }
-      this.o.onDone?.(lease);
+      await this.o.onDone?.(lease);
       return;
     }
-    const outcome = this.o.queue.fail(lease.leaseId, result.error);
-    if (outcome.outcome === "retry") this.o.onRetry?.(lease, outcome.nextRunAt, result.error);
-    else if (outcome.outcome === "dead-letter") this.o.onDeadLetter?.(lease, result.error);
-    else this.o.onStale?.(lease);
+    const outcome = await this.o.queue.fail(lease.leaseId, result.error);
+    if (outcome.outcome === "retry") await this.o.onRetry?.(lease, outcome.nextRunAt, result.error);
+    else if (outcome.outcome === "dead-letter") await this.o.onDeadLetter?.(lease, result.error);
+    else await this.o.onStale?.(lease);
   }
 
   /**
@@ -204,7 +240,7 @@ export class QueueWorkerPool {
       this.inFlight.clear();
       try {
         // 只会命中仍处于 leased 且属于本实例的条目：已经跑完提交掉的不受影响。
-        this.o.queue.releaseOwned(this.o.owner);
+        await this.o.queue.releaseOwned(this.o.owner);
       } catch (e) {
         this.o.onError?.(e, "drain");
       }

@@ -1,6 +1,7 @@
 // RM-2 Task 2（plan §6 Step 3）：研究沉淀库检索端口（corpus-search port）。
 // 只有查询与健康契约，不允许出现任何 SQLite / FTS5 实现细节；
-// 唯一实现在 ./sqlite-corpus.ts。业务代码（index.ts / router 注线）面向本端口。
+// SQLite 与 PostgreSQL 实现分别在 ./sqlite-corpus.ts 与 ./postgres-corpus.ts；
+// 业务代码（index.ts / router 注线）只面向本端口。
 import type { SearchResult } from "../types";
 
 export interface CorpusSearch {
@@ -19,3 +20,12 @@ export interface CorpusSearch {
   /** 端口健康检查：底层索引可查询才返回；失败让异常向上抛。 */
   health(): { ok: true; backend: "sqlite-fts5" };
 }
+
+export interface AsyncCorpusSearch {
+  search(query: string, maxResults: number): Promise<SearchResult[]>;
+  ingest(results: SearchResult[], topic: string): Promise<number>;
+  count(): Promise<number>;
+  health(): Promise<{ ok: true; backend: "postgres-pg-trgm" }>;
+}
+
+export type CorpusSearchLike = CorpusSearch | AsyncCorpusSearch;

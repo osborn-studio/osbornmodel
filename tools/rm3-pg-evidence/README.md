@@ -6,7 +6,10 @@ This package is **not part of the product**. It is never built, never deployed, 
 by `research-backend` or `portal-v2`. It exists so the measurements in
 `docs/evidence/rm3/` can be reproduced and audited.
 
-Both scripts refuse to run against anything that is not `127.0.0.1` / `localhost`.
+The original parity and queue scripts refuse to run against anything that is not
+`127.0.0.1` / `localhost`. The production-gate script is separately allowlisted to the
+dedicated OsbornModel Research project, its migrator role, and Supavisor port 6543; it
+creates and removes only `rm3_gate_*` schemas and never emits a connection string.
 
 ## Scripts
 
@@ -14,6 +17,7 @@ Both scripts refuse to run against anything that is not `127.0.0.1` / `localhost
 |---|---|---|
 | `npm run parity` | `docs/evidence/rm3/pg-fts-parity.json` | The frozen 17-query FTS5 baseline replayed against five PostgreSQL full-text strategies, plus a CJK substring diagnostic and index-usability probes. |
 | `npm run queue` | `docs/evidence/rm3/queue-compat.json` | pg-boss, Graphile Worker and a hand-rolled `FOR UPDATE SKIP LOCKED` queue across direct, session-pooled and transaction-pooled endpoints, plus the underlying primitives. |
+| `npm run supavisor:live` | `docs/evidence/rm3/2026-08-03-supavisor-library-gate.json` | The same three pinned queue choices against the approved project's real Supavisor transaction pooler, including a Graphile `LISTEN/NOTIFY` diagnostic. Requires `RM3_SUPAVISOR_MIGRATOR_URL` and `RM3_SUPAVISOR_CA_PATH`. |
 
 Env overrides: `PGURL`, `PARITY_OUT`, `PG_IMAGE_DIGEST`.
 

@@ -20,6 +20,11 @@ export interface Config {
   port: number;
   backendApiKey: string;
   dbPath: string;
+  storageBackend: "sqlite" | "postgres";
+  /** Runtime-only URL; production points at Supavisor transaction mode (6543). */
+  databaseUrl?: string;
+  databaseCaPath?: string;
+  databasePoolMax: number;
   /** RM-2：生产模式（NODE_ENV=production，容器内由 Dockerfile 固定）。 */
   production: boolean;
   /** RM-2：挂载数据根（DATA_ROOT，默认 /var/lib/osbornmodel）。 */
@@ -55,8 +60,20 @@ export function loadConfig(env: Env = process.env): Config {
   // 强制路径落在挂载数据根之内，拒绝 :memory: —— 见 db-path-guard.ts（ADR-RM-003 单写者约束）。
   const production = env.NODE_ENV === "production";
   const dataRoot = env.DATA_ROOT ?? DEFAULT_DATA_ROOT;
+  const storageBackend = env.RESEARCH_STORAGE_BACKEND ?? "sqlite";
+  if (storageBackend !== "sqlite" && storageBackend !== "postgres") {
+    throw new Error("RESEARCH_STORAGE_BACKEND 必须是 sqlite 或 postgres");
+  }
   const rawDbPath = env.DATABASE_PATH ?? env.DB_PATH ?? "./data/research.db";
-  const dbPath = production ? resolveProductionDbPath(rawDbPath, dataRoot) : rawDbPath;
+  const dbPath = production && storageBackend === "sqlite" ? resolveProductionDbPath(rawDbPath, dataRoot) : rawDbPath;
+  const databaseUrl = env.RESEARCH_DATABASE_URL || undefined;
+  const databaseCaPath = env.RESEARCH_DATABASE_CA_PATH || undefined;
+  if (storageBackend === "postgres" && !databaseUrl) {
+    throw new Error("RESEARCH_STORAGE_BACKEND=postgres 需要 RESEARCH_DATABASE_URL");
+  }
+  if (production && storageBackend === "postgres" && !databaseCaPath) {
+    throw new Error("生产 RESEARCH_STORAGE_BACKEND=postgres 需要 RESEARCH_DATABASE_CA_PATH");
+  }
 
   const provider = (prefix: string, defModel: string): ProviderConfig => ({
     provider: env[`${prefix}_PROVIDER`] ?? "mock",
@@ -69,6 +86,10 @@ export function loadConfig(env: Env = process.env): Config {
     port: Number(env.PORT ?? 8990),
     backendApiKey,
     dbPath,
+    storageBackend,
+    databaseUrl,
+    databaseCaPath,
+    databasePoolMax: Math.max(1, Math.min(20, Number(env.RESEARCH_DATABASE_POOL_MAX ?? 6))),
     production,
     dataRoot,
     jobTimeoutMs: Number(env.JOB_TIMEOUT_MS ?? 30 * 60_000),

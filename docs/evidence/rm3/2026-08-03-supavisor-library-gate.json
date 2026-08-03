@@ -1,0 +1,51 @@
+{
+  "generatedAtUtc": "2026-08-03T10:26:49.449Z",
+  "target": {
+    "projectRef": "xwawomhbenqjexuqiniv",
+    "region": "ap-southeast-1",
+    "pooler": "Supavisor transaction mode",
+    "port": 6543,
+    "tls": "CA verified; rejectUnauthorized=true",
+    "credential": "independent osbornmodel_migrator role (secret omitted)",
+    "connectionLimit": "temporarily raised from 2 to 12 for the comparative concurrency gate; restored immediately after"
+  },
+  "pinnedVersions": {
+    "pg": "8.16.3",
+    "pgBoss": "10.3.2",
+    "graphileWorker": "0.16.6",
+    "node": "v22.23.1"
+  },
+  "verdict": "PASS_WITH_GRAPHILE_REJECTED",
+  "selectedImplementation": "hand-rolled FOR UPDATE SKIP LOCKED",
+  "acceptanceRule": "all pinned candidates must be measured and the selected hand-rolled implementation must preserve its queue semantics; incompatible alternatives are rejected, not hidden",
+  "results": [
+    {
+      "library": "pg-boss",
+      "version": "10.3.2",
+      "outcome": "pass",
+      "elapsedMs": 8152,
+      "detail": "started, migrated its isolated schema, enqueued and consumed through Supavisor transaction mode"
+    },
+    {
+      "library": "graphile-worker",
+      "version": "0.16.6",
+      "outcome": "fail",
+      "elapsedMs": 51824,
+      "detail": "job was not consumed within 15 seconds"
+    },
+    {
+      "library": "graphile-worker notify fast-path",
+      "version": "0.16.6",
+      "outcome": "expected-degradation",
+      "elapsedMs": 48142,
+      "detail": "job was not consumed inside the 10-second window with polling set to 60 seconds; LISTEN/NOTIFY fast-path is unavailable"
+    },
+    {
+      "library": "hand-rolled FOR UPDATE SKIP LOCKED",
+      "version": "pg@8.16.3",
+      "outcome": "pass",
+      "elapsedMs": 17909,
+      "detail": "24 jobs partitioned exactly once across 3 concurrent workers through Supavisor transaction mode"
+    }
+  ]
+}

@@ -6,7 +6,8 @@
   "description": "ADR-RM-006 evidence harness: PostgreSQL FTS parity + durable-queue library compatibility. Local-only, never deployed.",
   "scripts": {
     "parity": "tsx src/parity.ts",
-    "queue": "tsx src/queue-compat.ts"
+    "queue": "tsx src/queue-compat.ts",
+    "supavisor:live": "tsx src/supavisor-live.ts"
   },
   "dependencies": {
     "pg": "8.16.3",

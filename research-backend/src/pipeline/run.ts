@@ -1,4 +1,4 @@
-import type { JobStorage } from "../db";
+import type { JobStorageLike } from "../storage/port";
 import type { LlmProvider, SearchProvider } from "../providers/types";
 import type { Entity } from "./entity";
 import { assembleReport } from "./report";
@@ -8,7 +8,7 @@ import { verifySection, type VerifyResult } from "./verify";
 import { getTask } from "../tasks/registry";
 
 export interface PipelineDeps {
-  db: JobStorage;
+  db: JobStorageLike;
   primary: LlmProvider;
   verifier: LlmProvider;
   search: SearchProvider | undefined;
@@ -34,7 +34,7 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
   const { db, primary, verifier, search } = deps;
   const now = deps.now ?? Date.now;
   const deadline = now() + deps.jobTimeoutMs;
-  const job = db.getJob(jobId);
+  const job = await db.getJob(jobId);
   if (!job) return;
 
   /** 租约还在自己手里吗？false 表示本次执行的写权已经被收回，必须立刻收手。 */
@@ -43,7 +43,7 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
   if (lost()) return;
 
   try {
-    db.updateJob(jobId, { status: "running", stage: "plan" });
+    await db.updateJob(jobId, { status: "running", stage: "plan" });
     const task = getTask(job.task_type);
     if (!task) throw new Error(`未知研究任务类型：${job.task_type}`);
     const input = job.input_json ? (JSON.parse(job.input_json) as Record<string, unknown>) : {};
@@ -58,7 +58,7 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
     };
 
     if (lost()) return;
-    db.updateJob(jobId, { stage: "research" });
+    await db.updateJob(jobId, { stage: "research" });
     const drafts: SectionDraft[] = [];
     for (const plan of plans) {
       if (lost()) return;
@@ -78,15 +78,15 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       }
       drafts.push(draft);
       if (lost()) return;
-      db.saveSection({
+      await db.saveSection({
         job_id: jobId, idx: draft.idx, title: draft.title, draft_md: draft.draftMd,
         verify_status: null, verify_notes: null, citations_json: JSON.stringify(draft.citations),
       });
-      db.updateJob(jobId, { progress: drafts.length });
+      await db.updateJob(jobId, { progress: drafts.length });
     }
 
     if (lost()) return;
-    db.updateJob(jobId, { stage: "verify" });
+    await db.updateJob(jobId, { stage: "verify" });
     const verified: Array<SectionDraft & { verify: VerifyResult }> = [];
     for (const draft of drafts) {
       if (lost()) return;
@@ -102,14 +102,14 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       }
       verified.push({ ...draft, verify: v });
       if (lost()) return;
-      db.saveSection({
+      await db.saveSection({
         job_id: jobId, idx: draft.idx, title: draft.title, draft_md: draft.draftMd,
         verify_status: v.status, verify_notes: v.notes, citations_json: JSON.stringify(draft.citations),
       });
     }
 
     if (lost()) return;
-    db.updateJob(jobId, { stage: "report" });
+    await db.updateJob(jobId, { stage: "report" });
     const html = assembleReport({
       title: report.title,
       subtitle: report.subtitle,
@@ -118,11 +118,11 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
       generatedAt: new Date(now()).toISOString().slice(0, 10),
     });
     if (lost()) return;
-    db.saveReport(jobId, html);
-    db.updateJob(jobId, { status: "done", stage: "report", progress: plans.length });
+    await db.saveReport(jobId, html);
+    await db.updateJob(jobId, { status: "done", stage: "report", progress: plans.length });
   } catch (e) {
     // 已经失去写权时连"失败"都不许写：那是新 owner 的地盘。
     if (lost()) return;
-    db.updateJob(jobId, { status: "failed", error: msg(e) });
+    await db.updateJob(jobId, { status: "failed", error: msg(e) });
   }
 }

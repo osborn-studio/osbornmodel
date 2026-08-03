@@ -1,6 +1,6 @@
 // RM-2 Task 2（plan §6 Step 2）：存储端口（JobStorage port）。
 // 这里只有类型与契约，不允许出现任何底层数据库驱动细节；
-// 唯一实现在 ./sqlite.ts。业务代码一律面向本端口编程。
+// SQLite 与 PostgreSQL 实现分别在 ./sqlite.ts 与 ./postgres.ts；业务代码一律面向本端口。
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface JobRow {
@@ -78,3 +78,26 @@ export interface JobStorage {
   transaction<T>(fn: () => T): T;
   health(): { ok: true; backend: "sqlite" };
 }
+
+/**
+ * RM-3B PostgreSQL implementation. The SQLite bridge remains synchronous so its
+ * contract tests keep exercising the exact RM-3A semantics; hosted PostgreSQL is
+ * necessarily asynchronous. Runtime code consumes JobStorageLike and awaits both.
+ */
+export interface AsyncJobStorage {
+  createResearchJob(taskType: string, title: string, inputJson: string, ownerId?: string | null): Promise<JobRow>;
+  createJob(company: string, notes?: string): Promise<JobRow>;
+  getJob(id: string): Promise<JobRow | undefined>;
+  listJobs(taskType?: string, limit?: number, ownerId?: string): Promise<JobRow[]>;
+  listUnfinishedJobs(): Promise<JobRow[]>;
+  updateJob(id: string, patch: JobPatch): Promise<void>;
+  saveSection(section: SectionRow): Promise<void>;
+  listSections(jobId: string): Promise<SectionRow[]>;
+  saveReport(jobId: string, html: string): Promise<void>;
+  getReport(jobId: string): Promise<string | undefined>;
+  saveFreshDataRun(run: FreshDataRunInput): Promise<FreshDataRunRow>;
+  listFreshDataRuns(entity?: string, limit?: number): Promise<FreshDataRunRow[]>;
+  health(): Promise<{ ok: true; backend: "postgres" }>;
+}
+
+export type JobStorageLike = JobStorage | AsyncJobStorage;

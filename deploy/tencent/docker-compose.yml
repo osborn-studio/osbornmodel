@@ -1,16 +1,16 @@
-# RM-2 Task 6 —— OsbornModel research-backend, Tencent Lighthouse SHADOW.
+# OsbornModel Research API —— Tencent Lighthouse production runtime.
 #
-# 这份文件刻意住在宿主的加密卷上（/var/lib/osbornmodel/compose/），而不是仓库里：
-# 仓库副本要等 shadow 被证明之后再入库（deploy/tencent/）。
+# 宿主权威副本位于加密卷 `/var/lib/osbornmodel/compose/`；本文件是 shadow 通过后
+# 纳入代码评审的无密钥镜像，生产变更后两份必须保持一致。
 #
 # 密钥：**一个都不在这里**。容器入口自己读 /run/secrets/backend.env（只读挂载），
 # 所以 /var/lib/docker/.../config.v2.json（未加密系统盘）里一个密钥值都不会出现。
 # 下面 environment: 里只有非密钥（路径），它们出现在 docker inspect 里是好事。
-name: osbornmodel-shadow
+name: osbornmodel-research
 
 services:
   research-backend:
-    image: osbornmodel-research-backend:e4410fc
+    image: osbornmodel-research-backend:f1c2f14
     container_name: osbornmodel-research-backend
     restart: unless-stopped
 
@@ -20,18 +20,17 @@ services:
       - "127.0.0.1:8990:8990"
 
     networks:
-      - osbornmodel-shadow
+      - osbornmodel-research
 
-    # 非密钥。DATABASE_PATH 必须显式给：镜像 ENV 把它钉在 /var/lib/osbornmodel/research.db，
-    # 而 config.ts 里 DATABASE_PATH 优先于密钥文件里的 legacy DB_PATH ——
-    # 不覆盖的话数据库会落到容器可写层（未加密、重建即丢），而不是加密卷。
-    # 这里的值与密钥文件里的 DB_PATH 是同一条路径，无歧义。
+    # DATABASE_PATH 与数据卷保留给经过验证的 SQLite 回滚快照；正常生产读写由
+    # 加密卷上的 backend.env 选择 PostgreSQL。数据库 URL 绝不进入 compose 或 docker inspect。
     environment:
       DATABASE_PATH: /var/lib/osbornmodel/data/research.db
       SECRETS_ENV_FILE: /run/secrets/backend.env
 
     volumes:
       - /var/lib/osbornmodel/secrets/backend.env:/run/secrets/backend.env:ro
+      - /var/lib/osbornmodel/secrets/prod-ca-2021.crt:/run/secrets/prod-ca-2021.crt:ro
       - /var/lib/osbornmodel/data:/var/lib/osbornmodel/data
 
     # 7.5 GiB 的机器上还住着 work-monitor 与 fove-app：给后端封顶，
@@ -52,5 +51,5 @@ services:
         max-file: "3"
 
 networks:
-  osbornmodel-shadow:
-    name: osbornmodel-shadow
+  osbornmodel-research:
+    name: osbornmodel-research

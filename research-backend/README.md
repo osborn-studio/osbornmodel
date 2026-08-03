@@ -27,16 +27,17 @@ OsbornModel 研究后端(diligence/research jobs、search、pitch、generic DCF)
 
 ## 运行
 
-launchd `com.refundai.backend` → `ops/backend.sh` → `node --import tsx src/index.ts`(:8990)。
-日志:`/tmp/refundai-backend.log`。重启:
-
-```bash
-launchctl kickstart -k gui/$(id -u)/com.refundai.backend
-```
+生产运行在 Tencent Cloud Singapore 的隔离容器中，稳定入口为
+`https://research-api.osbornmodel.com`。Mac launchd 与 quick tunnel 已退役，不能作为日常
+启动或回滚路径。本地开发使用 `npm run dev`；生产发布与回滚见
+[`DEPLOY.md`](DEPLOY.md) 和
+[`../docs/runbooks/rm3b-postgres-cutover.md`](../docs/runbooks/rm3b-postgres-cutover.md)。
 
 ## 任务队列(RM-3A,ADR-RM-005 方案 C)
 
-队列是**持久化**的:任务落在同一个 SQLite 库的 `job_queue` 表里。
+队列是**持久化**的：任务与业务数据落在同一个事务数据库的 `job_queue` 表里。
+生产使用独立的 OsbornModel Research PostgreSQL 项目；SQLite 适配器继续用于本地开发、
+回滚快照与兼容性测试。
 `POST /jobs` 返回的瞬间任务已经落盘,重启/断电/`kill -9` 都不会丢。
 (RM-3A 之前是进程内存态,并且每次启动都调 `failInterrupted()` 把所有
 queued/running 任务写死成"服务重启,任务中断,请重新提交"——一次部署就报废
@@ -59,7 +60,8 @@ queued/running 任务写死成"服务重启,任务中断,请重新提交"——�
 - **启动对账**:接住 RM-3A 之前留下的历史 queued/running 行,一律收编回队列。
   **对账永远不判失败**(重跑安全,静默判死用户任务不安全);单次收编有上限,
   超出的原样留到下次启动。
-- 运维排查:`sqlite3 $DATABASE_PATH "select job_id,state,attempts,last_error from job_queue"`。
+- 生产运维只使用独立 migrator/session 凭据执行只读检查；runtime 始终走 Supavisor
+  transaction mode，代码禁止命名 prepared statement。不得把数据库 URL 作为命令参数或写入日志。
 
 | 环境变量 | 默认 | 含义 |
 |---|---|---|

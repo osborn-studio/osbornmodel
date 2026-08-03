@@ -96,7 +96,7 @@ jobs:
                 `- Run: ${runUrl}`,
                 '- Runbook: `docs/runbooks/research-backend-service-status.md`',
                 '',
-                'Do not repoint production to the Mac. Follow the cloud rollback runbook and reverse-sync requirement.',
+                'Do not repoint production to the Mac or stale SQLite. Follow the PostgreSQL repair/restore runbook.',
               ].join('\n');
 
               if (incident) {
