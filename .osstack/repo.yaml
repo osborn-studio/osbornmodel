@@ -6,9 +6,9 @@ product: OsbornModel
 role: core_product
 priority: 100
 default_branch: main
-# Local equivalent of the Portal GitHub Actions gate.
-verify_command: "cd portal-v2 && npm run lint && npm run build && npm test"
-build_command: "cd portal-v2 && npm run build"
+# Local equivalent of the Portal and Research API GitHub Actions gates.
+verify_command: "cd portal-v2 && npm run lint && npm run build && npm test && cd ../research-backend && npm run build && npm test"
+build_command: "cd portal-v2 && npm run build && cd ../research-backend && npm run build"
 # Staging = Vercel preview deployments (automatic per-branch).
 staging_command: "cd portal-v2 && npx vercel deploy"
 # Canonical production: Vercel Portal plus Tencent Cloud Research API. The

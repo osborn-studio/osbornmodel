@@ -1,8 +1,9 @@
 # RM-3 evidence pack (ADR-RM-006)
 
-Everything in this directory was produced locally on 2026-07-26/27. **No production database was
-contacted, no resource was provisioned, and no money was spent.** The Tencent Cloud calls were
-read-only `Describe*` only.
+The baseline comparison files were produced locally on 2026-07-26/27. The dated 2026-08-03 files are
+live acceptance evidence from the dedicated `OsbornModel Research` Supabase project and the Tencent
+production cutover. Evidence contains identifiers, counts, digests and sanitized outcomes only; it
+never contains database passwords, bearer tokens, provider keys, corpus text or report content.
 
 ## Files
 
@@ -15,6 +16,13 @@ read-only `Describe*` only.
 | `queue-compat.json` | 3 | Measured pg-boss / Graphile Worker / hand-rolled queue behaviour across direct, session-pooled and transaction-pooled endpoints. |
 | `tencent-readonly-probe.json` | 4 | Facts about the Tencent ap-singapore account from read-only `tccli Describe*`. |
 | `supabase-image-extensions.json` | 5 | Which FTS extensions the official Supabase Postgres image actually ships, measured from the image. |
+| `2026-08-03-supavisor-library-gate.json` | RM-3B 1–2 | Pinned pg-boss, Graphile Worker and hand-rolled queue results through the real Supavisor transaction endpoint. |
+| `2026-08-03-supabase-security-gate.json` | RM-3B 7–10 | TLS, separate least-privilege roles, RLS, policy and anon/authenticated denial evidence. |
+| `2026-08-03-supavisor-2h-sustain.json` | RM-3B 3–6 | Two-hour multi-worker lease/retry/cancel/reconnect endurance run plus independent cleanup verification. |
+| `2026-08-03-sqlite-postgres-migration.json` | RM-3B migration | Final SQLite backup identity, six-table counts and logical digests verified inside one serializable migration. |
+| `2026-08-03-real-corpus-parity.json` | RM-3B search | Final production corpus parity, short-CJK probes, trigram-index use and latency. Query text is omitted. |
+| `2026-08-03-postgres-restore-drill.json` | RM-3B 11 | Data-only dump restored into an independent local PostgreSQL 17 database and compared by six-table digests. |
+| `2026-08-03-postgres-cutover.md` | RM-3B closeout | Freeze, shadow, production, rollback and independent public-check ledger. |
 
 ## How the fixture is frozen (Deliverable 1)
 

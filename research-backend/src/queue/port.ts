@@ -1,8 +1,8 @@
 // RM-3A（ADR-RM-005 方案 C）：持久化任务队列端口（QueueAdapter）。
 //
 // 本文件只有类型与契约，不含任何数据库驱动细节 —— 与 storage/port.ts 同一风格。
-// 现阶段唯一实现是 ./sqlite-queue.ts；RM-3B 引入 PostgreSQL 时业务层与 worker 池
-// 一行都不用改，只换一个实现。业务代码一律面向本端口编程。
+// SQLite 与 PostgreSQL 实现分别在 ./sqlite-queue.ts 与 ./postgres-queue.ts；
+// 业务层与 worker 池只面向本端口。
 //
 // ── 交付语义（必须原样理解，别自行加戏）─────────────────────────────────────
 // **at-least-once + 幂等提交**。任务体（网络请求 / LLM 调用）可能被合法地执行

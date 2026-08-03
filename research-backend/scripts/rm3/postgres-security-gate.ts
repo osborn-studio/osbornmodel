@@ -42,6 +42,21 @@ async function main(): Promise<void> {
       authorizationError: stream?.authorizationError ? String(stream.authorizationError).split("\n", 1)[0] : null,
       protocol: stream?.getProtocol?.() ?? null,
     };
+    const plaintextClient = new pg.Client({
+      connectionString,
+      application_name: "osbornmodel-rm3b-plaintext-rejection-probe",
+      connectionTimeoutMillis: 10_000,
+      ssl: false,
+    });
+    let plaintextRejection = { rejected: false, reason: "connection unexpectedly succeeded" };
+    try {
+      await plaintextClient.connect();
+    } catch (error) {
+      const reason = safeError(error);
+      plaintextRejection = { rejected: /ssl.*required/i.test(reason), reason };
+    } finally {
+      await plaintextClient.end().catch(() => undefined);
+    }
     const identity = (await client.query<{
       current_user: string; database: string; server_side_ssl: boolean;
     }>(`SELECT current_user,current_database() AS database,
@@ -93,6 +108,7 @@ async function main(): Promise<void> {
     const runtimeAllowed = privilegeRows.filter((row) => row.role === "osbornmodel_runtime")
       .every((row) => row.schema_usage && row.select_priv && row.insert_priv && row.update_priv && row.delete_priv);
     const passed = identity.current_user === "osbornmodel_migrator" && clientTls.encrypted && clientTls.authorized &&
+      plaintextRejection.rejected &&
       noPower("osbornmodel_runtime", 20) && noPower("osbornmodel_migrator", 2) &&
       tables.length === TABLES.length && tables.every((table) => table.rls && table.owner === "osbornmodel_migrator") &&
       policies.length === TABLES.length && policies.every((policy) =>
@@ -105,6 +121,7 @@ async function main(): Promise<void> {
       identity: { currentUser: identity.current_user, database: identity.database },
       tls: {
         clientToPooler: clientTls,
+        plaintextConnection: plaintextRejection,
         rejectUnauthorized: true,
         serverSidePgStatSsl: identity.server_side_ssl,
         note: "Supavisor terminates the verified client TLS connection; pg_stat_ssl describes the pooler-to-Postgres hop.",
@@ -116,6 +133,7 @@ async function main(): Promise<void> {
       privilegeMatrix: privilegeRows,
       assertions: {
         separateLeastPrivilegeRoles: noPower("osbornmodel_runtime", 20) && noPower("osbornmodel_migrator", 2),
+        plaintextConnectionsRejected: plaintextRejection.rejected,
         allResearchTablesRls: tables.length === TABLES.length && tables.every((table) => table.rls),
         anonAndAuthenticatedDenied: denied,
         runtimeCrudAllowed: runtimeAllowed,

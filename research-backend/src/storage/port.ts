@@ -1,6 +1,6 @@
 // RM-2 Task 2（plan §6 Step 2）：存储端口（JobStorage port）。
 // 这里只有类型与契约，不允许出现任何底层数据库驱动细节；
-// 唯一实现在 ./sqlite.ts。业务代码一律面向本端口编程。
+// SQLite 与 PostgreSQL 实现分别在 ./sqlite.ts 与 ./postgres.ts；业务代码一律面向本端口。
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export interface JobRow {

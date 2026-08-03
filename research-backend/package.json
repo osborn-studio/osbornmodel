@@ -13,9 +13,11 @@
     "rm2:restore-verify": "tsx scripts/rm2/restore-verify.ts",
     "rm2:shadow-smoke": "tsx scripts/rm2/shadow-smoke.ts",
     "rm3:migrate": "tsx scripts/rm3/migrate-sqlite-to-postgres.ts",
+    "rm3:dump": "tsx scripts/rm3/dump-postgres.ts",
     "rm3:real-corpus-parity": "tsx scripts/rm3/real-corpus-parity.ts",
     "rm3:restore-verify": "tsx scripts/rm3/verify-postgres-restore.ts",
     "rm3:security-gate": "tsx scripts/rm3/postgres-security-gate.ts",
+    "rm3:sustain-finalize": "tsx scripts/rm3/finalize-sustain-evidence.ts",
     "rm3:sustain": "tsx scripts/rm3/supavisor-sustain.ts"
   },
   "dependencies": {

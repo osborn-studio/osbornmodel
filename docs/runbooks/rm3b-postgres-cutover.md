@@ -34,28 +34,32 @@ Do not freeze production until all of these are green:
 
 ## Freeze and migrate
 
-1. Put the Research API behind the maintenance response so no new `POST /jobs`
-   can enter. Portal traffic must not be repointed to another backend.
-2. Wait for `/jobs` and `job_queue` to have no active work, then stop the old
-   container cleanly.
-3. Produce a final SQLite backup from the stopped, quiescent database using the
-   repository backup tool. Run `PRAGMA integrity_check`, record its SHA-256 and
-   table inventory, and copy it to the operator workstation with mode `0600`.
+1. Put the Research API behind the maintenance response so no write-capable
+   request can enter. Keep safe reads available and do not repoint Portal to
+   another backend.
+2. Wait for `/jobs` and `job_queue` to have no active work. While intake remains
+   frozen, produce a final SQLite snapshot from the still-running old container
+   with the online backup tool. A raw copy of the database file is forbidden.
+3. Run `PRAGMA integrity_check`, record the snapshot's SHA-256 and table
+   inventory, and copy it to the operator workstation with mode `0600`. Keep the
+   old container serving reads until the PostgreSQL shadow is proven.
 4. Confirm every target PostgreSQL table is empty. Run `npm run rm3:migrate`
    against the session-pooler migrator URL. The tool performs all six table
    inserts and count/digest verification inside one serializable transaction.
 5. Run real-corpus parity against the transaction-pooler runtime URL. It must
    match the final SQLite backup and prove use of
    `corpus_docs_search_trgm_idx`.
-6. Create a custom-format, data-only `pg_dump` over the session endpoint,
-   restore it into the independent local database
+6. Run `npm run rm3:dump` to create the fixed-name custom-format, data-only dump
+   over the session endpoint. Restore it into the independent local database
    `rm3_restore_drill_20260803`, and run `npm run rm3:restore-verify`.
 7. Do not proceed unless migration, parity, and independent restore evidence
    all report `PASS`.
 
 Database URLs and provider keys are loaded from mode-`0600`/`0640` files. They
 must never be supplied as command arguments, committed, echoed, or included in
-evidence.
+evidence. The migrator password is retained separately at
+`/var/lib/osbornmodel/secrets/postgres-migrator-password` (`0600 root:root`) and
+must never be mounted into the runtime container.
 
 ## Deploy and prove
 

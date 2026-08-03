@@ -346,14 +346,22 @@ function validateProductionTarget(connectionString: string): void {
   ) throw new Error("refusing target: expected the approved RM-3B migrator session-pooler endpoint");
 }
 
+function connectionStringFromPasswordFile(path: string): string {
+  const password = readFileSync(path, "utf8").trim();
+  if (!password) throw new Error("migrator password file is empty");
+  return `postgresql://${encodeURIComponent(EXPECTED_USER)}:${encodeURIComponent(password)}@${EXPECTED_HOST}:5432/postgres`;
+}
+
 const isCli = process.argv[1]?.endsWith("migrate-sqlite-to-postgres.ts");
 if (isCli) {
   void (async () => {
     const sourcePath = process.argv[2];
-    const connectionString = process.env.RM3_MIGRATION_DATABASE_URL;
+    const passwordPath = process.env.RM3_MIGRATION_DATABASE_PASSWORD_PATH;
+    const connectionString = process.env.RM3_MIGRATION_DATABASE_URL ??
+      (passwordPath ? connectionStringFromPasswordFile(passwordPath) : undefined);
     const caPath = process.env.RM3_MIGRATION_CA_PATH;
     if (!sourcePath || !connectionString || !caPath) {
-      console.error("usage: rm3:migrate -- <verified-sqlite-backup>; RM3_MIGRATION_DATABASE_URL and RM3_MIGRATION_CA_PATH are required");
+      console.error("usage: rm3:migrate -- <verified-sqlite-backup>; migrator URL or password-file path plus RM3_MIGRATION_CA_PATH are required");
       process.exit(2);
     }
     try {

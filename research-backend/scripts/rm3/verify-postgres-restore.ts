@@ -27,7 +27,11 @@ function validateRestored(connectionString: string): void {
 }
 
 async function main(): Promise<void> {
-  const sourceUrl = process.env.RM3_RESTORE_SOURCE_URL;
+  const sourcePasswordPath = process.env.RM3_RESTORE_SOURCE_PASSWORD_PATH;
+  const sourcePassword = sourcePasswordPath ? readFileSync(sourcePasswordPath, "utf8").trim() : "";
+  const sourceUrl = process.env.RM3_RESTORE_SOURCE_URL ?? (sourcePassword
+    ? `postgresql://${encodeURIComponent(EXPECTED_USER)}:${encodeURIComponent(sourcePassword)}@${EXPECTED_HOST}:6543/postgres`
+    : undefined);
   const restoredUrl = process.env.RM3_RESTORE_TARGET_URL;
   const caPath = process.env.RM3_RESTORE_CA_PATH;
   const dumpPath = process.env.RM3_RESTORE_DUMP_PATH;
@@ -44,11 +48,23 @@ async function main(): Promise<void> {
   sourcePool.on("error", () => undefined);
   restoredPool.on("error", () => undefined);
   try {
-    const [source, restored] = await Promise.all([summarizePostgres(sourcePool), summarizePostgres(restoredPool)]);
+    const [source, restored, sourceSequenceResult, restoredSequenceResult] = await Promise.all([
+      summarizePostgres(sourcePool),
+      summarizePostgres(restoredPool),
+      sourcePool.query<{ last_value: string; is_called: boolean }>(
+        "SELECT last_value::text AS last_value,is_called FROM research.corpus_docs_id_seq",
+      ),
+      restoredPool.query<{ last_value: string; is_called: boolean }>(
+        "SELECT last_value::text AS last_value,is_called FROM research.corpus_docs_id_seq",
+      ),
+    ]);
     const countsMatch = canonicalJson(source.counts) === canonicalJson(restored.counts);
     const digestsMatch = canonicalJson(source.digests) === canonicalJson(restored.digests);
+    const sourceSequence = sourceSequenceResult.rows[0];
+    const restoredSequence = restoredSequenceResult.rows[0];
+    const sequenceMatch = canonicalJson(sourceSequence) === canonicalJson(restoredSequence);
     const report = {
-      verdict: countsMatch && digestsMatch ? "PASS" : "FAIL",
+      verdict: countsMatch && digestsMatch && sequenceMatch ? "PASS" : "FAIL",
       generatedAtUtc: new Date().toISOString(),
       method: "pg_dump custom-format data-only backup over TLS; restore into independent local PostgreSQL 17 database",
       source: { projectRef: "xwawomhbenqjexuqiniv", pooler: "Supavisor transaction mode", tls: "CA verified" },
@@ -58,10 +74,11 @@ async function main(): Promise<void> {
       digests: source.digests,
       countsMatch,
       digestsMatch,
+      sequence: { source: sourceSequence, restored: restoredSequence, match: sequenceMatch },
       credentialCaveat: "database role passwords are external secrets and are deliberately not contained in the logical backup",
     };
     writeFileSync(EVIDENCE_PATH, `${canonicalJson(report)}\n`, { mode: 0o644 });
-    process.stdout.write(`${canonicalJson({ verdict: report.verdict, counts: report.counts, countsMatch, digestsMatch, dumpSha256: report.dump.sha256, evidence: EVIDENCE_PATH })}\n`);
+    process.stdout.write(`${canonicalJson({ verdict: report.verdict, counts: report.counts, countsMatch, digestsMatch, sequenceMatch, dumpSha256: report.dump.sha256, evidence: EVIDENCE_PATH })}\n`);
     if (report.verdict !== "PASS") process.exitCode = 1;
   } finally {
     await Promise.all([sourcePool.end(), restoredPool.end()]);

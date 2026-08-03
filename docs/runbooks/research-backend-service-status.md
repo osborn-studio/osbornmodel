@@ -30,9 +30,9 @@ Its reports contain only sanitized metadata and are guarded against bearer leaka
    or any provider credentials.
 3. Inspect the Lighthouse container, nginx, encrypted-volume mount, memory, and disk
    state using the host ownership boundaries in `deploy/tencent/README.md`.
-4. Repair or roll the cloud service first. **Do not repoint Vercel to the Mac as a
-   shortcut.** A full switch-back requires the verified cloud-to-Mac reverse sync and
-   atomic URL-plus-key restore in `research-backend-cloud-rollback.md`.
+4. Repair or roll the cloud service first. **Do not repoint Vercel to the Mac or a
+   stale SQLite snapshot.** PostgreSQL repair, independent restore, and application-image
+   rollback are defined in `research-backend-cloud-rollback.md`.
 5. Leave the incident open until the independent availability workflow closes it on
    a real recovery.
 
@@ -45,6 +45,6 @@ The following user launch services must remain booted out **and disabled**:
 - `com.refundai.health`
 
 The health service is especially hazardous: its old tunnel-rotation behavior can
-rewrite the Vercel production origin. Re-enabling any of the three services requires
-an explicit rollback decision; `com.refundai.health` must not be re-enabled without
-first removing that rewrite behavior.
+rewrite the Vercel production origin. The three services are not rollback targets.
+Re-enabling any of them requires a new, explicit architecture decision;
+`com.refundai.health` must not be re-enabled without first removing that rewrite behavior.

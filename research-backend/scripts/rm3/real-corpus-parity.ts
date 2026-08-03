@@ -9,7 +9,7 @@ import { PostgresCorpusSearch } from "../../src/providers/search/postgres-corpus
 import { canonicalJson, sha256Hex } from "../rm2/inventory";
 
 interface SourceDoc { url: string; title: string; snippet: string; topic: string }
-interface ProbeResult { tokenHash: string; expected: number; sqlite: number | "not-applicable"; postgres: number; match: boolean }
+interface ProbeResult { probeId: string; expected: number; sqlite: number | "not-applicable"; postgres: number; match: boolean }
 
 const EXPECTED_HOST = "aws-0-ap-southeast-1.pooler.supabase.com";
 const EXPECTED_USER = "osbornmodel_runtime.xwawomhbenqjexuqiniv";
@@ -85,8 +85,12 @@ function validateTarget(connectionString: string): "local-rehearsal" | "supaviso
 
 async function main(): Promise<void> {
   const sqlitePath = process.argv[2];
-  const connectionString = process.env.RM3_PARITY_DATABASE_URL;
-  if (!sqlitePath || !connectionString) throw new Error("SQLite snapshot and RM3_PARITY_DATABASE_URL are required");
+  const passwordPath = process.env.RM3_PARITY_DATABASE_PASSWORD_PATH;
+  const password = passwordPath ? readFileSync(passwordPath, "utf8").trim() : "";
+  const connectionString = process.env.RM3_PARITY_DATABASE_URL ?? (password
+    ? `postgresql://${encodeURIComponent(EXPECTED_USER)}:${encodeURIComponent(password)}@${EXPECTED_HOST}:6543/postgres`
+    : undefined);
+  if (!sqlitePath || !connectionString) throw new Error("SQLite snapshot and parity database URL or password-file path are required");
   const targetKind = validateTarget(connectionString);
   const sqlite = new Database(sqlitePath, { readonly: true, fileMustExist: true });
   const caPath = process.env.RM3_PARITY_CA_PATH;
@@ -105,25 +109,25 @@ async function main(): Promise<void> {
     if (trigramTokens.length < 24 || shortCjkTokens.length < 12) throw new Error("insufficient deterministic real-corpus probes");
     const latencies: number[] = [];
     const trigrams: ProbeResult[] = [];
-    for (const token of trigramTokens) {
+    for (const [index, token] of trigramTokens.entries()) {
       const expected = expectedSearch(docs, token);
       const sqliteUrls = sqliteSearch(sqlite, token);
       const started = performance.now();
       const postgresUrls = (await postgres.search(token, 50)).map((row) => row.url);
       latencies.push(performance.now() - started);
       trigrams.push({
-        tokenHash: digest(token).slice(0, 16), expected: expected.length, sqlite: sqliteUrls.length,
+        probeId: `trigram-${String(index + 1).padStart(2, "0")}`, expected: expected.length, sqlite: sqliteUrls.length,
         postgres: postgresUrls.length, match: sameSet(expected, sqliteUrls) && sameSet(expected, postgresUrls),
       });
     }
     const shortCjk: ProbeResult[] = [];
-    for (const token of shortCjkTokens) {
+    for (const [index, token] of shortCjkTokens.entries()) {
       const expected = expectedSearch(docs, token);
       const started = performance.now();
       const postgresUrls = (await postgres.search(token, 50)).map((row) => row.url);
       latencies.push(performance.now() - started);
       shortCjk.push({
-        tokenHash: digest(token).slice(0, 16), expected: expected.length, sqlite: "not-applicable",
+        probeId: `short-cjk-${String(index + 1).padStart(2, "0")}`, expected: expected.length, sqlite: "not-applicable",
         postgres: postgresUrls.length, match: sameSet(expected, postgresUrls),
       });
     }
@@ -153,7 +157,7 @@ async function main(): Promise<void> {
       generatedAtUtc: new Date().toISOString(),
       source: { name: basename(sqlitePath), pathDigest: sha256Hex(resolve(sqlitePath)).slice(0, 16), corpusRows: docs.length },
       target: targetKind,
-      privacy: "query text and corpus content omitted; tokenHash is SHA-256(query) truncated to 16 hex",
+      privacy: "query text, query-derived hashes, URLs, row IDs, and corpus content are omitted",
       trigrams,
       shortCjk,
       index: { used: indexUsed, name: "corpus_docs_search_trgm_idx", serverExecutionMs: executionMs },

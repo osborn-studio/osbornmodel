@@ -14,8 +14,8 @@ server-side "black box" runs the formulas, and the UI renders IRR / MOIC / cash
 flows / sensitivity / profit waterfall. Model definitions, calculation
 correctness, provenance, and versioning are the core assets — not any single
 page. Companion surfaces: `portal/` (v1, superseded) and `research-backend/`
-(Hono long-task diligence backend, deployed on Tencent Cloud; SQLite remains
-the Research authority until gated RM-3B cutover).
+(Hono long-task diligence backend on Tencent Cloud, with its authoritative
+Research state in a dedicated Supabase PostgreSQL project).
 
 ## Inputs
 - Model input forms and assumptions submitted through portal-v2.
@@ -36,11 +36,12 @@ opens a PR; it does not auto-apply. Owner-gated repo.
 
 ## Verification
 - `cd portal-v2 && npm run lint && npm run build && npm test`
+- `cd research-backend && npm run build && npm test`
 
 This is the local form of the GitHub Actions gate (`ci.yml`). `next build`
 enforces TypeScript strict; Vitest runs golden/regression coverage; ESLint uses
-the committed flat config. Research API CI, availability and deep synthetic
-proof are separate required workflows.
+the committed flat config. Research API container CI, availability and deep
+synthetic proof remain separate required workflows.
 
 ## Feedback Assets
 _Eval cases, pitfall lessons, knowledge memories, and runbook notes distilled

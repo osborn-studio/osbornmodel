@@ -10,7 +10,7 @@ OsbornModel 是登录保护的投资研究和房地产承销平台。用户可�
 | Portal | Vercel 项目 `osborn-model`：<https://osbornmodel.com> |
 | 身份与模型运行历史 | OsbornModel Portal Supabase 项目 |
 | Research API | Tencent Cloud Singapore：<https://research-api.osbornmodel.com> |
-| 当前 Research 状态 | 云主机持久卷中的 SQLite；RM-3B 完成前仍是权威存储 |
+| Research 状态 | 独立 Supabase `OsbornModel Research` 项目的 PostgreSQL；runtime 经 Supavisor transaction mode 访问 |
 | 可用性与深度验证 | GitHub Actions：`rm2-availability.yml`、`rm2-synthetic-proof.yml` |
 
 Mac mini 上的旧 backend、tunnel 和 health launch service 已停用并持久禁用，

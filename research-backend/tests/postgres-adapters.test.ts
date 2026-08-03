@@ -6,7 +6,12 @@ import { PostgresResearchBackend } from "../src/postgres/backend";
 import { LeaseLostError } from "../src/queue/fenced-storage";
 import { buildFixtureDocs, loadFrozenParity, PARITY_QUERIES } from "./fixtures/corpus-fixture";
 
-const connectionString = process.env.RM3_POSTGRES_TEST_URL;
+const livePasswordPath = process.env.RM3_POSTGRES_TEST_PASSWORD_PATH;
+const livePassword = livePasswordPath ? readFileSync(livePasswordPath, "utf8").trim() : "";
+if (livePasswordPath && !livePassword) throw new Error("RM3 PostgreSQL test password file is empty");
+const connectionString = process.env.RM3_POSTGRES_TEST_URL ?? (livePassword
+  ? `postgresql://osbornmodel_runtime.xwawomhbenqjexuqiniv:${encodeURIComponent(livePassword)}@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`
+  : undefined);
 const suite = connectionString ? describe : describe.skip;
 
 suite("RM-3B PostgreSQL adapters", () => {
@@ -36,7 +41,14 @@ suite("RM-3B PostgreSQL adapters", () => {
   }, 30_000);
 
   afterAll(async () => {
-    await backend?.close();
+    if (!backend) return;
+    try {
+      await backend.pool.query(
+        "DELETE FROM research.job_queue; DELETE FROM research.sections; DELETE FROM research.reports; DELETE FROM research.fresh_data_runs; DELETE FROM research.corpus_docs; DELETE FROM research.jobs;",
+      );
+    } finally {
+      await backend.close();
+    }
   });
 
   it("persists jobs, sections, reports and provenance", async () => {
@@ -146,8 +158,12 @@ suite("RM-3B PostgreSQL adapters", () => {
     await backend.queue.enqueue({ jobId: job.id, payload: "{}" });
     const stale = await backend.queue.claim("worker-stale", 1_000);
     expect(stale).toBeDefined();
-    await new Promise((resolveSleep) => setTimeout(resolveSleep, 2_000));
-    const takeover = await backend.queue.claim("worker-takeover", 10_000);
+    const deadline = Date.now() + 5_000;
+    let takeover;
+    do {
+      await new Promise((resolveSleep) => setTimeout(resolveSleep, 100));
+      takeover = await backend.queue.claim("worker-takeover", 10_000);
+    } while (!takeover && Date.now() < deadline);
     expect(takeover?.jobId).toBe(job.id);
     expect(await backend.queue.heartbeat(stale!.leaseId, 10_000)).toBe(false);
     expect(await backend.queue.complete(stale!.leaseId)).toBe("stale-lease");
