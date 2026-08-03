@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import { bearerAuth } from "hono/bearer-auth";
-import type { JobRow, JobStorage } from "./db";
+import type { JobRow, JobStorage, JobStorageLike } from "./storage/port";
 import { buildDcfResponse } from "./dcf";
 import { computeComposite } from "./dcf/engine";
 import { extractAssumptionsWithProvenance, coerceAssumptions } from "./dcf/extract";
@@ -65,8 +65,8 @@ function canCancel(job: JobRow, scope: ActorScope): boolean {
   return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
 }
 
-function persistFreshData(db: JobStorage, data: FreshData, ownerId: string | null) {
-  const saved = db.saveFreshDataRun({
+async function persistFreshData(db: JobStorageLike, data: FreshData, ownerId: string | null) {
+  const saved = await db.saveFreshDataRun({
     owner_id: ownerId,
     entity: data.entity,
     query: data.query,
@@ -90,10 +90,18 @@ function deriveTitle(taskType: string, input: Record<string, unknown>): string {
 }
 
 export function createApp(opts: {
-  db: JobStorage;
-  enqueue: (jobId: string, idempotencyKey?: string) => EnqueueOutcome | void;
-  cancel?: (jobId: string) => boolean;
-  queueStatus?: (jobId: string) => QueueEntry | undefined;
+  db: JobStorageLike;
+  /** SQLite fallback; PostgreSQL supplies submit so job + queue share one server transaction. */
+  enqueue?: (jobId: string, idempotencyKey?: string) => EnqueueOutcome | void;
+  submit?: (input: {
+    taskType: string;
+    title: string;
+    inputJson: string;
+    ownerId: string | null;
+    idempotencyKey?: string;
+  }) => Promise<{ job: JobRow; deduplicated: boolean }>;
+  cancel?: (jobId: string) => boolean | Promise<boolean>;
+  queueStatus?: (jobId: string) => QueueEntry | undefined | Promise<QueueEntry | undefined>;
   apiKey: string;
   primary?: LlmProvider;
   search?: SearchProvider;
@@ -156,7 +164,7 @@ export function createApp(opts: {
       ? await buildFreshData(opts.search, request)
       : buildUnavailableFreshData(request);
     try {
-      return c.json(persistFreshData(opts.db, fd, actorScope(c).actorId));
+      return c.json(await persistFreshData(opts.db, fd, actorScope(c).actorId));
     } catch {
       return c.json({ code: "PROVENANCE_PERSIST_FAILED", error: "最新资料证据无法保存，请稍后重试" }, 503);
     }
@@ -207,7 +215,7 @@ export function createApp(opts: {
       const html = assembleDcfReport(company, result, assumptions);
       let freshData;
       try {
-        freshData = persistFreshData(opts.db, extraction.freshData, actorScope(c).actorId);
+        freshData = await persistFreshData(opts.db, extraction.freshData, actorScope(c).actorId);
       } catch {
         return c.json({ code: "PROVENANCE_PERSIST_FAILED", error: "最新资料证据无法保存，请稍后重试" }, 503);
       }
@@ -268,15 +276,23 @@ export function createApp(opts: {
     // 启动时跑，服务不重启它就一直卡着。放进同一个事务后这个口子在源头消失。
     try {
       const scope = actorScope(c);
-      const job = opts.db.transaction(() => {
-        const created = opts.db.createResearchJob(taskType, title, JSON.stringify(v.value), scope.actorId);
-        const queueKey = typeof idempotencyKey === "string"
-          ? `${scope.actorId ?? "service"}:${idempotencyKey}`
-          : undefined;
-        const outcome = opts.enqueue(created.id, queueKey);
+      const inputJson = JSON.stringify(v.value);
+      const queueKey = typeof idempotencyKey === "string"
+        ? `${scope.actorId ?? "service"}:${idempotencyKey}`
+        : undefined;
+      if (opts.submit) {
+        const submitted = await opts.submit({ taskType, title, inputJson, ownerId: scope.actorId, idempotencyKey: queueKey });
+        return c.json(
+          { jobId: submitted.job.id, deduplicated: submitted.deduplicated },
+          submitted.deduplicated ? 200 : 201,
+        );
+      }
+      if (!opts.enqueue) throw new Error("queue submission unavailable");
+      const syncDb = opts.db as JobStorage;
+      const job = syncDb.transaction(() => {
+        const created = syncDb.createResearchJob(taskType, title, inputJson, scope.actorId);
+        const outcome = opts.enqueue!(created.id, queueKey);
         if (outcome?.deduplicated && outcome.jobId !== created.id) {
-          // Throwing rolls the newly-created jobs row back with the surrounding transaction.
-          // The existing queue/job pair remains the sole durable owner of this key.
           throw new DeduplicatedSubmission(outcome.jobId);
         }
         return created;
@@ -297,30 +313,28 @@ export function createApp(opts: {
     }
   });
 
-  app.get("/jobs", (c) => {
+  app.get("/jobs", async (c) => {
     const taskType = c.req.query("taskType");
     const scope = actorScope(c);
     const ownerFilter = scope.admin ? undefined : scope.actorId ?? undefined;
-    return c.json({
-      jobs: opts.db.listJobs(taskType, 50, ownerFilter)
-        .map((job) => summary(job, opts.queueStatus?.(job.id))),
-    });
+    const jobs = await opts.db.listJobs(taskType, 50, ownerFilter);
+    return c.json({ jobs: await Promise.all(jobs.map(async (job) => summary(job, await opts.queueStatus?.(job.id)))) });
   });
 
-  app.get("/jobs/:id", (c) => {
-    const job = opts.db.getJob(c.req.param("id"));
+  app.get("/jobs/:id", async (c) => {
+    const job = await opts.db.getJob(c.req.param("id"));
     if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
     return c.json({
-      ...summary(job, opts.queueStatus?.(job.id)),
+      ...summary(job, await opts.queueStatus?.(job.id)),
       notes: job.notes,
       error: job.error,
       updatedAt: job.updated_at,
     });
   });
 
-  app.post("/jobs/:id/cancel", (c) => {
+  app.post("/jobs/:id/cancel", async (c) => {
     const jobId = c.req.param("id");
-    const job = opts.db.getJob(jobId);
+    const job = await opts.db.getJob(jobId);
     if (!job || !canCancel(job, actorScope(c))) {
       return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
     }
@@ -329,22 +343,22 @@ export function createApp(opts: {
       return c.json({ code: "JOB_NOT_CANCELABLE", error: "任务已处于终态，不能取消" }, 409);
     }
     try {
-      if (!opts.cancel(jobId)) {
+      if (!(await opts.cancel(jobId))) {
         return c.json({ code: "JOB_NOT_CANCELABLE", error: "任务已进入终态，不能取消" }, 409);
       }
-      const cancelled = opts.db.getJob(jobId);
+      const cancelled = await opts.db.getJob(jobId);
       if (!cancelled) return c.json({ code: "JOB_NOT_FOUND", error: "任务不存在" }, 404);
-      return c.json({ job: summary(cancelled, opts.queueStatus?.(jobId)) });
+      return c.json({ job: summary(cancelled, await opts.queueStatus?.(jobId)) });
     } catch {
       return c.json({ code: "QUEUE_CONTROL_UNAVAILABLE", error: "任务控制暂不可用" }, 503);
     }
   });
 
-  app.get("/jobs/:id/report", (c) => {
-    const job = opts.db.getJob(c.req.param("id"));
+  app.get("/jobs/:id/report", async (c) => {
+    const job = await opts.db.getJob(c.req.param("id"));
     if (!job || !canRead(job, actorScope(c))) return c.json({ error: "任务不存在" }, 404);
     if (job.status !== "done") return c.json({ error: "报告尚未生成" }, 409);
-    const html = opts.db.getReport(job.id);
+    const html = await opts.db.getReport(job.id);
     if (!html) return c.json({ error: "报告缺失" }, 404);
     return c.html(html);
   });

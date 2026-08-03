@@ -26,3 +26,21 @@ export function initOrExit<T>(subsystem: string, init: () => T, opts: InitGuardO
     throw new Error(`startup: ${subsystem} init failed and exit(${EX_CONFIG}) did not terminate`);
   }
 }
+
+/** Async twin used by RM-3B network-backed initialization. */
+export async function initOrExitAsync<T>(
+  subsystem: string,
+  init: () => Promise<T>,
+  opts: InitGuardOptions = {},
+): Promise<T> {
+  const log = opts.log ?? ((m: string) => console.error(m));
+  const exit = opts.exit ?? ((code: number) => process.exit(code));
+  try {
+    return await init();
+  } catch (e) {
+    const detail = e instanceof Error ? e.message : String(e);
+    log(`[startup] FATAL ${subsystem} init failed: ${detail} (exit ${EX_CONFIG})`);
+    exit(EX_CONFIG);
+    throw new Error(`startup: ${subsystem} init failed and exit(${EX_CONFIG}) did not terminate`);
+  }
+}

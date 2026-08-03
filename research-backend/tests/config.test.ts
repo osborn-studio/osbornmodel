@@ -23,6 +23,25 @@ describe("loadConfig", () => {
     expect(c.port).toBe(9001);
     expect(c.primary).toEqual({ provider: "openai-compat", apiKey: "x", baseUrl: "https://api.deepseek.com", model: "deepseek-chat" });
   });
+  it("PostgreSQL 需要连接串，生产还必须提供 CA", () => {
+    expect(() => loadConfig({ ...base, RESEARCH_STORAGE_BACKEND: "postgres" })).toThrow(/RESEARCH_DATABASE_URL/);
+    expect(() => loadConfig({
+      BACKEND_API_KEY: "k", NODE_ENV: "production",
+      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@example.invalid/postgres",
+      PRIMARY_PROVIDER: "openai-compat", PRIMARY_API_KEY: "p",
+      VERIFIER_PROVIDER: "openai-compat", VERIFIER_API_KEY: "v",
+      SEARCH_PROVIDER: "tavily", SEARCH_API_KEY: "s",
+    })).toThrow(/RESEARCH_DATABASE_CA_PATH/);
+    const configured = loadConfig({
+      BACKEND_API_KEY: "k", NODE_ENV: "production",
+      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@example.invalid/postgres",
+      RESEARCH_DATABASE_CA_PATH: "/run/secrets/prod-ca-2021.crt", RESEARCH_DATABASE_POOL_MAX: "8",
+      PRIMARY_PROVIDER: "openai-compat", PRIMARY_API_KEY: "p",
+      VERIFIER_PROVIDER: "openai-compat", VERIFIER_API_KEY: "v",
+      SEARCH_PROVIDER: "tavily", SEARCH_API_KEY: "s",
+    });
+    expect(configured).toMatchObject({ storageBackend: "postgres", databasePoolMax: 8 });
+  });
   it("router provider 读取 Brave/AnySearch keys", () => {
     const c = loadConfig({
       ...base, SEARCH_PROVIDER: "router",

@@ -1,0 +1,305 @@
+{
+  "assertions": {
+    "allResearchTablesRls": true,
+    "anonAndAuthenticatedDenied": true,
+    "pgTrgmInstalledOutsidePublic": true,
+    "runtimeCrudAllowed": true,
+    "runtimeOnlyPolicies": true,
+    "separateLeastPrivilegeRoles": true
+  },
+  "extensions": [
+    {
+      "name": "pg_trgm",
+      "schema": "extensions",
+      "version": "1.6"
+    }
+  ],
+  "generatedAtUtc": "2026-08-03T10:56:21.500Z",
+  "identity": {
+    "currentUser": "osbornmodel_migrator",
+    "database": "postgres"
+  },
+  "policies": [
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "corpus_docs"
+    },
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "fresh_data_runs"
+    },
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "job_queue"
+    },
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "jobs"
+    },
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "reports"
+    },
+    {
+      "policy": "osbornmodel_runtime_full_access",
+      "roles": [
+        "osbornmodel_runtime"
+      ],
+      "table": "sections"
+    }
+  ],
+  "privilegeMatrix": [
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "corpus_docs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "fresh_data_runs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "job_queue",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "jobs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "reports",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "anon",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "sections",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "corpus_docs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "fresh_data_runs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "job_queue",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "jobs",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "reports",
+      "update_priv": false
+    },
+    {
+      "delete_priv": false,
+      "insert_priv": false,
+      "role": "authenticated",
+      "schema_usage": false,
+      "select_priv": false,
+      "table": "sections",
+      "update_priv": false
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "corpus_docs",
+      "update_priv": true
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "fresh_data_runs",
+      "update_priv": true
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "job_queue",
+      "update_priv": true
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "jobs",
+      "update_priv": true
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "reports",
+      "update_priv": true
+    },
+    {
+      "delete_priv": true,
+      "insert_priv": true,
+      "role": "osbornmodel_runtime",
+      "schema_usage": true,
+      "select_priv": true,
+      "table": "sections",
+      "update_priv": true
+    }
+  ],
+  "roles": [
+    {
+      "rolbypassrls": false,
+      "rolconnlimit": 2,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolname": "osbornmodel_migrator",
+      "rolreplication": false,
+      "rolsuper": false
+    },
+    {
+      "rolbypassrls": false,
+      "rolconnlimit": 20,
+      "rolcreatedb": false,
+      "rolcreaterole": false,
+      "rolname": "osbornmodel_runtime",
+      "rolreplication": false,
+      "rolsuper": false
+    }
+  ],
+  "tables": [
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "corpus_docs"
+    },
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "fresh_data_runs"
+    },
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "job_queue"
+    },
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "jobs"
+    },
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "reports"
+    },
+    {
+      "force_rls": false,
+      "owner": "osbornmodel_migrator",
+      "rls": true,
+      "table": "sections"
+    }
+  ],
+  "target": {
+    "endpoint": "Supavisor session mode (5432)",
+    "projectRef": "xwawomhbenqjexuqiniv",
+    "region": "ap-southeast-1"
+  },
+  "tls": {
+    "clientToPooler": {
+      "authorizationError": null,
+      "authorized": true,
+      "encrypted": true,
+      "protocol": "TLSv1.3"
+    },
+    "note": "Supavisor terminates the verified client TLS connection; pg_stat_ssl describes the pooler-to-Postgres hop.",
+    "rejectUnauthorized": true,
+    "serverSidePgStatSsl": false
+  },
+  "verdict": "PASS"
+}

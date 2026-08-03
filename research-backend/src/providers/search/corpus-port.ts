@@ -19,3 +19,12 @@ export interface CorpusSearch {
   /** 端口健康检查：底层索引可查询才返回；失败让异常向上抛。 */
   health(): { ok: true; backend: "sqlite-fts5" };
 }
+
+export interface AsyncCorpusSearch {
+  search(query: string, maxResults: number): Promise<SearchResult[]>;
+  ingest(results: SearchResult[], topic: string): Promise<number>;
+  count(): Promise<number>;
+  health(): Promise<{ ok: true; backend: "postgres-pg-trgm" }>;
+}
+
+export type CorpusSearchLike = CorpusSearch | AsyncCorpusSearch;

@@ -13,7 +13,7 @@ export interface SearchRouterDeps {
   cninfo?: SearchProvider; // v2b：CJK 直连权威源（巨潮资讯公告查询）
   ddg?: SearchProvider; // Sub-project C：DuckDuckGo 免密钥兜底源，位于 anysearch 之后、store 之前
   store?: SearchProvider; // v2c：本地研究沉淀库，作为每条链的最后一道兜底
-  sink?: (query: string, results: SearchResult[]) => void; // v2c：实时源命中结果的写入回调（沉淀），从不影响返回
+  sink?: (query: string, results: SearchResult[]) => void | Promise<unknown>; // v2c：实时源命中结果的写入回调（沉淀），从不影响返回
 }
 
 const STORE_LABEL = "research-store";
@@ -85,7 +85,7 @@ export class SearchRouter implements SearchProvider {
     // 实时源命中 → 写入沉淀库（沉淀检索结果，绝不影响返回）；沉淀库自身命中不回写，避免自我摄入循环。
     if (final.length > 0 && !servedByStore && this.deps.sink) {
       try {
-        this.deps.sink(query, final);
+        await this.deps.sink(query, final);
       } catch {
         // sink 失败绝不影响搜索返回
       }

@@ -217,3 +217,21 @@ export interface QueueAdapter {
    */
   purgeTerminal(before: number): number;
 }
+
+/** RM-3B asynchronous form of the same queue contract. */
+export interface AsyncQueueAdapter {
+  enqueue(input: EnqueueInput): Promise<EnqueueOutcome>;
+  claim(owner: string, leaseMs: number): Promise<Lease | undefined>;
+  heartbeat(leaseId: string, extendMs: number): Promise<boolean>;
+  holdsLease(leaseId: string): Promise<boolean>;
+  complete(leaseId: string): Promise<CommitResult>;
+  fail(leaseId: string, error: string): Promise<FailureOutcome>;
+  cancel(jobId: string): Promise<boolean>;
+  recoverExpiredLeases(): Promise<number>;
+  releaseOwned(owner: string): Promise<number>;
+  get(jobId: string): Promise<QueueEntry | undefined>;
+  stats(): Promise<QueueStats>;
+  purgeTerminal(before: number): Promise<number>;
+}
+
+export type QueueAdapterLike = QueueAdapter | AsyncQueueAdapter;
