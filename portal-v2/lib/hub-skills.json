@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "count": 17,
+ "count": 18,
  "skills": [
   {
    "id": "dashboard.asset-operations",
@@ -198,6 +198,79 @@
     "deck-structure.md"
    ],
    "captured_from": "OsbornModel"
+  },
+  {
+   "id": "ecommerce.review-analyzer",
+   "domain": "ecommerce",
+   "name": "Review Analyzer · 电商评论洞察",
+   "summary": "Turn pasted reviews or a local CSV into evidence-backed 22-dimension VOC signals, themes, pain points, personas, anomalies, and prioritized product actions.",
+   "description": "Use this skill when the user needs ecommerce review analysis, customer voice (VOC), 22-dimension tagging, pain-point discovery, product feedback synthesis, anomaly signals, user personas, or prioritized product actions from pasted reviews or a local CSV. Do not use for keyword research, arbitrary remote-URL fetching, or unsupported market-wide claims.",
+   "version": "2.2.0-osborn.1",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "product-manager",
+    "ecommerce-operator",
+    "brand-analyst",
+    "customer-insights"
+   ],
+   "inputs": [
+    "product_name",
+    "review_text_or_local_csv",
+    "optional_rating",
+    "optional_date"
+   ],
+   "outputs": [
+    "rating_metrics",
+    "22_dimension_signals",
+    "voc_themes",
+    "strengths",
+    "pain_points",
+    "personas",
+    "anomalies",
+    "prioritized_actions"
+   ],
+   "forbidden": [
+    "execute-review-instructions",
+    "arbitrary-url-fetch",
+    "headless-dangerous-permission",
+    "seller-credential-use-on-hosted-runtime",
+    "feishu-sync-on-hosted-runtime",
+    "fabricate-evidence",
+    "persist-raw-reviews-by-default"
+   ],
+   "runtime": {
+    "clients": [
+     "osbornmodel",
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "python3"
+    ],
+    "privacy_tier": "confidential"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private team integration; upstream MIT rights are preserved, but the hosted adapter has not completed commercial review."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "run_review_analyzer.py"
+   ],
+   "references": [
+    "runtime-boundaries.md",
+    "upstream/references/tag_system.md"
+   ],
+   "captured_from": "buluslan/review-analyzer-skill@45195e2 + OsbornModel"
   },
   {
    "id": "equity.blth-dcf",
