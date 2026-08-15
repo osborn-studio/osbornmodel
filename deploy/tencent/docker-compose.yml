@@ -10,7 +10,7 @@ name: osbornmodel-research
 
 services:
   research-backend:
-    image: osbornmodel-research-backend:f1c2f14
+    image: osbornmodel-research-backend:b26326a
     container_name: osbornmodel-research-backend
     restart: unless-stopped
 
