@@ -73,6 +73,7 @@ const RESEARCH = [
 
 // ── 工作台 & 看板分区 ────────────────────────────────────────────────────────
 const WORKBENCH = [
+  { href: "/review-analyzer", title: "Review Analyzer · 评论洞察", tag: "VOC", desc: "粘贴评论或上传 CSV，提取 22 维信号、用户画像、优势痛点、异常信号与 P0–P2 产品行动。", pills: ["22 维标签", "VOC / 痛点", "异常信号"] },
   { href: "/dcf", title: "DCF 估值（输入公司名）", tag: "DCF", desc: "输入公司名→AI 自动解构收入与成本结构→组合式 DCF 四变体每股估值区间 + WACC×g 敏感性。", pills: ["自动解构", "4 变体组合", "敏感性"] },
   { href: "/pitch", title: "项目介绍 PPT 生成", tag: "PPT", desc: "粘贴或上传项目资料，自动提炼为结构化幻灯片，在线预览、打印导出 PDF，对话式反复调整。", pills: ["一键成稿", "导出 PDF", "对话式调整"] },
   { href: "/dc-platform", title: "数据中心平台模型", tag: "DC", desc: "分期开发投资测算：MW 产能→capex→上架爬坡→托管收入→EBITDA→债务→EV/EBITDA 退出，多相/多资产合并。", pills: ["分期开发", "YoC / EV·EBITDA", "IRR·MoIC"] },

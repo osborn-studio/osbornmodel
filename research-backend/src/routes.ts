@@ -6,6 +6,7 @@ import { computeComposite } from "./dcf/engine";
 import { extractAssumptionsWithProvenance, coerceAssumptions } from "./dcf/extract";
 import { assembleDcfReport } from "./dcf/report";
 import { generateDeck, type Deck } from "./pitch";
+import { analyzeReviews, parseReviewAnalyzerRequest } from "./review-analyzer";
 import type { LlmProvider, SearchOpts, SearchProvider } from "./providers/types";
 import { buildFreshData, buildUnavailableFreshData, type FreshData } from "./fresh-data";
 import {
@@ -144,6 +145,7 @@ export function createApp(opts: {
   app.use("/jobs", actorGuard);
   app.use("/jobs/*", actorGuard);
   app.use("/pitch", guard);
+  app.use("/review-analyzer", guard);
   app.use("/dcf", guard);
   app.use("/dcf/*", guard);
   app.use("/search", guard);
@@ -151,6 +153,7 @@ export function createApp(opts: {
   app.use("/dcf", actorGuard);
   app.use("/dcf/*", actorGuard);
   app.use("/fresh-data", actorGuard);
+  app.use("/review-analyzer", actorGuard);
 
   // 最新数据端点（generic-dcf §C task 3）：用权威搜索整理带引用的 facts，供前端/模型注入使用。
   // 未配置或调用失败时仍返回 200，但必须明确标记 degraded 并持久化来源尝试。
@@ -201,6 +204,19 @@ export function createApp(opts: {
       return c.json(deck);
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : "生成失败" }, 502);
+    }
+  });
+
+  app.post("/review-analyzer", async (c) => {
+    if (!opts.primary) return c.json({ code: "REVIEW_ANALYZER_NOT_CONFIGURED", error: "评论分析未配置" }, 503);
+    const body = await c.req.json().catch(() => null);
+    const parsed = parseReviewAnalyzerRequest(body);
+    if (!parsed.ok) return c.json({ code: "INVALID_REVIEW_INPUT", error: parsed.error }, 400);
+    try {
+      return c.json(await analyzeReviews(opts.primary, parsed.value));
+    } catch {
+      console.error(JSON.stringify({ event: "review_analyzer.failed" }));
+      return c.json({ code: "REVIEW_ANALYSIS_FAILED", error: "评论分析失败，请稍后重试" }, 502);
     }
   });
 

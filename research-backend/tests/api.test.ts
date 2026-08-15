@@ -266,6 +266,7 @@ describe("API", () => {
       ["GET", "/jobs/some-id"],
       ["GET", "/jobs/some-id/report"],
       ["POST", "/pitch"],
+      ["POST", "/review-analyzer"],
       ["POST", "/dcf"],
       ["POST", "/dcf/recompute"],
       ["POST", "/search"],
@@ -295,6 +296,30 @@ describe("API", () => {
     const { app, auth } = setup({ primary: new MockLlm() });
     const res = await app.request("/pitch", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({}) });
     expect(res.status).toBe(400);
+  });
+  it("POST /review-analyzer 未配置 primary → 503", async () => {
+    const { app, auth } = setup();
+    const res = await app.request("/review-analyzer", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ reviews: [{ text: "很好用" }, { text: "包装破损" }] }) });
+    expect(res.status).toBe(503);
+  });
+  it("POST /review-analyzer 拒绝非法评论输入", async () => {
+    const { app, auth } = setup({ primary: new MockLlm() });
+    const res = await app.request("/review-analyzer", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ reviews: [{ text: "only one" }] }) });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "INVALID_REVIEW_INPUT" });
+  });
+  it("POST /review-analyzer 返回归一化洞察且隐藏 provider 错误", async () => {
+    const good = JSON.stringify({ executiveSummary: "整体偏正向", dominantSentiment: "positive", dimensions: [], themes: [], strengths: [], painPoints: [], personas: [], anomalies: [], actions: [] });
+    const { app, auth } = setup({ primary: new MockLlm([{ match: "22 个维度", reply: good }]) });
+    const input = { reviews: [{ text: "续航非常稳定", rating: 5 }, { text: "包装到货破损", rating: 2 }] };
+    const res = await app.request("/review-analyzer", { method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify(input) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ metrics: { totalReviews: 2 }, dimensions: expect.any(Array) });
+
+    const broken = setup({ primary: new MockLlm([{ match: "22 个维度", reply: "provider-secret-never-leak" }]) });
+    const failed = await broken.app.request("/review-analyzer", { method: "POST", headers: { ...broken.auth, "Content-Type": "application/json" }, body: JSON.stringify(input) });
+    expect(failed.status).toBe(502);
+    expect(await failed.text()).not.toContain("provider-secret-never-leak");
   });
   it("POST /dcf 无 bearer → 401", async () => {
     const { app } = setup();

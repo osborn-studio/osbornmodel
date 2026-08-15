@@ -16,6 +16,7 @@ export const HUB_ROUTE: Record<string, string> = {
   "dashboard.market-tracking": "/dashboard/market",
   "dashboard.asset-operations": "/dashboard/operations",
   "signals.group-effect-ledger": "/signals/group-effect",
+  "ecommerce.review-analyzer": "/review-analyzer",
   "re.dc-platform-model": "/dc-platform",
 };
 
@@ -26,6 +27,7 @@ export const DOMAIN_LABEL: Record<string, string> = {
   deck: "演示生成",
   dashboard: "看板 / 资管",
   signals: "股票信号 / 台账",
+  ecommerce: "电商 / 客户之声",
 };
 
 // Restrained accents that sit inside the portal's navy/gold system.
@@ -36,4 +38,5 @@ export const DOMAIN_ACCENT: Record<string, string> = {
   deck: "#9a4f7a",
   dashboard: "#1f6e7a",
   signals: "#b03a5b",
+  ecommerce: "#8b5e34",
 };
