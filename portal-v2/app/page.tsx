@@ -74,6 +74,7 @@ const RESEARCH = [
 // ── 工作台 & 看板分区 ────────────────────────────────────────────────────────
 const WORKBENCH = [
   { href: "/valuation-workbench", title: "可审计估值工作台", tag: "NEW", desc: "长鑫双带 / 通用 FCFF / Nike China SOTP 三条隔离路径，统一呈现估值桥、现金流、校验失败与来源限制。", pills: ["双带估值", "确定性计算", "来源审计"] },
+  { href: "/article-quality", title: "Article Quality Analyzer · 文章评级", tag: "内容", desc: "粘贴或上传文章，浏览器本地八维度确定性评级：110 分制、S/A/B/C、金融精确画像 + 五个重建画像，零网络零存储。", pills: ["8 维 110 分", "S/A/B/C", "本地计算"] },
   { href: "/review-analyzer", title: "Review Analyzer · 评论洞察", tag: "VOC", desc: "粘贴评论或上传 CSV，提取 22 维信号、用户画像、优势痛点、异常信号与 P0–P2 产品行动。", pills: ["22 维标签", "VOC / 痛点", "异常信号"] },
   { href: "/dcf", title: "DCF 估值（输入公司名）", tag: "DCF", desc: "输入公司名→AI 自动解构收入与成本结构→组合式 DCF 四变体每股估值区间 + WACC×g 敏感性。", pills: ["自动解构", "4 变体组合", "敏感性"] },
   { href: "/pitch", title: "项目介绍 PPT 生成", tag: "PPT", desc: "粘贴或上传项目资料，自动提炼为结构化幻灯片，在线预览、打印导出 PDF，对话式反复调整。", pills: ["一键成稿", "导出 PDF", "对话式调整"] },
