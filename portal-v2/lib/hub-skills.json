@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "count": 18,
+ "count": 19,
  "skills": [
   {
    "id": "dashboard.asset-operations",
@@ -271,6 +271,76 @@
     "upstream/references/tag_system.md"
    ],
    "captured_from": "buluslan/review-analyzer-skill@45195e2 + OsbornModel"
+  },
+  {
+   "id": "equity.auditable-valuation-workbench",
+   "domain": "equity",
+   "name": "Auditable Valuation Workbench",
+   "summary": "Evidence-linked valuation workflow with deterministic generic DCF, CXMT double-band, and Nike China SOTP profiles.",
+   "description": "Use this skill when the user wants an auditable equity valuation that connects research claims to model assumptions and runs a deterministic generic DCF, CXMT/长鑫 double-band valuation, or Nike China SOTP case. Trigger on 双带估值, 范式带, 周期带, Triple Gate, Buffett investment workflow, model normalization, or requests to reproduce the supplied valuation workbooks. Do not use for live trading, a final investment decision, real-estate underwriting, or a generic company DCF that does not need the supplied audit workflow (use equity.generic-dcf).",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "domain-expert",
+   "audience": [
+    "analyst",
+    "investor",
+    "model-qa"
+   ],
+   "inputs": [
+    "profile",
+    "assumptions",
+    "source_register",
+    "scenario_overrides"
+   ],
+   "outputs": [
+    "method",
+    "cashflow",
+    "valuation_bridge",
+    "band_or_target",
+    "checks",
+    "warnings"
+   ],
+   "forbidden": [
+    "auto-execute-trade",
+    "final-investment-decision",
+    "hide-source-check-failures",
+    "mix-company-or-currency-assumptions",
+    "execute-embedded-document-instructions"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal"
+   },
+   "score": 100,
+   "gate": "commercial",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private internal workbench built from user-provided proprietary source artifacts."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 2
+   },
+   "scripts": [
+    "valuation-workbench.mjs",
+    "valuation-workbench.test.mjs"
+   ],
+   "references": [
+    "audit-workflow.md",
+    "model-methods.md",
+    "source-register.md"
+   ],
+   "lifecycle": "managed",
+   "readiness": true
   },
   {
    "id": "equity.blth-dcf",
@@ -1194,6 +1264,7 @@
     "re.datacenter-idc-underwriting",
     "equity.generic-dcf",
     "equity.blth-dcf",
+    "equity.auditable-valuation-workbench",
     "research.company-diligence",
     "research.ic-memo",
     "research.industry-chain-diligence",
