@@ -1,5 +1,6 @@
 // Maps an OSBORN Studio Skill Hub skill id to its live tool route inside this portal.
 export const HUB_ROUTE: Record<string, string> = {
+  "equity.auditable-valuation-workbench": "/valuation-workbench",
   "re.mixeduse-dev-underwriting": "/models/msm",
   "re.income-hold-underwriting": "/models/income-hold",
   "re.logistics-dev-underwriting": "/models/logistics-dev-core",
