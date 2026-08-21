@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { MODELS } from "@/lib/engine/registry";
+import {
+  BUFFETT_SYSTEM_FLOW_SKILL_ID,
+  PLAYGROUNDS,
+  getPlayground,
+  listPlaygrounds,
+  resolveModel,
+  validatePlaygroundRegistry,
+  type PlaygroundDefinition,
+} from "@/lib/playground/registry";
+
+const SKILL_IDS = [
+  "investment.buffett-system-flow",
+  "equity.valuation-model-core",
+  "equity.cxmt-double-band",
+  "equity.blth-dcf",
+];
+
+describe("WP-10 playground registry", () => {
+  it("registers exactly the four atomic skills", () => {
+    expect(listPlaygrounds().map((d) => d.skillId).sort()).toEqual([...SKILL_IDS].sort());
+  });
+
+  it("keeps skillIds, routes, modelIds and workflowIds globally unique", () => {
+    expect(validatePlaygroundRegistry(PLAYGROUNDS)).toEqual([]);
+  });
+
+  it("rejects duplicate skillId (negative)", () => {
+    const dup: PlaygroundDefinition[] = [
+      ...PLAYGROUNDS,
+      { ...PLAYGROUNDS[3], route: "/models/blth-dcf-2", modelId: "blth-dcf-2" } as unknown as PlaygroundDefinition,
+    ];
+    const errors = validatePlaygroundRegistry(dup);
+    expect(errors.some((e) => e.includes("duplicate playground skillId"))).toBe(true);
+  });
+
+  it("rejects duplicate route (negative)", () => {
+    const dup: PlaygroundDefinition[] = [
+      ...PLAYGROUNDS,
+      { ...PLAYGROUNDS[3], skillId: "equity.blth-dcf-2", modelId: "blth-dcf-2" } as unknown as PlaygroundDefinition,
+    ];
+    expect(validatePlaygroundRegistry(dup).some((e) => e.includes("route"))).toBe(true);
+  });
+
+  it("rejects duplicate modelId (negative)", () => {
+    const dup: PlaygroundDefinition[] = [
+      ...PLAYGROUNDS,
+      { ...PLAYGROUNDS[3], skillId: "equity.blth-dcf-2", route: "/models/blth-dcf-2" } as unknown as PlaygroundDefinition,
+    ];
+    expect(validatePlaygroundRegistry(dup).some((e) => e.includes("modelId"))).toBe(true);
+  });
+
+  it("Buffett Flow is a workflow playground with workflowId, never a model", () => {
+    const buffett = getPlayground(BUFFETT_SYSTEM_FLOW_SKILL_ID)!;
+    expect(buffett.kind).toBe("workflow");
+    expect(buffett).toHaveProperty("workflowId", "buffett-system-flow");
+    expect(buffett).not.toHaveProperty("modelId");
+    expect(resolveModel(buffett)).toBeUndefined();
+  });
+
+  it("Buffett Flow never appears in the deterministic model registry", () => {
+    expect(Object.keys(MODELS)).not.toContain("buffett-system-flow");
+    for (const def of listPlaygrounds()) {
+      if (def.kind === "workflow") expect(MODELS[def.skillId]).toBeUndefined();
+    }
+  });
+
+  it("existing /models/blth-dcf route and model id are preserved unchanged", () => {
+    const blth = getPlayground("equity.blth-dcf")!;
+    expect(blth.kind).toBe("model");
+    if (blth.kind === "model") {
+      expect(blth.modelId).toBe("blth-dcf");
+      expect(blth.route).toBe("/models/blth-dcf");
+      expect(blth.version.engineVersion).toBe("1.0.0");
+    }
+    expect(MODELS["blth-dcf"]).toBeDefined();
+    expect(resolveModel(blth)).toBeDefined();
+  });
+
+  it("engines not yet delivered (core, cxmt) resolve fail-closed until WP-21/WP-25", () => {
+    for (const skillId of ["equity.valuation-model-core", "equity.cxmt-double-band"]) {
+      const def = getPlayground(skillId)!;
+      expect(def.kind).toBe("model");
+      expect(resolveModel(def)).toBeUndefined();
+    }
+  });
+});

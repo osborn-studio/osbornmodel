@@ -16,6 +16,15 @@ interface RunRow {
   error_code: string | null;
   safe_error_message: string | null;
   model_versions: { version: string } | { version: string }[];
+  runtime_kind?: "model" | "workflow";
+  skill_id?: string | null;
+  parent_run_id?: string | null;
+  context?: Record<string, unknown> | null;
+  version_tuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  source_references?: unknown[];
+  workflow_revision?: number | null;
 }
 
 function versionOf(row: RunRow): string {
@@ -40,6 +49,15 @@ function toStored(row: RunRow): StoredRun {
     replayUnavailableReason: row.replay_unavailable_reason,
     errorCode: row.error_code,
     safeErrorMessage: row.safe_error_message,
+    runtimeKind: row.runtime_kind ?? "model",
+    skillId: row.skill_id ?? null,
+    parentRunId: row.parent_run_id ?? null,
+    context: row.context ?? null,
+    versionTuple: row.version_tuple ?? null,
+    checks: row.checks ?? [],
+    warnings: row.warnings ?? [],
+    sourceReferences: row.source_references ?? [],
+    workflowRevision: row.workflow_revision ?? null,
   };
 }
 
@@ -49,7 +67,7 @@ function databaseError(error: { code?: string; message?: string } | null): Error
   return wrapped;
 }
 
-const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,replay_result,replay_diff,replay_unavailable_reason,error_code,safe_error_message,model_versions!inner(version)";
+const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,replay_result,replay_diff,replay_unavailable_reason,error_code,safe_error_message,runtime_kind,skill_id,parent_run_id,context,version_tuple,checks,warnings,source_references,workflow_revision,model_versions!inner(version)";
 
 export class SupabaseRunStore implements RunStore {
   constructor(private readonly client: SupabaseClient) {}
@@ -129,6 +147,16 @@ export class SupabaseRunStore implements RunStore {
       p_error_stage: input.errorStage,
       p_safe_error_message: input.safeErrorMessage,
       p_correlation_id: input.correlationId,
+      // migration 0010 附加参数（SQL 端带默认值；这里显式传入以保持单一来源）。
+      p_skill_id: input.skillId ?? null,
+      p_runtime_kind: input.runtimeKind ?? "model",
+      p_parent_run_id: input.parentRunId ?? null,
+      p_context: input.context ?? null,
+      p_version_tuple: input.versionTuple ?? null,
+      p_checks: input.checks ?? [],
+      p_warnings: input.warnings ?? [],
+      p_source_references: input.sourceReferences ?? [],
+      p_workflow_revision: input.workflowRevision ?? null,
     };
     const { data: runId, error } = await this.client.rpc(operation, parameters);
     if (error || typeof runId !== "string") throw databaseError(error);

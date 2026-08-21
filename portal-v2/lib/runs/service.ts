@@ -12,6 +12,22 @@ export interface ReplayDiffEntry {
   replayed?: unknown;
 }
 
+/**
+ * WP-12 附加的 Skill 运行元数据（migration 0010）。全部可选：不提供时
+ * 存储层写 null/默认值，旧行为与旧读取路径完全不变。
+ */
+export interface SkillRunMetadata {
+  skillId: string;
+  runtimeKind?: "model" | "workflow";
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
+}
+
 export interface StoredRun {
   id: string;
   modelId: string;
@@ -26,6 +42,16 @@ export interface StoredRun {
   replayUnavailableReason: string | null;
   errorCode: string | null;
   safeErrorMessage: string | null;
+  /** WP-12 skill-context 列；迁移前的旧 run 为 null/默认值。 */
+  skillId?: string | null;
+  runtimeKind?: "model" | "workflow";
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
 }
 
 export interface RecordRunInput {
@@ -59,6 +85,16 @@ export interface RecordRunInput {
   errorStage: string | null;
   safeErrorMessage: string | null;
   correlationId: string;
+  /** WP-12：可选 skill-context 字段（migration 0010）。 */
+  skillId?: string | null;
+  runtimeKind?: "model" | "workflow" | null;
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
 }
 
 export interface RunStore {
@@ -130,6 +166,8 @@ export interface ExecuteRunInput {
   correlationId: string;
   store: RunStore;
   replayOfRunId?: string | null;
+  /** WP-12：由 playground/workflow 路由注入的 skill 运行元数据；缺省不影响现有模型。 */
+  skill?: SkillRunMetadata;
   telemetry?: (event: RunTelemetryEvent) => void;
 }
 
@@ -298,6 +336,22 @@ function isIdempotencyConflict(error: unknown): boolean {
   return error.code === "23505" || String(error.message ?? "").includes("IDEMPOTENCY_CONFLICT");
 }
 
+/** WP-12：把可选 skill 元数据展开进 record 输入；缺省字段保持 undefined。 */
+function skillFields(skill: SkillRunMetadata | undefined) {
+  if (!skill) return {};
+  return {
+    skillId: skill.skillId,
+    runtimeKind: skill.runtimeKind ?? null,
+    parentRunId: skill.parentRunId ?? null,
+    context: skill.context ?? null,
+    versionTuple: skill.versionTuple ?? null,
+    checks: skill.checks ?? [],
+    warnings: skill.warnings ?? [],
+    sourceReferences: skill.sourceReferences ?? [],
+    workflowRevision: skill.workflowRevision ?? null,
+  };
+}
+
 async function executeDurableRunCore(input: ExecuteRunInput, started: number): Promise<ExecuteRunResult> {
   if (input.dataSnapshots !== undefined && (!Array.isArray(input.dataSnapshots) || input.dataSnapshots.length > 0)) {
     throw new RunServiceError(
@@ -384,6 +438,7 @@ async function executeDurableRunCore(input: ExecuteRunInput, started: number): P
         provenanceStatus: "not_applicable", errorCode: "COMPUTE_FAILED",
         errorStage: "compute", safeErrorMessage: "模型计算失败",
         correlationId: input.correlationId,
+        ...skillFields(input.skill),
       });
     } catch (error) {
       if (isIdempotencyConflict(error)) {
@@ -425,6 +480,7 @@ async function executeDurableRunCore(input: ExecuteRunInput, started: number): P
       replayOfRunId: input.replayOfRunId ?? null, replayResult: "not_requested",
       provenanceStatus: "not_applicable", errorCode: null, errorStage: null,
       safeErrorMessage: null, correlationId: input.correlationId,
+      ...skillFields(input.skill),
     });
   } catch (error) {
     if (isIdempotencyConflict(error)) {
