@@ -1,5 +1,6 @@
 import type { Inputs, ModelDefinition } from "./types";
 import { crossValidateBlthInputs, type BlthCrossFieldViolation } from "./models/blth-dcf/audit";
+import { crossValidateCoreInputs, type CoreCrossFieldViolation } from "./models/valuation-model-core/audit";
 
 /**
  * WP-28：模型级跨字段校验分发（规格 §9.3）。
@@ -14,9 +15,10 @@ import { crossValidateBlthInputs, type BlthCrossFieldViolation } from "./models/
  * 注意：本模块不属于 sharedEngineFiles 摘要闭包（它不参与 effective inputs 的
  * coercion；只是在其结果之上追加拒绝条件），blth 规则本身随 blth artifact 摘要发布。
  */
-export type CrossFieldViolation = BlthCrossFieldViolation;
+export type CrossFieldViolation = BlthCrossFieldViolation | CoreCrossFieldViolation;
 
 export function crossValidateModel(model: ModelDefinition, inputs: Inputs): CrossFieldViolation[] {
   if (model.id === "blth-dcf") return crossValidateBlthInputs(inputs);
+  if (model.id === "valuation-model-core") return crossValidateCoreInputs(inputs);
   return [];
 }

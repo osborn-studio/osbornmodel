@@ -29,11 +29,16 @@ export interface ToValuationRunResultInput {
   sources?: SourceReference[];
 }
 
-const SUMMARY_KEYS = {
-  enterpriseValue: "ev",
-  equityValue: "equity_value",
-  valuePerShare: "per_share",
-} as const;
+// WP-23：同一摘要字段在不同模型的 output key 命名不同（blth-dcf 用 snake_case，
+// valuation-model-core 用 camelCase）；按候选 key 顺序取第一个有限数值，零换算。
+const SUMMARY_KEYS: readonly {
+  summaryKey: "enterpriseValue" | "equityValue" | "valuePerShare";
+  outputKeys: readonly string[];
+}[] = [
+  { summaryKey: "enterpriseValue", outputKeys: ["ev", "enterpriseValue"] },
+  { summaryKey: "equityValue", outputKeys: ["equity_value", "equityValue"] },
+  { summaryKey: "valuePerShare", outputKeys: ["per_share", "perShare"] },
+];
 
 function finiteOutputsCheck(result: ComputeResult): AuditCheck {
   const nonFinite = Object.entries(result.outputs).filter(
@@ -86,10 +91,13 @@ export function toValuationRunResult(input: ToValuationRunResultInput): Valuatio
   const blocked = checks.some((check) => check.blocking && check.status === "fail");
 
   const summary: ValuationRunResult["summary"] = { currency: model.currency, unit: model.currency };
-  for (const [summaryKey, outputKey] of Object.entries(SUMMARY_KEYS)) {
-    const value = result.outputs[outputKey];
-    if (typeof value === "number" && Number.isFinite(value)) {
-      summary[summaryKey as keyof typeof SUMMARY_KEYS] = value;
+  for (const { summaryKey, outputKeys } of SUMMARY_KEYS) {
+    for (const outputKey of outputKeys) {
+      const value = result.outputs[outputKey];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        summary[summaryKey] = value;
+        break;
+      }
     }
   }
   if (typeof summary.valuePerShare === "number") {

@@ -16,9 +16,10 @@ const SUITE_BY_MODEL: Record<string, string> = {
   "dc-idc": "dc-idc.golden.test.ts",
   "blth-dcf": "blth-dcf.golden.test.ts",
   "income-hold": "income-hold.characterization.test.ts",
+  "valuation-model-core": "valuation-model-core.characterization.test.ts",
 };
 
-describe("AC-03 coverage gate (5/5 golden-or-characterization)", () => {
+describe("AC-03 coverage gate (6/6 golden-or-characterization)", () => {
   const present = new Set(readdirSync(TESTS_DIR));
 
   it("SUITE_BY_MODEL 恰好覆盖全部 registry 模型（无遗漏/多余）", () => {
@@ -33,9 +34,9 @@ describe("AC-03 coverage gate (5/5 golden-or-characterization)", () => {
     });
   }
 
-  it("总计 5/5 模型被覆盖", () => {
+  it("总计 6/6 模型被覆盖", () => {
     const covered = Object.keys(MODELS).filter((id) => present.has(SUITE_BY_MODEL[id]));
     expect(covered.length).toBe(Object.keys(MODELS).length);
-    expect(covered.length).toBe(5);
+    expect(covered.length).toBe(6);
   });
 });

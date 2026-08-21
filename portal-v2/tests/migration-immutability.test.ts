@@ -50,4 +50,21 @@ describe("migration immutability", () => {
     const m11 = migration("0011_blth_dcf_1_1_0.sql");
     expect(m11).toContain(getRelease("blth-dcf", "1.0.0")!.engineArtifactDigest);
   });
+
+  it("0012 是 additive：只新增 valuation-model-core@0.9.0 active 行，digest 与清单一致，不改写既有迁移", () => {
+    const m12 = migration("0012_valuation_model_core_0_9_0.sql");
+    expect(m12).toContain("'valuation-model-core', '0.9.0', 'production', 'active'");
+    expect(m12).toContain(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
+    expect(m12).not.toMatch(/drop\s+(table|column|function)|alter\s+table/i);
+    // 历史迁移不包含事后引入 core 版本行的语句。
+    for (const name of [
+      "0007_model_runs.sql",
+      "0008_model_runs_expected_version.sql",
+      "0009_model_run_history_replay.sql",
+      "0010_model_run_skill_context.sql",
+      "0011_blth_dcf_1_1_0.sql",
+    ]) {
+      expect(migration(name)).not.toMatch(/valuation-model-core/, );
+    }
+  });
 });

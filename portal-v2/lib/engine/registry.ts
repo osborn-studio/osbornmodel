@@ -5,6 +5,7 @@ import { logisticsDevCore } from "./models/logistics-dev-core/definition";
 import { dcIdc } from "./models/dc-idc/definition";
 import { blthDcf } from "./models/blth-dcf/definition";
 import { valuationModelCore } from "./models/valuation-model-core/definition";
+import { attachCoreAudit } from "./models/valuation-model-core/audit";
 import { getActiveRelease } from "./versions";
 
 /**
@@ -29,7 +30,10 @@ export const MODELS: Record<string, ModelDefinition> = {
   [logisticsDevCore.id]: withVersion(logisticsDevCore),
   [dcIdc.id]: withVersion(dcIdc),
   [blthDcf.id]: withVersion(blthDcf),
-  [valuationModelCore.id]: withVersion(valuationModelCore),
+  // WP-23：审计层经 registry 附加（attachCoreAudit 只 additive 追加 checks/
+  // structuredWarnings/sources，数值逐位不变）；0.9.0 冻结文件与 artifact digest
+  // 保持不变（与 cross-field.ts 同为发布闭包外的 additive 层）。
+  [valuationModelCore.id]: withVersion(attachCoreAudit(valuationModelCore)),
 };
 
 export function listModels(): ModelMeta[] {
