@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getModel } from "@/lib/engine/registry";
-import { pageAccess } from "@/lib/access/page-guard";
+import { pageModelAccess } from "@/lib/access/page-guard";
 import { Upsell } from "@/components/Upsell";
 import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
 import { initialValues } from "@/lib/models/workbench/logic";
@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
  * 接入共享 PlaygroundShell 与审计报告视图（服务端注入版本元组）。
  */
 export default async function BlthDcfPage() {
-  // 页面级权限校验：未登录跳登录；登录但无权限渲染 upsell。
-  const access = await pageAccess("model", "blth-dcf");
+  // 页面级权限校验（MODEL_AUTHZ Skill-first）：未登录跳登录；登录但无权限
+  // 渲染 upsell。与 compute/runs 端点同一判定核心 resolveModelAccess。
+  const access = await pageModelAccess("blth-dcf");
   if (!access.ok) return <Upsell tier={access.tier} />;
   const model = getModel("blth-dcf");
   if (!model) notFound();
