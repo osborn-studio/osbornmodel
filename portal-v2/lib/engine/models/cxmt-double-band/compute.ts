@@ -28,6 +28,7 @@ import {
 import { buildAudit } from "./audit";
 import { validateCxmtInputs } from "./validation";
 import { canonicalDigestSync } from "./hash";
+import type { ModelDefinition } from "../../types";
 
 const midYearPv = (values: number[], wacc: number) => values.map((v, i) => v / Math.pow(1 + wacc, i + 0.5));
 const gordonTv = (lastFcff: number, wacc: number, g: number) => (lastFcff * (1 + g)) / (wacc - g);
@@ -143,13 +144,50 @@ export function computeCxmtDoubleBand(raw: unknown): CxmtResult {
     upper: Math.max(cycle.perShare, paradigm.perShare),
   };
 
-  const { checks, warnings } = buildAudit(inputs, {
+  const { checks, warnings: structuredWarnings } = buildAudit(inputs, {
     cycle: { wacc: cycle.inputs.wacc, g: cycle.inputs.g, perShare: cycle.perShare },
     paradigm: { wacc: paradigm.inputs.wacc, g: paradigm.inputs.g, perShare: paradigm.perShare },
     band,
   });
 
+  // ComputeResult 通用投影（定义与空数组语义见 definition.CxmtResult 注释）：
+  // outputs 为有意义的每股/带端点与 EV/权益桥摘要；cashflow 逐 canonical 期间
+  // 对齐两条路径的 FCFF/PV 行系，cashflowSeries 给出对应数值列描述符。
+  const periods = inputs.periods;
+  const cashflow = periods.map((period, i) => ({
+    date: period,
+    label: period,
+    cycleFcff: cycle.fcff[i],
+    cyclePv: cycle.pv[i],
+    paradigmFcff: paradigm.fcff[i],
+    paradigmPv: paradigm.pv[i],
+  }));
+  const cashflowSeries = [
+    { key: "cycleFcff", label: "Cycle path FCFF (亿元)" },
+    { key: "cyclePv", label: "Cycle path PV (亿元)" },
+    { key: "paradigmFcff", label: "Paradigm path FCFF (亿元)" },
+    { key: "paradigmPv", label: "Paradigm path PV (亿元)" },
+  ];
+  const outputs: Record<string, number> = {
+    cyclePerShare: cycle.perShare,
+    paradigmPerShare: paradigm.perShare,
+    bandLower: band.lower,
+    bandUpper: band.upper,
+    cycleEnterpriseValue: cycle.enterpriseValue,
+    cycleEquityValue: cycle.equityValue,
+    cycleTerminalShareOfEv: cycle.terminalShareOfEv,
+    paradigmEnterpriseValue: paradigm.enterpriseValue,
+    paradigmEquityValue: paradigm.equityValue,
+    paradigmTerminalShareOfEv: paradigm.terminalShareOfEv,
+  };
+
   const result: CxmtResult = {
+    outputs,
+    cashflow,
+    cashflowSeries,
+    // 空数组 = 显式不适用（WP-25 engine-only equity DCF，无 IRR/MOIC 网格与开发瀑布）
+    sensitivity: [],
+    waterfall: [],
     cycle: { ...cycle, intermediateHash: cycleHash },
     paradigm: {
       ...paradigm,
@@ -157,7 +195,8 @@ export function computeCxmtDoubleBand(raw: unknown): CxmtResult {
     },
     confirmedBand: band,
     checks,
-    warnings,
+    warnings: structuredWarnings.map((w) => w.message),
+    structuredWarnings,
     knownLimits: CXMT_KNOWN_LIMITS,
     provenance: CXMT_PROVENANCE,
     engineVersion: CXMT_ENGINE_VERSION,
@@ -175,3 +214,11 @@ export function computeCxmtDoubleBand(raw: unknown): CxmtResult {
 }
 
 export { CXMT_DEFAULT_INPUTS, cxCopyDefaultInputs };
+
+/**
+ * 编译期断言（blocker B）：主入口无需任何包装即可赋给共享
+ * ModelDefinition["compute"]（参数逆变兼容 unknown，返回值由
+ * CxmtResult extends ComputeResult 保证）。不修改共享 types.ts、
+ * 不放宽其它引擎。运行时非 Promise 的校验见 tests CX-S-001。
+ */
+export const cxmtComputeAssignable: ModelDefinition["compute"] = computeCxmtDoubleBand;

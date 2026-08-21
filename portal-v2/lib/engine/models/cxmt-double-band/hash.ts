@@ -35,8 +35,10 @@ export function sha256HexSync(input: string): string {
   const bytes = new TextEncoder().encode(input);
   const bitLen = bytes.length * 8;
 
-  // padding：0x80 + 0…0 + 8 字节大端长度，凑到 64 字节整数倍
-  const padded = new Uint8Array((((bytes.length + 9) >> 6) + 1) << 6);
+  // padding：0x80 + 0…0 + 8 字节大端长度，凑到 64 字节整数倍。
+  // 正确公式：能容纳 len+1(0x80)+8(长度) 的最小 64 倍数，即 ceil((len+9)/64)*64；
+  // len≡55 (mod 64) 时 len+9 恰为 64 倍数，不额外加块。
+  const padded = new Uint8Array(Math.ceil((bytes.length + 9) / 64) * 64);
   padded.set(bytes);
   padded[bytes.length] = 0x80;
   const dv = new DataView(padded.buffer);

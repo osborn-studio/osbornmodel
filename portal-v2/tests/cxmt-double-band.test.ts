@@ -10,9 +10,11 @@
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   computeCxmtDoubleBand,
+  cxmtComputeAssignable,
   CXMT_CANONICAL_PERIODS,
   CXMT_DEFAULT_INPUTS,
   CXMT_FORBIDDEN_STALE_ANCHORS,
@@ -20,6 +22,8 @@ import {
   sha256HexSync,
   type CxmtInputs,
 } from "@/lib/engine/models/cxmt-double-band";
+import { canonicalize } from "@/lib/engine/canonical";
+import type { Inputs } from "@/lib/engine/types";
 
 /** fixture 保留 characterization 原始形态（shared.wacc/g），与运行时契约不同型，宽类型读取。 */
 const FIXTURE = JSON.parse(
@@ -357,10 +361,12 @@ describe("CX-C-001 源检查与 CX-R-001 回放", () => {
     expect(byId["source.wacc_reasonability_band"].blocking).toBe(false);
     expect(byId["source.paradigm_status"].status).toBe("pass");
     expect(byId["source.paradigm_status"].severity).toBe("info");
-    // 两条源失败同时进入 warnings，供 UI 永久可见；engine 检查与 source 检查分离
-    expect(r.warnings.map((w) => w.code)).toEqual(
+    // 两条源失败同时进入结构化告警，供 UI 永久可见；engine 检查与 source 检查分离
+    expect(r.structuredWarnings.map((w) => w.code)).toEqual(
       expect.arrayContaining(["source.cxmt_main_bs_balance", "source.wacc_reasonability_band"]),
     );
+    // ComputeResult 契约的 warnings:string[] 投影结构化告警的用户可见 message
+    expect(r.warnings).toEqual(r.structuredWarnings.map((w) => w.message));
     expect(r.checks.filter((c) => c.scope === "engine").every((c) => c.status === "pass")).toBe(true);
   });
 
@@ -417,7 +423,9 @@ describe("CX-M-001 跨运行不可变性（审计与嵌套结果对象）", () =
       attempt(() => { c.observed = "tampered"; });
     }
     attempt(() => { r1.warnings.length = 0; });
-    attempt(() => { r1.warnings.push({ code: "tampered", message: "tampered" }); });
+    attempt(() => { r1.warnings.push("tampered"); });
+    attempt(() => { r1.structuredWarnings.length = 0; });
+    attempt(() => { r1.structuredWarnings.push({ code: "tampered", message: "tampered" }); });
     attempt(() => { r1.knownLimits.length = 0; });
     attempt(() => { r1.provenance.canonicalLocation = "tampered"; });
     attempt(() => { r1.cycle.fcff[0] = 99999; });
@@ -433,10 +441,11 @@ describe("CX-M-001 跨运行不可变性（审计与嵌套结果对象）", () =
     expect(byId["source.wacc_reasonability_band"].blocking).toBe(false);
     expect(byId["source.paradigm_status"].status).toBe("pass");
     expect(byId["source.paradigm_status"].severity).toBe("info");
-    expect(r2.warnings.map((w) => w.code)).toEqual(
+    expect(r2.structuredWarnings.map((w) => w.code)).toEqual(
       expect.arrayContaining(["source.cxmt_main_bs_balance", "source.wacc_reasonability_band"]),
     );
-    expect(r2.warnings.every((w) => w.code !== "tampered")).toBe(true);
+    expect(r2.structuredWarnings.every((w) => w.code !== "tampered")).toBe(true);
+    expect(r2.warnings.every((w) => w !== "tampered")).toBe(true);
     expect(r2.knownLimits.length).toBeGreaterThanOrEqual(3);
     expect(r2.provenance.canonicalLocation).toBe("skills/equity/auditable-valuation-workbench/assets/source/");
     expect(r2.cycle.fcff[0]).toBe(-348.222);
@@ -452,10 +461,10 @@ describe("CX-M-001 跨运行不可变性（审计与嵌套结果对象）", () =
     for (let i = 0; i < Math.min(r1.checks.length, r2.checks.length); i++) {
       expect(r1.checks[i]).not.toBe(r2.checks[i]);
     }
+    // warnings 是 string[]（primitive），引用分离但内容逐项一致
     expect(r1.warnings).not.toBe(r2.warnings);
-    for (let i = 0; i < Math.min(r1.warnings.length, r2.warnings.length); i++) {
-      expect(r1.warnings[i]).not.toBe(r2.warnings[i]);
-    }
+    expect(r2.warnings).toEqual(r1.warnings);
+    expect(r1.structuredWarnings).not.toBe(r2.structuredWarnings);
     // 数值与哈希仍然逐位一致
     expect(r2.outputHash).toBe(r1.outputHash);
     expect(r2.checks).toEqual(r1.checks);
@@ -468,5 +477,123 @@ describe("CX-S-001 同步契约（ModelDefinition.compute 兼容）", () => {
     expect(r instanceof Promise).toBe(false);
     expect(typeof (r as { then?: unknown }).then).not.toBe("function");
     expect(r.cycle.perShare).toBeCloseTo(18.8925200630516, 6);
+  });
+});
+
+describe("CX-H-001 可信 SHA-256 向量（Node 22 crypto 逐位对拍；仅测试用 Node crypto）", () => {
+  const nodeSha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
+
+  it("标准向量：空串与 abc 命中固定常量，且与 Node crypto 一致", () => {
+    expect(sha256HexSync("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(sha256HexSync("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(sha256HexSync("")).toBe(nodeSha256(""));
+    expect(sha256HexSync("abc")).toBe(nodeSha256("abc"));
+  });
+
+  it("UTF-8 向量：多字节中文字符串与 Node crypto 逐位一致", () => {
+    const utf8 = "CXMT 长鑫存储 双路径估值 ¥18.89–24.21/股 中位年折现";
+    expect(sha256HexSync(utf8)).toBe(nodeSha256(utf8));
+  });
+
+  it("UTF-8 字节长度边界 54,55,56,63,64,119,120,127,128,183,247：纯 ASCII、2 字节与 3 字节结尾三种形态全部与 Node crypto 逐位一致（padding 块边界）", () => {
+    for (const n of [54, 55, 56, 63, 64, 119, 120, 127, 128, 183, 247]) {
+      const variants = [
+        "a".repeat(n),                        // 纯 ASCII，字节长 = n
+        "a".repeat(Math.max(0, n - 2)) + "é", // 2 字节收尾
+        "a".repeat(Math.max(0, n - 3)) + "中", // 3 字节收尾
+      ];
+      for (const s of variants) {
+        expect(new TextEncoder().encode(s).length).toBe(n); // 前置：字节长度恰为 n
+        expect(sha256HexSync(s)).toBe(nodeSha256(s));
+      }
+    }
+  });
+
+  it("真实 CXMT 中间量：canonical JSON 的同步摘要与 Node crypto 逐位一致", () => {
+    const r = computeCxmtDoubleBand(CXMT_DEFAULT_INPUTS);
+    for (const value of [r.cycle.intermediates, r.paradigm.intermediates]) {
+      const canonical = canonicalize(value);
+      expect(sha256HexSync(canonical)).toBe(nodeSha256(canonical));
+    }
+  });
+
+  it("单字节改动必改摘要", () => {
+    const a = "a".repeat(55);
+    const b = "b" + a.slice(1);
+    expect(sha256HexSync(a)).not.toBe(sha256HexSync(b));
+  });
+});
+
+describe("CX-B-001 ModelDefinition.compute 兼容投影（blocker B）", () => {
+  it("CxmtResult extends ComputeResult：outputs/cashflow/cashflowSeries/sensitivity/waterfall/warnings 全部就位", () => {
+    const r = computeCxmtDoubleBand(CXMT_DEFAULT_INPUTS);
+    expect(Object.keys(r.outputs).sort()).toEqual(
+      [
+        "bandLower", "bandUpper", "cycleEnterpriseValue", "cycleEquityValue", "cyclePerShare",
+        "cycleTerminalShareOfEv", "paradigmEnterpriseValue", "paradigmEquityValue", "paradigmPerShare",
+        "paradigmTerminalShareOfEv",
+      ].sort(),
+    );
+    expect(r.outputs.cyclePerShare).toBeCloseTo(18.8925200630516, 6);
+    expect(r.outputs.paradigmPerShare).toBeCloseTo(24.2112032700109, 6);
+    expect(r.outputs.bandLower).toBeCloseTo(18.8925200630516, 6);
+    expect(r.outputs.bandUpper).toBeCloseTo(24.2112032700109, 6);
+    expect(r.cashflow).toHaveLength(10);
+    expect(r.cashflow.map((row) => row.date)).toEqual([...CXMT_CANONICAL_PERIODS]);
+    expect(r.cashflow[0]).toEqual({
+      date: "FY2026E", label: "FY2026E",
+      cycleFcff: r.cycle.fcff[0], cyclePv: r.cycle.pv[0],
+      paradigmFcff: r.paradigm.fcff[0], paradigmPv: r.paradigm.pv[0],
+    });
+    expect(r.cashflowSeries.map((s) => s.key)).toEqual(["cycleFcff", "cyclePv", "paradigmFcff", "paradigmPv"]);
+    // WP-25 engine-only：无 IRR/MOIC 网格、无开发瀑布，空数组为显式文档化的「不适用」
+    expect(r.sensitivity).toEqual([]);
+    expect(r.waterfall).toEqual([]);
+    expect(r.warnings.every((w) => typeof w === "string")).toBe(true);
+    expect(r.warnings).toEqual(r.structuredWarnings.map((w) => w.message));
+  });
+
+  it("cxmtComputeAssignable：编译期可赋给 ModelDefinition['compute']，运行时同步非 Promise", () => {
+    const r = cxmtComputeAssignable(CXMT_DEFAULT_INPUTS as unknown as Inputs);
+    expect(r instanceof Promise).toBe(false);
+    expect(typeof (r as { then?: unknown }).then).not.toBe("function");
+    expect(r.outputs.bandLower).toBeCloseTo(18.8925200630516, 6);
+  });
+});
+
+describe("CX-I-003 折现输入单变量隔离（仅动折现，不混合 scale/revenue）", () => {
+  it("仅改 cycle.wacc：paradigm 完整结果对象（含哈希）逐位不变", () => {
+    const base = computeCxmtDoubleBand(CXMT_DEFAULT_INPUTS);
+    const mutated = clone(CXMT_DEFAULT_INPUTS);
+    mutated.cycle.wacc = 0.18;
+    const r = computeCxmtDoubleBand(mutated);
+    expect(r.paradigm).toEqual(base.paradigm);
+    expect(r.paradigm.intermediateHash).toBe(base.paradigm.intermediateHash);
+    expect(r.cycle.perShare).not.toBe(base.cycle.perShare);
+  });
+
+  it("仅改 paradigm.g：cycle 完整结果对象（含哈希）逐位不变", () => {
+    const base = computeCxmtDoubleBand(CXMT_DEFAULT_INPUTS);
+    const mutated = clone(CXMT_DEFAULT_INPUTS);
+    mutated.paradigm.g = 0.02;
+    const r = computeCxmtDoubleBand(mutated);
+    expect(r.cycle).toEqual(base.cycle);
+    expect(r.cycle.intermediateHash).toBe(base.cycle.intermediateHash);
+    expect(r.paradigm.perShare).not.toBe(base.paradigm.perShare);
+  });
+});
+
+describe("CX-N-002 抛错式强转对象（valueOf throws）", () => {
+  it("结构化 NON_FINITE 拒绝，原始强转异常不泄漏", () => {
+    const v = clone(CXMT_DEFAULT_INPUTS) as unknown as Record<string, unknown> & CxmtInputs;
+    v.cycle.fcff = [...v.cycle.fcff];
+    (v.cycle.fcff as unknown as unknown[])[2] = {
+      valueOf() {
+        throw new Error("coercion boom");
+      },
+    };
+    const err = expectReject(v, "NON_FINITE");
+    expect(err.errors.some((e) => e.path === "cycle.fcff[2]" && e.code === "NON_FINITE")).toBe(true);
+    expect(err.message).not.toContain("coercion boom");
   });
 });

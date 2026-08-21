@@ -7,6 +7,8 @@
  * （catalog-publish .../cxmt-double-band，黄金 fixture 18.8925/24.2112）。
  */
 
+import type { ComputeResult } from "../../types";
+
 /** 区间规则版本：v1 = 排序包络，禁止隐藏加权平均（规格 §8.2）。 */
 export const CXMT_BAND_RULE = "ordered-envelope-v1" as const;
 /** 引擎输出版本；随公式或输出结构变更递增。 */
@@ -209,7 +211,22 @@ export interface CxmtProvenance {
   extractionVersion: string;
 }
 
-export interface CxmtResult {
+/**
+ * 引擎权威结果。extends ComputeResult（共享契约，不改共享 types.ts）：
+ * 结构化富结果之上叠加通用投影（outputs/cashflow/cashflowSeries/
+ * sensitivity/waterfall + warnings:string[]），使 computeCxmtDoubleBand
+ * 可直接赋给 ModelDefinition.compute，无需包装或放宽其它引擎。
+ *
+ *  - warnings：ComputeResult 契约的 string[]，投影 structuredWarnings 的
+ *    用户可见 message（编译期由本 interface 的 extends 保证兼容）。
+ *  - structuredWarnings：CXMT 结构化告警（code+message）的加性保留，
+ *    审计/UI 消费方使用，不进共享契约。
+ *  - sensitivity：恒为空数组——WP-25 为 engine-only 双路径 DCF，
+ *    SensitivityGrid.metric 仅允许 "irr"|"moic"（基金 IRR/MOIC 语义），
+ *    不适用于 equity 每股估值，显式文档化为「不适用」而非缺省。
+ *  - waterfall：恒为空数组——开发瀑布分层为不动产基金语义，本引擎不适用。
+ */
+export interface CxmtResult extends ComputeResult {
   cycle: CyclePathResult;
   paradigm: ParadigmPathResult;
   confirmedBand: {
@@ -218,7 +235,8 @@ export interface CxmtResult {
     rule: typeof CXMT_BAND_RULE;
   };
   checks: CxmtAuditCheck[];
-  warnings: CxmtWarning[];
+  warnings: string[];
+  structuredWarnings: CxmtWarning[];
   knownLimits: string[];
   provenance: CxmtProvenance;
   engineVersion: string;

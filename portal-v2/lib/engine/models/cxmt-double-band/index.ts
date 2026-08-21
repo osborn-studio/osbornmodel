@@ -31,6 +31,6 @@ export {
   deepCloneTemplate,
 } from "./defaults";
 export { validateCxmtInputs } from "./validation";
-export { computeCyclePath, computeParadigmPath, computeCxmtDoubleBand } from "./compute";
+export { computeCyclePath, computeParadigmPath, computeCxmtDoubleBand, cxmtComputeAssignable } from "./compute";
 export { buildAudit } from "./audit";
 export { canonicalDigestSync, sha256HexSync, CXMT_LOCAL_HASH_ALGORITHM } from "./hash";
