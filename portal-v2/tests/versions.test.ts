@@ -23,10 +23,14 @@ describe("releases manifest — structural invariants (AC-01)", () => {
     }
   });
 
-  it("每个 registry 模型恰有一条 active release", () => {
+  it("每个已发布 registry 模型恰有一条 active release；预发布模型显式零条", () => {
+    // WP-27 预发布集成：cxmt-double-band 已进 registry 但发布行留给下一个
+    // release commit（本 commit 不改 releases.json）——此处显式锁定期望，
+    // 发布 commit 落地后该断言随发布行收紧为恰一条。
+    const PRE_RELEASE = new Set(["cxmt-double-band"]);
     for (const id of Object.keys(MODELS)) {
       const active = releases.filter((r) => r.modelId === id && r.status === "active");
-      expect(active.length).toBe(1);
+      expect(active.length, id).toBe(PRE_RELEASE.has(id) ? 0 : 1);
     }
   });
 
@@ -94,9 +98,10 @@ describe("releases manifest — digest recompute (AC-01/AC-02)", () => {
 });
 
 describe("fail-closed version resolution (ADR-002 / checker S2)", () => {
-  it("active 版本解析为 live（当前活模块）", () => {
+  it("active 版本解析为 live（当前活模块；预发布模型无 active 行，跳过）", () => {
     for (const id of Object.keys(MODELS)) {
-      const active = getActiveRelease(id)!;
+      const active = getActiveRelease(id);
+      if (!active) continue; // WP-27 预发布：cxmt-double-band 发布行未登记
       const res = resolveModule(id, active.version);
       expect(res.status).toBe("live");
     }

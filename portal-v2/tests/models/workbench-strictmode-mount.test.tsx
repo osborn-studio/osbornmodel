@@ -13,6 +13,7 @@ import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import ModelWorkbench from "@/components/models/workbench/ModelWorkbench";
 import CoreWorkbenchDefault from "@/components/models/valuation-model-core/CoreWorkbench";
+import CxmtWorkbenchDefault from "@/components/models/cxmt/CxmtWorkbench";
 import { getModel } from "@/lib/engine/registry";
 import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
 import { DC_DEFAULTS } from "@/lib/engine/models/dc-idc/defaults";
@@ -192,3 +193,108 @@ describe("CoreWorkbench（StrictMode 真实挂载）— valuation-model-core", (
     }
   });
 });
+
+// WP-27：CxmtWorkbench 挂载不变量扩展——双路径独立可见、有序区间、
+// 源警告与 provenance 渲染，且不把陈旧锚点当当前输出展示。
+describe("CxmtWorkbench（StrictMode 真实挂载）— cxmt-double-band", () => {
+  const model = toMeta("cxmt-double-band");
+  // 预发布集成：发布行未登记，版本元组引擎位以引擎常量展示（仅显示）。
+  const VERSION = {
+    skillVersion: "0.1.0",
+    engineVersion: "1.0.0",
+    inputSchemaVersion: "0.0.0",
+    outputSchemaVersion: "0.0.0",
+    sourceModelVersion: "CXMT V7.4",
+    releaseDigest: "",
+  };
+  const initialResult = getModel("cxmt-double-band")!
+    .compute(initialValuesOf(getModel("cxmt-double-band")!)) as unknown as ComputeResult;
+  const updatedResult = getModel("cxmt-double-band")!
+    .compute(initialValuesOf(getModel("cxmt-double-band")!, { cycle_wacc: 0.19 })) as unknown as ComputeResult;
+
+  it("服务端 initialResult 注入：StrictMode settle 后零 fetch、双路径/区间/源警告/provenance 即渲染", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    try {
+      const { host, root } = await mountStrict(
+        <CxmtWorkbenchDefault
+          model={model}
+          version={VERSION}
+          skillId="equity.cxmt-double-band"
+          initialResult={initialResult}
+          durableRunsEnabled={true}
+        />,
+      );
+      await act(async () => {});
+      expect(fetchMock).not.toHaveBeenCalled();
+      // 两条独立路径分别可见（各自的估值卡）。
+      expect(host.innerHTML).toContain("周期路径（DCF_Valuation）");
+      expect(host.innerHTML).toContain("范式路径（Paradigm_Band）");
+      // 有序区间（ordered-envelope-v1）与两端锚点。
+      expect(host.innerHTML).toContain("ordered-envelope-v1");
+      expect(host.innerHTML).toContain(initialResult.outputs.cyclePerShare.toFixed(3));
+      expect(host.innerHTML).toContain(initialResult.outputs.paradigmPerShare.toFixed(3));
+      // 源警告（非阻断）与 provenance 校验和可见。
+      expect(host.innerHTML).toContain("源警告");
+      expect(host.innerHTML).toContain("source.cxmt_main_bs_balance");
+      expect(host.innerHTML).toContain("56077620224279fb9e398368f5253401cc02de07e866ec259a9603317230968f");
+      expect(host.innerHTML).toContain("不构成投资建议");
+      // 陈旧锚点绝不作为当前输出：所有 data-stat 数值卡都不等于陈旧锚点。
+      const statValues = [...host.querySelectorAll<HTMLElement>("[data-stat]")].map((el) => el.textContent ?? "");
+      for (const stale of ["16.300", "24.010", "33.160", "16.30", "24.01", "33.16"]) {
+        expect(statValues.some((v) => v.includes(stale))).toBe(false);
+      }
+      expect(host.innerHTML).not.toContain("已安全保存运行记录");
+      await unmount(root, host);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("一次显式「重算」→ 恰一次请求（durable POST /runs），StrictMode 不双跑，结果更新", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ result: updatedResult, runId: "run-strictmode-cxmt", modelVersion: "1.0.0" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    try {
+      const { host, root } = await mountStrict(
+        <CxmtWorkbenchDefault
+          model={model}
+          version={VERSION}
+          skillId="equity.cxmt-double-band"
+          initialResult={initialResult}
+          durableRunsEnabled={true}
+        />,
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+      await act(async () => {
+        clickRun(host);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe("/api/models/cxmt-double-band/runs");
+      expect(init.method).toBe("POST");
+      await act(async () => {});
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(host.innerHTML).toContain("已安全保存运行记录");
+      expect(host.innerHTML).toContain(updatedResult.outputs.cyclePerShare.toFixed(3));
+      await unmount(root, host);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/** WP-27：由模型字段声明构造默认输入向量（可选覆盖若干扁平 key）。 */
+function initialValuesOf(
+  model: NonNullable<ReturnType<typeof getModel>>,
+  overrides: Record<string, number | string> = {},
+): Record<string, number | string> {
+  const vals: Record<string, number | string> = {};
+  for (const f of model.inputs) vals[f.key] = f.default;
+  return { ...vals, ...overrides };
+}

@@ -117,6 +117,11 @@ export const MODEL_AUTHZ: Record<string, ModelResourceAuthz> = {
     skillId: "equity.valuation-model-core",
     legacyModelIds: ["dcf"],
   },
+  // WP-27：cxmt-double-band 按私有模型授权（skill grant 优先，兼容直接
+  // model grant）；默认拒绝地板不放宽——未显式授权的用户一律不可见。
+  "cxmt-double-band": {
+    skillId: "equity.cxmt-double-band",
+  },
 };
 
 /** Skill-first 模型授权：deny 优先 → allow → 默认拒绝（与单资源语义一致）。 */

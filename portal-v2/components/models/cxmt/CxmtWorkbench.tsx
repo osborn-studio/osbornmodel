@@ -1,0 +1,326 @@
+"use client";
+
+/**
+ * WP-27：cxmt-double-band 工作台（/models/cxmt-double-band）。
+ *
+ * 复用 ModelWorkbench（输入表单/结果可视化/重算）与共享外壳
+ * PlaygroundShell + AuditTabs + CheckPanel + EvidenceTable。本组件（及所有
+ * React 组件）不含任何估值公式——双路径数值、band、检查、警告与 provenance
+ * 全部来自服务端 compute 结果（WP-25 引擎）经引用组装，零重算。
+ *
+ * 展示约束（规格 §8.2 / WP-27）：
+ *  - 周期路径与范式路径分别独立成卡/成表，永不折叠为加权平均；
+ *  - band 明示 ordered-envelope-v1 规则与 lower/upper 端点；
+ *  - 两条 FCFF/PV 行系逐期间并排展示；
+ *  - 源 BS / WACC 带外失败以非阻断警告显式可见；
+ *  - provenance 源文件 sha256、已知限制与「不构成投资建议」明示；
+ *  - 历史陈旧锚点（16.3/24.01/33.16）只允许出现在已知限制语境中，
+ *    绝不作为当前输出展示。
+ */
+import { useState } from "react";
+import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
+import type { CxmtResult } from "@/lib/engine/models/cxmt-double-band/definition";
+import { toValuationRunResult } from "@/lib/playground/audit-envelope";
+import type { VersionTuple, EvidenceRecord } from "@/lib/playground/types";
+import { PlaygroundShell } from "@/components/playground/PlaygroundShell";
+import { AuditTabs } from "@/components/playground/AuditTabs";
+import { CheckPanel } from "@/components/playground/CheckPanel";
+import { EvidenceTable } from "@/components/playground/EvidenceTable";
+import ModelWorkbench from "@/components/models/workbench/ModelWorkbench";
+
+export interface CxmtWorkbenchProps {
+  model: ModelMeta;
+  version: VersionTuple;
+  skillId: string;
+  /** 服务端以 canonical 默认向量预算的初始结果（页面注入；挂载零 fetch）。 */
+  initialResult?: ComputeResult | null;
+  durableRunsEnabled: boolean;
+}
+
+const fmt2 = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(2) : "—");
+const fmt3 = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(3) : "—");
+const fmtPct = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? (n * 100).toFixed(2) + "%" : "—");
+
+function StatCard({ term, value, accent }: { term: string; value: string; accent?: boolean }) {
+  return (
+    <div className="rounded-xl p-3" style={{ background: "#f7f8fa", border: `1px solid ${accent ? "var(--gold)" : "var(--border)"}` }} data-stat={term}>
+      <div className="mb-1 text-[10px] font-semibold" style={{ color: "var(--soft)" }}>{term}</div>
+      <div className="num text-sm font-semibold">{value}</div>
+    </div>
+  );
+}
+
+/** 双路径估值卡（周期 / 范式 各自独立，无加权平均）。 */
+function PathCard({
+  label,
+  perShare,
+  ev,
+  equity,
+  terminalShare,
+  wacc,
+  g,
+}: {
+  label: string;
+  perShare: number;
+  ev: number;
+  equity: number;
+  terminalShare: number;
+  wacc: number;
+  g: number;
+}) {
+  return (
+    <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label={`${label}估值`}>
+      <h3 className="mb-3 font-display text-base font-semibold">{label}</h3>
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <StatCard term="每股价值" value={`${fmt3(perShare)} 元/股`} accent />
+        <StatCard term="企业价值 EV" value={`${fmt2(ev)} 亿元`} />
+        <StatCard term="股权价值" value={`${fmt2(equity)} 亿元`} />
+        <StatCard term="终值占 EV" value={fmtPct(terminalShare)} />
+        <StatCard term="路径 WACC" value={fmtPct(wacc)} />
+        <StatCard term="路径永续增长 g" value={fmtPct(g)} />
+      </dl>
+    </section>
+  );
+}
+
+/** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示。 */
+function SeriesTable({ result }: { result: CxmtResult }) {
+  return (
+    <div className="overflow-x-auto" aria-label="双路径 FCFF 与 PV 序列">
+      <table className="w-full min-w-[560px] text-left text-[11px]">
+        <thead>
+          <tr className="border-b" style={{ borderColor: "var(--border)" }}>
+            <th className="py-2 pr-3 font-semibold">期间</th>
+            <th className="py-2 pr-3 font-semibold">周期路径 FCFF（亿元）</th>
+            <th className="py-2 pr-3 font-semibold">周期路径 PV（亿元）</th>
+            <th className="py-2 pr-3 font-semibold">范式路径 FCFF（亿元）</th>
+            <th className="py-2 font-semibold">范式路径 PV（亿元）</th>
+          </tr>
+        </thead>
+        <tbody className="num">
+          {result.cashflow.map((row) => (
+            <tr key={String(row.date)} className="border-b" style={{ borderColor: "var(--border)" }}>
+              <td className="py-1.5 pr-3">{row.label}</td>
+              <td className="py-1.5 pr-3">{fmt2(row.cycleFcff)}</td>
+              <td className="py-1.5 pr-3">{fmt2(row.cyclePv)}</td>
+              <td className="py-1.5 pr-3">{fmt2(row.paradigmFcff)}</td>
+              <td className="py-1.5">{fmt2(row.paradigmPv)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** provenance / 资本结构 → EvidenceRecord（认识状态固定，UI 不得改标）。 */
+export function cxmtEvidence(result: CxmtResult): EvidenceRecord[] {
+  return [
+    {
+      id: "cxmt-band-lower",
+      claim: `ordered-envelope-v1 区间下限 = ${fmt3(result.confirmedBand.lower)} 元/股（两条路径每股价值的排序小值）`,
+      value: `${fmt3(result.confirmedBand.lower)} 元/股`,
+      unit: "CNY/share",
+      currency: "CNY",
+      period: "FY2026E–FY2035E",
+      entityScope: "cxmt",
+      epistemicStatus: "assumption" as const,
+      sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
+      confidence: "medium" as const,
+    },
+    {
+      id: "cxmt-band-upper",
+      claim: `ordered-envelope-v1 区间上限 = ${fmt3(result.confirmedBand.upper)} 元/股（两条路径每股价值的排序大值）`,
+      value: `${fmt3(result.confirmedBand.upper)} 元/股`,
+      unit: "CNY/share",
+      currency: "CNY",
+      period: "FY2026E–FY2035E",
+      entityScope: "cxmt",
+      epistemicStatus: "assumption" as const,
+      sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
+      confidence: "medium" as const,
+    },
+  ];
+}
+
+export function CxmtAuditView({ result, model, version }: { result: CxmtResult; model: ModelMeta; version: VersionTuple }) {
+  const envelope = toValuationRunResult({
+    runId: "workbench-preview",
+    model: model as Parameters<typeof toValuationRunResult>[0]["model"],
+    result,
+    version,
+    context: { entityId: "cxmt-double-band", currency: model.currency, unit: `${model.currency}/share` },
+    extraChecks: result.checks,
+    sources: result.provenance.sourceFiles.map((f) => ({
+      id: f.file,
+      title: f.file,
+      locator: `${result.provenance.canonicalLocation}${f.file} (sha256 ${f.sha256.slice(0, 16)}…)`,
+      checksum: `sha256:${f.sha256}`,
+      accessScope: "private-release" as const,
+    })),
+  });
+  const blocked = envelope.status === "blocked";
+
+  return (
+    <section className="mt-6 space-y-5">
+      {/* 非阻断源警告横幅：源 BS 未配平 / WACC 带外必须显式可见。 */}
+      {result.structuredWarnings.length > 0 && (
+        <div className="rounded-2xl p-4" style={{ border: "1px solid #e0c97f", background: "#fdf8ec" }} role="alert" aria-label="源警告（非阻断）">
+          <p className="mb-2 text-[12px] font-semibold">源警告（非阻断，不拦截运行）</p>
+          <ul className="space-y-1 text-[12px] leading-5">
+            {result.structuredWarnings.map((w) => (
+              <li key={w.code}>[{w.code}] {w.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* 排序包络区间：lower/upper 端点与规则明示；禁止加权平均。 */}
+      <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--gold)" }} aria-label="估值区间">
+        <h3 className="mb-3 font-display text-base font-semibold">确认估值区间（{result.confirmedBand.rule}）</h3>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard term="区间下限 lower" value={`${fmt3(result.confirmedBand.lower)} 元/股`} accent />
+          <StatCard term="区间上限 upper" value={`${fmt3(result.confirmedBand.upper)} 元/股`} accent />
+          <StatCard term="区间规则" value={result.confirmedBand.rule} />
+          <StatCard term="输出哈希" value={`${result.outputHash.slice(0, 16)}…`} />
+        </dl>
+        <p className="mt-3 text-[11px]" style={{ color: "var(--soft)" }}>
+          区间端点就是两条路径的每股价值本身（排序包络）；本工作台不产生、不展示任何加权平均。历史陈旧锚点 16.30 / 24.01 / 33.16 属于更早公式版本，绝不与当前区间混用。
+        </p>
+      </section>
+
+      {/* 两条独立路径：并排两张卡，窄屏纵向堆叠（保持路径可区分）。 */}
+      <div className="grid gap-4 xl:grid-cols-2">
+        <PathCard
+          label="周期路径（DCF_Valuation）"
+          perShare={result.cycle.perShare}
+          ev={result.cycle.enterpriseValue}
+          equity={result.cycle.equityValue}
+          terminalShare={result.cycle.terminalShareOfEv}
+          wacc={result.cycle.inputs.wacc}
+          g={result.cycle.inputs.g}
+        />
+        <PathCard
+          label="范式路径（Paradigm_Band）"
+          perShare={result.paradigm.perShare}
+          ev={result.paradigm.enterpriseValue}
+          equity={result.paradigm.equityValue}
+          terminalShare={result.paradigm.terminalShareOfEv}
+          wacc={result.paradigm.inputs.wacc}
+          g={result.paradigm.inputs.g}
+        />
+      </div>
+
+      {/* 共享资本结构（两条路径共用）。 */}
+      <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label="共享资本结构">
+        <h3 className="mb-3 font-display text-base font-semibold">共享资本结构（两条路径共用）</h3>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard term="净负债（EV−股权价值）" value={`${fmt2(result.cycle.enterpriseValue - result.cycle.equityValue)} 亿元`} />
+          <StatCard term="总股本（股权价值/每股）" value={`${fmt2(result.cycle.equityValue / result.cycle.perShare)} 亿股`} />
+          <StatCard term="折现惯例" value="mid-year（终值按第 n 期）" />
+          <StatCard term="引擎版本" value={result.engineVersion} />
+        </dl>
+      </section>
+
+      {/* 来源与 provenance（始终可见，不折叠进 tab）：源文件 sha256 校验和。 */}
+      <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label="来源与 provenance">
+        <h3 className="mb-3 font-display text-base font-semibold">来源与 Provenance</h3>
+        <ul className="space-y-2 text-[12px] leading-5">
+          {result.provenance.sourceFiles.map((f) => (
+            <li key={f.file} className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
+              <b>{f.file}</b> — sha256 <code className="num break-all">{f.sha256}</code>
+            </li>
+          ))}
+          <li className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
+            fixture：{result.provenance.fixture_kind}（schema {result.provenance.schema}）；canonical 位置 {result.provenance.canonicalLocation}；提取脚本 {result.provenance.extractionScript} v{result.provenance.extractionVersion}。
+          </li>
+        </ul>
+      </section>
+
+      <AuditTabs
+        label="长鑫双区间审计视图"
+        tabs={[
+          {
+            id: "summary",
+            label: "摘要",
+            content: (
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="估值摘要">
+                {[
+                  ["周期路径每股", `${fmt3(result.cycle.perShare)} ${envelope.summary.unit}`],
+                  ["范式路径每股", `${fmt3(result.paradigm.perShare)} ${envelope.summary.unit}`],
+                  ["区间 lower / upper", `${fmt3(result.confirmedBand.lower)} / ${fmt3(result.confirmedBand.upper)}`],
+                  ["运行状态", blocked ? "已阻断（阻断校验未全部通过）" : "已完成（阻断校验全部通过）"],
+                ].map(([term, value]) => (
+                  <div key={term} className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
+                    <dt className="mb-1 text-[10px] font-semibold" style={{ color: "var(--soft)" }}>{term}</dt>
+                    <dd className="num text-sm font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ),
+          },
+          {
+            id: "checks",
+            label: "校验与警告",
+            content: <CheckPanel checks={envelope.checks} warnings={result.structuredWarnings} />,
+          },
+          {
+            id: "series",
+            label: "双路径 FCFF/PV 序列",
+            content: <SeriesTable result={result} />,
+          },
+          {
+            id: "evidence",
+            label: "区间证据",
+            content: <EvidenceTable evidence={cxmtEvidence(result)} />,
+          },
+          {
+            id: "sources",
+            label: "来源 / 限制 / 免责",
+            content: (
+              <div className="space-y-3 text-[12px] leading-5">
+                <div className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }} aria-label="已知限制">
+                  <b>已知限制</b>
+                  <ul className="mt-1 list-disc pl-4">
+                    {result.knownLimits.map((l) => <li key={l}>{l}</li>)}
+                  </ul>
+                </div>
+                <p className="rounded-xl p-3" style={{ border: "1px solid var(--border)" }}>
+                  本页输出为引擎确定性重放，黄金锚点为回归基线，<b>不构成投资建议</b>。源文件 sha256 校验和见上方「来源与 Provenance」区。
+                </p>
+              </div>
+            ),
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
+/**
+ * 稳定初始化模式（与 BlthWorkbench 同一约定）：初始结果由服务端预算并注入
+ * state 初始化——挂载零 fetch / 零 durable run；重算只在用户显式事件回调中
+ * 更新头部运行状态。
+ */
+export default function CxmtWorkbench({ model, version, skillId, initialResult = null, durableRunsEnabled }: CxmtWorkbenchProps) {
+  const [tracked, setTracked] = useState<ComputeResult | null>(initialResult);
+  return (
+    <PlaygroundShell
+      title={model.name}
+      skillId={skillId}
+      version={version}
+      runStatus={tracked ? "succeeded" : "idle"}
+    >
+      <ModelWorkbench
+        key={model.id}
+        model={model}
+        initialResult={initialResult}
+        durableRunsEnabled={durableRunsEnabled}
+        onResult={setTracked}
+        renderAudit={(result) => (
+          result ? <CxmtAuditView result={result as CxmtResult} model={model} version={version} /> : null
+        )}
+      />
+    </PlaygroundShell>
+  );
+}
