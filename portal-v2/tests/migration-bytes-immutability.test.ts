@@ -25,6 +25,8 @@ const FROZEN_HASHES: Record<string, string> = {
   "0011_blth_dcf_1_1_0.sql": "c9165a371d14a50ed4bf6a18013dab3dcbbac327b7bfdd318714f667dad88be8",
   "0012_valuation_model_core_0_9_0.sql": "2e1782df9b0f364cb4ab2d6772f33a67587b13a836bdfe704f435b998fb7a065",
   "0013_valuation_model_core_0_10_0.sql": "60c2c8b62af3f2be7ffc7e39dbe5e5f214c8a5d9d57792b34abb8418e49ba6ba",
+  // WP-2B persistence：0014 已定稿（与 aad31b1 定稿字节一致的原始字节哈希）。
+  "0014_cxmt_double_band_1_0_0.sql": "9f8adc36126b09665dc514b0153cee0d57dbdc35c2f64fd655962d0f09bfc058",
 };
 
 function sha256RawBytes(path: string): string {
@@ -33,9 +35,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0013 字节级 SHA-256 不可变（fa1c97d 基线）", () => {
-  it("基线恰好枚举 13 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(13);
+describe("迁移 0001-0014 字节级 SHA-256 不可变（fa1c97d / aad31b1 基线）", () => {
+  it("基线恰好枚举 14 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(14);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -52,6 +54,7 @@ describe("迁移 0001-0013 字节级 SHA-256 不可变（fa1c97d 基线）", () 
       "0011_blth_dcf_1_1_0.sql",
       "0012_valuation_model_core_0_9_0.sql",
       "0013_valuation_model_core_0_10_0.sql",
+      "0014_cxmt_double_band_1_0_0.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {
@@ -59,11 +62,11 @@ describe("迁移 0001-0013 字节级 SHA-256 不可变（fa1c97d 基线）", () 
     }
   });
 
-  it("迁移目录中的基线文件无缺失（多出的 .sql 只允许是 0014）", () => {
+  it("迁移目录中的基线文件无缺失（多出的 .sql 只允许是 0015）", () => {
     const onDisk = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
     expect(Object.keys(FROZEN_HASHES).every((name) => onDisk.includes(name))).toBe(true);
     expect(onDisk.filter((f) => !(f in FROZEN_HASHES))).toEqual([
-      "0014_cxmt_double_band_1_0_0.sql",
+      "0015_buffett_workflow_runs.sql",
     ]);
   });
 
