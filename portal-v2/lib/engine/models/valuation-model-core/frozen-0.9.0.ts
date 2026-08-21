@@ -7,13 +7,14 @@ import type { ComputeResult, Inputs } from "../../types";
  * 形状与数值均不同于 0.9.0。为保证旧 durable run 的重放逐位一致，本文件把
  * 0.9.0 的 compute 管线与审计层管线做**自包含快照**（发布时的字节快照，不经
  * 由活模块），`toCore090Result(inputs)` 直接产出 0.9.0 发布时的完整审计结果
- * （含 checks / structuredWarnings / sources / schedules / sensitivityGrid
- * additive 字段），与存储的 outputHash 逐位可比。
+ * （compute + checks / structuredWarnings / sources additive 字段）。
  *
- * 冻结语义（ADR-002 fail-closed 之外的形状等价路径）：本文件一经登记绝不修改；
- * 其正确性由 tests/valuation-model-core.release.test.ts 的黄金哈希钉住
- * （6939a272… / 0c568e53…，发布前实测）。文件属于 0.10.0 的 engine artifact
- * 摘要闭包（tests/support/engineDigest.ts）。
+ * 结果形状不变量（WP-23 第三轮修复， reviewer blocker A）：0.9.0 发布时的
+ * 结果**不含** schedules / sensitivityGrid——这两个版本化输出是 0.10.0 起新增
+ * 的，冻结重放绝不携带（否则旧 run 的 outputHash 会漂移）。正确性由
+ * tests/valuation-model-core.release.test.ts 的黄金哈希钉住
+ * （assumption b304aa70… / statement a9ad8d5b…，= d0ce623 基线实测）。文件
+ * 属于 0.10.0 的 engine artifact 摘要闭包（tests/support/engineDigest.ts）。
  */
 
 // ── 0.9.0 默认向量（快照） ──────────────────────────────────────────────────
@@ -273,7 +274,7 @@ export function computeValuationModelCore090(raw: Inputs): ComputeResult {
   };
 }
 
-// ── 0.9.0 审计层（快照：checks / warnings / sources / schedules / sensitivity） ──
+// ── 0.9.0 审计层（快照：checks / warnings / sources） ──────────────────────
 
 interface CoreAuditCheck090 {
   id: string;
@@ -493,99 +494,14 @@ function buildCoreAudit090(inputs: Inputs, result: ComputeResult): {
   return { checks, structuredWarnings, sources: CORE_SOURCES_090 };
 }
 
-const SENSITIVITY_WACC_OFFSETS_090 = [-0.04, -0.02, 0, 0.02, 0.04];
-const SENSITIVITY_G_OFFSETS_090 = [-0.02, -0.01, 0, 0.01, 0.02];
-
-function buildCoreSensitivity090(rawInputs: Inputs): {
-  rowLabel: string;
-  colLabel: string;
-  rows: number[];
-  cols: number[];
-  values: (number | null)[][];
-  valueLabel: string;
-  baseRowIndex: number;
-  baseColIndex: number;
-} {
-  const effective: Inputs = { ...VALUATION_MODEL_CORE_DEFAULTS_090, ...rawInputs };
-  const baseWacc = num090(effective, "wacc");
-  const baseG = num090(effective, "terminalGrowth");
-  const rows = SENSITIVITY_WACC_OFFSETS_090.map((d) => Math.round((baseWacc + d) * 1e6) / 1e6);
-  const cols = SENSITIVITY_G_OFFSETS_090.map((d) => Math.round((baseG + d) * 1e6) / 1e6);
-  const values = rows.map((wacc) =>
-    cols.map((g) => {
-      if (!(wacc > g)) return null;
-      return computeValuationModelCore090({ ...effective, wacc, terminalGrowth: g }).outputs.perShare;
-    }),
-  );
-  return {
-    rowLabel: "WACC",
-    colLabel: "永续增长 g",
-    rows,
-    cols,
-    values,
-    valueLabel: "每股价值（¥/股）",
-    baseRowIndex: SENSITIVITY_WACC_OFFSETS_090.indexOf(0),
-    baseColIndex: SENSITIVITY_G_OFFSETS_090.indexOf(0),
-  };
-}
-
-function buildCoreSchedules090(inputs: Inputs, result: ComputeResult): Record<string, unknown> {
-  const out = result.outputs;
-  const netDebt = num090(inputs, "netDebt");
-  const mode = str090(inputs, "mode");
-  const income = result.cashflow.map((row) => ({
-    year: row.label ?? row.date,
-    ...(mode === "assumption"
-      ? {
-          revenue: row.revenue as number | undefined,
-          ebit: row.ebit as number | undefined,
-          nopat: row.nopat as number | undefined,
-          da: row.da as number | undefined,
-          capex: row.capex as number | undefined,
-          deltaWc: row.deltaWc as number | undefined,
-        }
-      : {}),
-  }));
-  let cumulative = 0;
-  const balance = result.cashflow.map((row) => {
-    cumulative += typeof row.fcff === "number" ? row.fcff : 0;
-    const rounded = (v: number) => Math.round((v + Number.EPSILON) * 1e6) / 1e6;
-    const assets = rounded(netDebt + cumulative);
-    return {
-      year: row.label ?? row.date,
-      netDebt,
-      cumulativeFcff: rounded(cumulative),
-      assets,
-      liabilitiesAndEquity: assets,
-      delta: out.balanceSheetDelta,
-    };
-  });
-  const dcf = {
-    pvExplicitFcff: out.pvExplicitFcff,
-    pvTerminal: out.pvTerminal,
-    terminalPctEv: out.terminalPctEv,
-    enterpriseValue: out.enterpriseValue,
-    equityValue: out.equityValue,
-    perShare: out.perShare,
-    wacc: out.wacc,
-    terminalGrowth: out.terminalGrowth,
-    forecastYears: out.forecastYears,
-    discountConvention: "mid-year" as const,
-    terminalMethod: "gordon" as const,
-  };
-  const limitations = [
-    "资产负债表为构造性轧差口径（净债务 plug + 累计 FCFF 权益侧轧差），引擎不含债务/权益明细表，不得解读为完整预测资产负债表。",
-    "来源工作簿的预测期资产负债表校验未通过（非阻断披露）。",
-  ];
-  if (mode === "statement") {
-    limitations.push("statement 模式下经营科目（收入/EBIT/再投资）不可得，预测损益表不展示，口径限制必须披露。");
-  }
-  return { income, balance, dcf, limitations };
-}
-
 /**
  * 0.9.0 冻结重放入口：以 0.9.0 发布时的完整管线（compute + 审计层 additive
  * 组装）重算，返回与发布时逐位一致的审计结果。忽略 live（0.10.0）结果。
+ *
+ * 形状不变量：与 d0ce623 基线（0.9.0 发布时）逐位一致——**只有** compute 输出
+ * 加 checks / structuredWarnings / sources 三个 additive 审计字段；schedules /
+ * sensitivityGrid 是 0.10.0 起的版本化输出，冻结重放绝不携带（黄金哈希
+ * b304aa70…（assumption）/ a9ad8d5b…（statement）由 release 测试钉住）。
  */
 export function toCore090Result(inputs: Inputs): ComputeResult {
   const result = computeValuationModelCore090(inputs);
@@ -594,7 +510,5 @@ export function toCore090Result(inputs: Inputs): ComputeResult {
   return {
     ...result,
     ...audit,
-    schedules: buildCoreSchedules090(inputs, result),
-    sensitivityGrid: buildCoreSensitivity090(inputs),
   } as ComputeResult;
 }

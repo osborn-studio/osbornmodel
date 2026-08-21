@@ -75,7 +75,26 @@ describe("Fix-4：审计结果传播不产生渲染期父组件状态更新告�
     expect(warnings.length).toBeGreaterThan(0);
   });
 
-  it("BlthWorkbench：结果到达（fetch 返回）后无渲染期告警，头部状态切换为 succeeded", async () => {
+  it("BlthWorkbench：服务端 initialResult 注入 → 挂载零 fetch、审计即渲染、头部 succeeded（blocker E）", async () => {
+    const result = computeBlthDcf({ ...BLTH_DEFAULTS });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
+    try {
+      const { html, warnings } = await renderCapturingWarnings(
+        <BlthWorkbench model={model} version={VERSION} skillId="equity.blth-dcf" initialResult={result} durableRunsEnabled={false} />,
+      );
+      expect(warnings).toEqual([]);
+      // 挂载不发起任何计算请求（初始结果由服务端预算注入 state 初始化）。
+      expect(fetchMock).not.toHaveBeenCalled();
+      // 审计报告随初始结果直接渲染，头部不停留 idle。
+      expect(html).toContain("审计报告");
+      expect(html).not.toContain("未运行");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("用户显式「重算」事件才发起 fetch（且只发一次），结果到达后无渲染期告警", async () => {
     const result = computeBlthDcf({ ...BLTH_DEFAULTS });
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ result, modelVersion: "1.1.0" }), {
@@ -84,21 +103,35 @@ describe("Fix-4：审计结果传播不产生渲染期父组件状态更新告�
       }),
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    try {
-      const { html, warnings } = await renderCapturingWarnings(
-        <BlthWorkbench model={model} version={VERSION} skillId="equity.blth-dcf" durableRunsEnabled={false} />,
-      );
-      expect(warnings).toEqual([]);
-      expect(fetchMock).toHaveBeenCalled();
-      // 审计报告已随结果渲染（effect 传播后头部不再停留 idle）。
-      expect(html).toContain("审计报告");
-      expect(html).not.toContain("未运行");
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const warnings: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (RENDER_PHASE_WARNING.test(args.map(String).join(" "))) warnings.push(args.join(" "));
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<BlthWorkbench model={model} version={VERSION} skillId="equity.blth-dcf" durableRunsEnabled={false} />);
+    });
+    expect(fetchMock).not.toHaveBeenCalled(); // 挂载零 fetch
+    await act(async () => {
+      // 用户显式点击「重算」（事件驱动，非 effect）。
+      const buttons = [...host.querySelectorAll("button")];
+      const run = buttons.find((b) => b.textContent?.includes("重算"))!;
+      run.click();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(host.innerHTML).toContain("审计报告");
+    await act(async () => {
+      root.unmount();
+    });
+    spy.mockRestore();
+    host.remove();
+    expect(warnings).toEqual([]);
   });
 
-  it("compute 失败（错误响应）时同样无渲染期告警", async () => {
+  it("compute 失败（错误响应，用户显式重算）时同样无渲染期告警", async () => {
     const fetchMock = vi.fn(async () =>
       new Response(
         JSON.stringify({ code: "WACC_NOT_GREATER_THAN_G", error: "输入校验失败", details: ["wacc: …"] }),
@@ -106,13 +139,28 @@ describe("Fix-4：审计结果传播不产生渲染期父组件状态更新告�
       ),
     );
     vi.stubGlobal("fetch", fetchMock as unknown as typeof fetch);
-    try {
-      const { warnings } = await renderCapturingWarnings(
-        <BlthWorkbench model={model} version={VERSION} skillId="equity.blth-dcf" durableRunsEnabled={false} />,
-      );
-      expect(warnings).toEqual([]);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    const warnings: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      if (RENDER_PHASE_WARNING.test(args.map(String).join(" "))) warnings.push(args.join(" "));
+    });
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => {
+      root.render(<BlthWorkbench model={model} version={VERSION} skillId="equity.blth-dcf" durableRunsEnabled={false} />);
+    });
+    await act(async () => {
+      const buttons = [...host.querySelectorAll("button")];
+      const run = buttons.find((b) => b.textContent?.includes("重算"))!;
+      run.click();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      root.unmount();
+    });
+    spy.mockRestore();
+    host.remove();
+    expect(warnings).toEqual([]);
   });
 });

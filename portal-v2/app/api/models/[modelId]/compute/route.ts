@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getModel } from "@/lib/engine/registry";
-import { validateInputs } from "@/lib/engine/validate";
+import { validateInputsIncludingTextFields } from "@/lib/engine/text-fields";
 import { crossValidateModel } from "@/lib/engine/cross-field";
 import { assertModelAccess, accessErrorResponse } from "@/lib/auth-server";
 import { executeDurableRun, type SkillRunMetadata } from "@/lib/runs/service";
@@ -93,7 +93,7 @@ export async function POST(
     }
   }
 
-  const v = validateInputs(model, inputs);
+  const v = validateInputsIncludingTextFields(model, inputs);
   if (!v.ok) {
     return Response.json({ error: "输入校验失败", details: v.errors }, { status: 422 });
   }

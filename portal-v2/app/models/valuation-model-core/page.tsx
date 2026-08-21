@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { getModel } from "@/lib/engine/registry";
 import { pageModelAccess } from "@/lib/access/page-guard";
 import { Upsell } from "@/components/Upsell";
-import type { ModelMeta } from "@/lib/engine/types";
+import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
+import { initialValues } from "@/lib/models/workbench/logic";
 import { ModelShell } from "@/components/shell/ModelShell";
 import CoreWorkbench from "@/components/models/valuation-model-core/CoreWorkbench";
 import { VALUATION_MODEL_CORE_SKILL_ID, getPlayground } from "@/lib/playground/registry";
@@ -26,6 +27,15 @@ export default async function ValuationModelCorePage() {
   const playground = getPlayground(VALUATION_MODEL_CORE_SKILL_ID);
   if (!playground || playground.kind !== "model") notFound();
 
+  // 服务端以发布默认向量预算初始结果（纯 compute，不创建 durable run；
+  // 客户端挂载零 fetch —— WP-23 第三轮修复的稳定初始化）。
+  let initialResult: ComputeResult | null = null;
+  try {
+    initialResult = model.compute(initialValues(model.inputs));
+  } catch {
+    initialResult = null;
+  }
+
   // 仅传递元数据到客户端：compute 函数与 engine registry 留在服务端（黑匣子）。
   const meta: ModelMeta = {
     id: model.id,
@@ -46,6 +56,7 @@ export default async function ValuationModelCorePage() {
         model={meta}
         version={playground.version}
         skillId={playground.skillId}
+        initialResult={initialResult}
         durableRunsEnabled={process.env.RUN_PERSISTENCE_ENABLED === "true"}
       />
     </ModelShell>

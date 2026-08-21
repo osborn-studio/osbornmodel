@@ -5,6 +5,8 @@
 // 并覆盖 a11y（ARIA tabs / caption / 状态双通道）与窄布局（横向滚动容器）。
 
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
@@ -46,14 +48,14 @@ const VERSION = {
 };
 
 // 经 registry（带审计层）取结果，与生产 compute 路由同一来源。
-const result = getModel("valuation-model-core")!.compute({ ...VALUATION_MODEL_CORE_DEFAULTS }) as Parameters<
+const result = getModel("valuation-model-core")!.compute({ ...VALUATION_MODEL_CORE_DEFAULTS }) as unknown as Parameters<
   typeof CoreAuditView
 >[0]["result"];
 
 const statementResult = getModel("valuation-model-core")!.compute({
   ...VALUATION_MODEL_CORE_DEFAULTS,
   mode: "statement",
-}) as Parameters<typeof CoreAuditView>[0]["result"];
+}) as unknown as Parameters<typeof CoreAuditView>[0]["result"];
 
 function render(element: ReactElement): string {
   return renderToStaticMarkup(element);
@@ -199,7 +201,7 @@ describe("WP-23 0.10.0：三表 / DCF / 敏感性版本化输出视图", () => {
     // 默认 wacc=10% / g=2.5% 下全部格点有效；窄区间（wacc=5%, g=4%）出现无效格。
     const tight = getModel("valuation-model-core")!.compute({
       ...VALUATION_MODEL_CORE_DEFAULTS, wacc: 0.05, terminalGrowth: 0.04,
-    }) as Parameters<typeof CoreAuditView>[0]["result"];
+    }) as unknown as Parameters<typeof CoreAuditView>[0]["result"];
     expect(tight.sensitivityGrid.values.flat().filter((v) => v === null).length).toBeGreaterThan(0);
   });
 
@@ -213,7 +215,7 @@ describe("WP-23 0.10.0：三表 / DCF / 敏感性版本化输出视图", () => {
     expect(sens).toContain(result.outputs.perShare.toFixed(3));
     const tight = getModel("valuation-model-core")!.compute({
       ...VALUATION_MODEL_CORE_DEFAULTS, wacc: 0.05, terminalGrowth: 0.04,
-    }) as Parameters<typeof CoreAuditView>[0]["result"];
+    }) as unknown as Parameters<typeof CoreAuditView>[0]["result"];
     expect(render(<SensitivityTable grid={tight.sensitivityGrid} />)).toContain("无效（WACC ≤ g）");
   });
 });
@@ -263,5 +265,54 @@ describe("CoreWorkbench（外壳头部）", () => {
     expect(html).toContain("引擎版本");
     expect(html).toContain("未运行"); // 初始无结果
     expect(html).not.toContain("审计报告"); // 无结果时不渲染审计区
+  });
+
+  it("服务端 initialResult 注入：挂载即渲染审计报告与三表（初始有用 UI，无 effect 驱动的重算）", () => {
+    const html = render(
+      <CoreWorkbench
+        model={model}
+        version={VERSION}
+        skillId="equity.valuation-model-core"
+        initialResult={result as unknown as Parameters<typeof CoreWorkbench>[0]["initialResult"]}
+        durableRunsEnabled={false}
+      />,
+    );
+    expect(html).toContain("审计报告");
+    expect(html).not.toContain("未运行");
+    expect(html).toContain(result.outputs.perShare.toFixed(3));
+  });
+});
+
+describe("WP-23 第三轮修复（blocker E）：挂载不发起计算 / effect 不驱动状态更新", () => {
+  const PRODUCTION_FILES = [
+    "components/models/workbench/ModelWorkbench.tsx",
+    "components/models/valuation-model-core/CoreWorkbench.tsx",
+    "components/models/blth/BlthWorkbench.tsx",
+  ];
+
+  it("变更的生产 workbench 文件不含 effect / 微任务 / 宏任务调度与 hooks eslint 抑制（不变量，防复发）", () => {
+    for (const rel of PRODUCTION_FILES) {
+      const src = readFileSync(resolve(__dirname, "../..", rel), "utf8");
+      expect(src, rel).not.toMatch(/\buseEffect\b/);
+      expect(src, rel).not.toMatch(/queueMicrotask|setTimeout\s*\(/);
+      expect(src, rel).not.toMatch(/eslint-disable/);
+    }
+  });
+
+  it("初始结果来自服务端 prop（state 初始化），挂载渲染不产生 fetch（node 静态渲染无任何网络）", () => {
+    // renderToStaticMarkup 不执行 effect；断言初始结果在首次渲染即出现，
+    // 即它来自 props/state 初始化，而非任何挂载期计算路径。
+    const html = renderToStaticMarkup(
+      <CoreWorkbench
+        model={model}
+        version={VERSION}
+        skillId="equity.valuation-model-core"
+        initialResult={result as unknown as Parameters<typeof CoreWorkbench>[0]["initialResult"]}
+        durableRunsEnabled={true}
+      />,
+    );
+    expect(html).toContain("审计报告");
+    // 摘要面板（AuditTabs 首个可见面板）引用引擎输出，非任何挂载期计算路径的产物。
+    expect(html).toContain(result.outputs.equityValue.toFixed(2));
   });
 });

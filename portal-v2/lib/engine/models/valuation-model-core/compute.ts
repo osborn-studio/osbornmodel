@@ -1,9 +1,32 @@
-import type { CashflowRow, ComputeResult, Inputs, SensitivityGrid } from "../../types";
+import type { CashflowRow, ComputeResult, Inputs } from "../../types";
 import {
   parseFcffSeries,
   parseNumericSeries,
   validateValuationModelCore,
 } from "./validation";
+
+/**
+ * Core 本地敏感性矩阵契约（0.10.0 版本化输出）：
+ *  - WACC ≤ g 等无有效解的格点为 null（不编造数值）；
+ *  - metric 为 perShare（共享 SensitivityGrid 只声明 irr/moic——legacy 引擎口径，
+ *    不为 Core 放宽共享类型面）；
+ *  - valueLabel / baseRowIndex / baseColIndex 为 0.10.0 起的展示元数据（additive）。
+ * 与共享 SensitivityGrid 保持结构同形（本地联合 + 适配器，不改共享引擎源）。
+ */
+export interface CoreSensitivityGrid {
+  title: string;
+  rowLabel: string;
+  colLabel: string;
+  rows: number[];
+  cols: number[];
+  values: (number | null)[][];
+  metric: "perShare";
+  rowFormat?: "pct" | "currency" | "number";
+  colFormat?: "pct" | "currency" | "number";
+  valueLabel?: string;
+  baseRowIndex?: number;
+  baseColIndex?: number;
+}
 
 /**
  * 通用估值核心计算引擎（0.10.0：真·三表 roll-forward）。
@@ -250,7 +273,7 @@ export function buildValuationSensitivityGrid(
   baseG: number,
   netDebt: number,
   shares: number,
-): SensitivityGrid {
+): CoreSensitivityGrid {
   const rows = [...new Set(
     SENSITIVITY_WACC_OFFSETS.map((d) => round(clamp(baseWacc + d, WACC_BOUNDS.min, WACC_BOUNDS.max), 6)),
   )];
@@ -299,10 +322,12 @@ export interface CoreSchedulesV2 extends ThreeStatementSchedules {
   limitations: string[];
 }
 
-/** 0.10.0 compute 结果：ComputeResult + 版本化 schedules / sensitivity。 */
-export interface ValuationModelCoreResult extends ComputeResult {
+/** 0.10.0 compute 结果：ComputeResult + 版本化 schedules / 可空 sensitivity。
+ * sensitivity 为 Core 本地类型（可空格点），对共享 ComputeResult 面做恒等适配
+ * （见 definition.ts 的本地安全适配），不为 Core 改共享类型面。 */
+export interface ValuationModelCoreResult extends Omit<ComputeResult, "sensitivity"> {
   schedules: CoreSchedulesV2;
-  sensitivity: [SensitivityGrid, ...SensitivityGrid[]];
+  sensitivity: [CoreSensitivityGrid, ...CoreSensitivityGrid[]];
 }
 
 export function computeValuationModelCore(raw: Inputs): ValuationModelCoreResult {
@@ -407,7 +432,7 @@ export function computeValuationModelCore(raw: Inputs): ValuationModelCoreResult
     ],
   };
 
-  const sensitivity: [SensitivityGrid, ...SensitivityGrid[]] = [
+  const sensitivity: [CoreSensitivityGrid, ...CoreSensitivityGrid[]] = [
     buildValuationSensitivityGrid(fcffSeries, wacc, g, netDebt, shares),
   ];
 

@@ -5,6 +5,7 @@
 
 import type { ComputeResult, InputField } from "@/lib/engine/types";
 import type { Vals } from "@/lib/models/workbench/logic";
+import { isTextFieldType } from "@/lib/engine/text-fields";
 import { Recalc, Chevron } from "@/components/icons";
 
 export function WorkbenchForm({
@@ -71,19 +72,21 @@ export function WorkbenchForm({
 
 function Field({ f, vals, onChange }: { f: InputField; vals: Vals; onChange: (f: InputField, raw: string) => void }) {
   const isToggleSelect = f.type === "select" && (f.options?.length ?? 0) === 2;
-  // 一等文本字段类型（WP-23 0.10.0）：textarea / text-series 渲染为可访问的
-  // 多行文本输入（序列解析/勾稽校验留在服务端引擎，黑匣子约束）。
-  if (f.type === "textarea" || f.type === "text-series") {
+  // 一等文本字段类型（WP-23 0.10.0，Core 本地契约）：textarea / text-series 渲染为
+  // 可访问的多行文本输入（序列解析/勾稽校验留在服务端引擎，黑匣子约束）。
+  // 共享组件经本地运行时判别识别文本字段（共享 FieldType 不感知 Core 类型）。
+  if (isTextFieldType(f.type)) {
+    const isSeries = f.type === "text-series";
     return (
       <label className="flex flex-col gap-1.5" style={{ gridColumn: "1 / -1" }}>
         <span style={{ fontSize: 11, color: "var(--muted)" }} title={f.help}>{f.label}</span>
         <textarea
           value={String(vals[f.key] ?? "")}
           onChange={(e) => onChange(f, e.target.value)}
-          rows={f.type === "text-series" ? 2 : 3}
+          rows={isSeries ? 2 : 3}
           aria-label={f.label}
           spellCheck={false}
-          placeholder={f.type === "text-series" ? "如：120, 180, 240, 300, 360" : ""}
+          placeholder={isSeries ? "如：120, 180, 240, 300, 360" : ""}
           className="rounded-lg outline-none"
           style={{ background: "#f7f9fc", border: "1px solid var(--border)", padding: "8px 9px", fontSize: 12.5, resize: "vertical" }}
         />

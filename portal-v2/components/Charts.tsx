@@ -85,9 +85,11 @@ function heatColor(t: number): { bg: string; light: boolean } {
   };
 }
 
-/** 敏感性热力图（彩色表格）。 */
+/** 敏感性热力图（彩色表格）。共享组件：经本地运行时判别容纳 Core 的可空格点
+ * （WACC ≤ g 无有效解 → null →「无效」格），不改共享 SensitivityGrid 类型面。 */
 export function Heatmap({ grid, currency }: { grid: SensitivityGrid; currency: string }) {
-  const flat = grid.values.flat().filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  const values = grid.values as (number | null)[][];
+  const flat = values.flat().filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   const min = Math.min(...flat);
   const max = Math.max(...flat);
   const range = max - min || 1;
@@ -112,7 +114,7 @@ export function Heatmap({ grid, currency }: { grid: SensitivityGrid; currency: s
               <td className="num" style={{ color: "#3a4860", fontWeight: 500, textAlign: "right", paddingRight: 6, whiteSpace: "nowrap" }}>
                 {formatAxis(rowVal, grid.rowFormat)}
               </td>
-              {grid.values[i].map((v, j) => {
+              {values[i].map((v, j) => {
                 if (v === null) {
                   return (
                     <td key={j} className="num" style={{ background: "#f1f2f5", color: "var(--soft)", textAlign: "center", borderRadius: 6, padding: "7px 4px", fontWeight: 500, whiteSpace: "nowrap" }}>

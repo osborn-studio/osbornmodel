@@ -4,19 +4,36 @@
 // 渲染改为组合 WorkbenchForm（输入半区）+ WorkbenchViz（结果半区）。旧页面专属头部已移除，
 // chrome 交由 ModelShell 负责（见 app/models/[modelId]/page.tsx）。
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ComputeResult, InputField, ModelMeta } from "@/lib/engine/types";
+import { isTextFieldType } from "@/lib/engine/text-fields";
 import { initialValues, type Vals } from "@/lib/models/workbench/logic";
 import { WorkbenchForm } from "./WorkbenchForm";
 import { WorkbenchViz } from "./WorkbenchViz";
 import Link from "next/link";
 
-export default function ModelWorkbench({ model, durableRunsEnabled = false, renderAudit, onResult }: { model: ModelMeta; durableRunsEnabled?: boolean; renderAudit?: (result: ComputeResult | null) => ReactNode; onResult?: (result: ComputeResult | null) => void }) {
+/**
+ * 稳定初始化模式（WP-23 第三轮修复，reviewer blocker E）：
+ * 初始结果由服务端预算并经 `initialResult` 注入 state 初始化——挂载不发起任何
+ * fetch / compute / durable run，effect 不存在，Strict Mode 双挂载不可能双跑或
+ * 双持久化。重算只经用户显式「重算」事件（run）；durable run 也只在用户显式
+ * 事件时创建。本组件由父级以 key={model.id} 挂载，模型切换即重挂载。
+ */
+export default function ModelWorkbench({ model, initialResult = null, durableRunsEnabled = false, renderAudit, onResult }: {
+  model: ModelMeta;
+  /** 服务端以发布默认向量预算的初始结果（页面注入；null 时初始无结果）。 */
+  initialResult?: ComputeResult | null;
+  durableRunsEnabled?: boolean;
+  renderAudit?: (result: ComputeResult | null) => ReactNode;
+  onResult?: (result: ComputeResult | null) => void;
+}) {
   const [vals, setVals] = useState<Vals>(() => initialValues(model.inputs));
-  const [result, setResult] = useState<ComputeResult | null>(null);
+  const [result, setResult] = useState<ComputeResult | null>(initialResult);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>("");
-  const [series, setSeries] = useState<string>("");
+  const [series, setSeries] = useState<string>(() =>
+    initialResult?.cashflowSeries?.length ? initialResult.cashflowSeries[initialResult.cashflowSeries.length - 1].key : "",
+  );
   // 基准对比:把某一次的 outputs 钉为基准,仅存于组件状态(无 API / 无持久化)
   const [baseline, setBaseline] = useState<Record<string, number> | null>(null);
   const [savedRun, setSavedRun] = useState<{ id: string; version: string } | null>(null);
@@ -31,10 +48,7 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
   }, [model.inputs]);
 
   async function run(current: Vals) {
-    // 稳定初始化/事件模式（WP-23 第二轮修复）：先让出 effect/渲染调用栈（微任务），
-    // 再进入 loading 状态——初始挂载路径不在 effect 内同步 setState，
-    // react-hooks/set-state-in-effect 不再触发；用户点击「重算」时无感知差异。
-    await Promise.resolve();
+    // 仅由用户显式「重算」事件触发（挂载不发起计算/durable run）。
     setLoading(true);
     setError("");
     try {
@@ -74,15 +88,6 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
     }
   }
 
-  // 稳定初始化/事件模式（WP-23 第二轮修复）：初始重算调度到微任务（事件语义），
-  // effect 体内不调用任何 setState（也不调用会同步 setState 的函数），
-  // react-hooks/set-state-in-effect 不再触发；本组件由父级以 key={model.id}
-  // 挂载，模型切换即重挂载，无需在 effect 里 setBaseline 清空（初始 state 本就是 null）。
-  useEffect(() => {
-    queueMicrotask(() => { void run(initialValues(model.inputs)); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.id]);
-
   function visible(f: InputField): boolean {
     if (!f.dependsOn) return true;
     return String(vals[f.dependsOn]) === f.dependsValue;
@@ -92,7 +97,7 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
     setVals((prev) => {
       let val: number | string = raw;
       if (f.type === "percent") val = raw === "" ? 0 : parseFloat(raw) / 100;
-      else if (f.type !== "date" && f.type !== "select" && f.type !== "textarea" && f.type !== "text-series") val = raw === "" ? 0 : parseFloat(raw);
+      else if (f.type !== "date" && f.type !== "select" && !isTextFieldType(f.type)) val = raw === "" ? 0 : parseFloat(raw);
       return { ...prev, [f.key]: val };
     });
   }

@@ -9,7 +9,7 @@
  * 结果（WP-28 audit 层）经 WP-11 adapter 组装；版本元组由服务端页面注入，
  * 避免把 engine/registry 代码打进浏览器 bundle（黑匣子约束）。
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
 import type { BlthComputeResult } from "@/lib/engine/models/blth-dcf/audit";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
@@ -24,6 +24,8 @@ export interface BlthWorkbenchProps {
   model: ModelMeta;
   version: VersionTuple;
   skillId: string;
+  /** 服务端以发布默认向量预算的初始结果（页面注入；挂载零 fetch）。 */
+  initialResult?: ComputeResult | null;
   durableRunsEnabled: boolean;
 }
 
@@ -126,26 +128,13 @@ export function BlthAuditView({ result, model, version }: { result: BlthComputeR
 }
 
 /**
- * Fix-4（复审修复）：result → 头部运行状态 的传播只允许通过 effect，不允许在
- * 子组件（ModelWorkbench）渲染期间更新父组件 state（React 会告警
- * "Cannot update a component while rendering a different component"）。
- * 该组件不渲染任何内容，只在 commit 后回传 result。
+ * WP-23 第三轮修复（reviewer blocker E）：result → 头部运行状态 的传播只在
+ * 用户显式「重算」事件的回调（onResult）中进行；初始结果由服务端预算并注入
+ * state 初始化。不再使用 effect 驱动的 ResultTracker（Strict Mode 双挂载 /
+ * effect 内 setState 均不可能发生），渲染期更新父 state 的告警路径同样不存在。
  */
-function ResultTracker({
-  result,
-  onResult,
-}: {
-  result: ComputeResult | null;
-  onResult: (result: ComputeResult | null) => void;
-}) {
-  useEffect(() => {
-    onResult(result);
-  }, [result, onResult]);
-  return null;
-}
-
-export default function BlthWorkbench({ model, version, skillId, durableRunsEnabled }: BlthWorkbenchProps) {
-  const [tracked, setTracked] = useState<ComputeResult | null>(null);
+export default function BlthWorkbench({ model, version, skillId, initialResult = null, durableRunsEnabled }: BlthWorkbenchProps) {
+  const [tracked, setTracked] = useState<ComputeResult | null>(initialResult);
   return (
     <PlaygroundShell
       title={model.name}
@@ -156,12 +145,11 @@ export default function BlthWorkbench({ model, version, skillId, durableRunsEnab
       <ModelWorkbench
         key={model.id}
         model={model}
+        initialResult={initialResult}
         durableRunsEnabled={durableRunsEnabled}
+        onResult={setTracked}
         renderAudit={(result) => (
-          <>
-            <ResultTracker result={result} onResult={setTracked} />
-            {result ? <BlthAuditView result={result as BlthComputeResult} model={model} version={version} /> : null}
-          </>
+          result ? <BlthAuditView result={result as BlthComputeResult} model={model} version={version} /> : null
         )}
       />
     </PlaygroundShell>

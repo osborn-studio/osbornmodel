@@ -1,5 +1,6 @@
-import type { InputField, ModelDefinition, OutputSpec } from "../../types";
+import type { ModelDefinition, OutputSpec } from "../../types";
 import { computeValuationModelCore, VALUATION_MODEL_CORE_DEFAULTS } from "./compute";
+import { toSharedInputFields, type CoreInputField } from "./fields";
 
 /**
  * 通用估值核心模型（0.10.0：真·三表 roll-forward）。
@@ -7,11 +8,13 @@ import { computeValuationModelCore, VALUATION_MODEL_CORE_DEFAULTS } from "./comp
  *  - assumption：假设驱动（收入增速/利润率/再投资比率）→ 自建 FCFF；
  *  - statement：六个显式报表序列（FCFF/收入/EBIT/D&A/CapEx/ΔWC，text-series），
  *    引擎校验 FCFF 勾稽一致性后输出同一套三表日程。
- * 文本序列输入为一等 `text-series` 字段类型（不借用无 options 的 select 退化路径）。
+ * 文本序列输入为一等 `text-series` 字段类型：定义在 Core 本地契约 ./fields.ts
+ * （CoreFieldType ∪ 共享 FieldType），不借用「无 options 的 select」退化路径，
+ * 也不放宽共享 lib/engine/types.ts（sharedEngineDigest 保持 d0ce623 不变）。
  * 所有公式保留在 compute.ts，不进入 UI 层。
  */
 
-const inputs: InputField[] = [
+const inputs: CoreInputField[] = [
   // ---- 模式与 DCF 假设 ----
   {
     key: "mode",
@@ -80,9 +83,11 @@ export const valuationModelCore: ModelDefinition = {
   currency: "CNY",
   description:
     "从 valuation-workbench 七表模板抽取的通用 FCFF 引擎（0.10.0 真·三表）：假设驱动或六序列报表输入两种模式，mid-year 折现 + Gordon 终值，输出 EV→股权价值→每股价值；引擎内显式资产负债表/现金流量表 roll-forward（营运资本、PP&E、留存收益、现金、显式循环贷记），期初余额不配平即拒绝；三表配平与现金桥独立校验，WACC×g 敏感性为版本化输出。来源工作簿预测期资产负债表校验未通过仅作非阻断提示。金额单位：¥亿。",
-  inputs,
+  inputs: toSharedInputFields(inputs),
   outputs,
-  compute: computeValuationModelCore,
+  // 本地安全适配：0.10.0 的版本化输出（可空敏感性格点 / schedules）在 Core 本地
+  // 结果类型上声明（见 compute.ts），共享 ComputeResult 面按恒等投影收窄。
+  compute: computeValuationModelCore as unknown as ModelDefinition["compute"],
 };
 
 export { VALUATION_MODEL_CORE_DEFAULTS };

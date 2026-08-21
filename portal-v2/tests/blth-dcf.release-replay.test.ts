@@ -178,8 +178,8 @@ describe("1.0.0 legacy 结果形状投影", () => {
     expect(Object.keys(legacy).sort()).toEqual(
       ["cashflow", "cashflowSeries", "outputs", "sensitivity", "warnings", "waterfall"].sort(),
     );
-    expect(legacy.warnings).toHaveLength(4);
-    expect(legacy.warnings.every((w) => typeof w === "string")).toBe(true);
+    expect(legacy.warnings ?? []).toHaveLength(4);
+    expect((legacy.warnings ?? []).every((w) => typeof w === "string")).toBe(true);
   });
 
   it("数值逐位不变（outputs / cashflow / sensitivity 与 1.1.0 相同引用语义）", () => {

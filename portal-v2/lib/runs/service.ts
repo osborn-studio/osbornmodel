@@ -1,7 +1,7 @@
 import type { ComputeResult, Inputs, ModelDefinition } from "@/lib/engine/types";
 import { canonicalDigest } from "@/lib/engine/digest";
 import { getActiveRelease, type ReleaseRecord } from "@/lib/engine/versions";
-import { validateInputs } from "@/lib/engine/validate";
+import { validateInputsIncludingTextFields } from "@/lib/engine/text-fields";
 import { crossValidateModel } from "@/lib/engine/cross-field";
 
 export type RunStatus = "succeeded" | "failed";
@@ -260,7 +260,7 @@ export async function prepareRun(input: {
     );
   }
 
-  const validation = validateInputs(model, rawInputs);
+  const validation = validateInputsIncludingTextFields(model, rawInputs);
   if (!validation.ok) {
     throw new RunServiceError(
       "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined, validation.errors,

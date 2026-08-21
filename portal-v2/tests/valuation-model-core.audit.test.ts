@@ -21,6 +21,7 @@ import {
   type CoreComputeResult,
 } from "@/lib/engine/models/valuation-model-core/audit";
 import { getModel } from "@/lib/engine/registry";
+import type { ModelDefinition } from "@/lib/engine/types";
 import { getActiveRelease } from "@/lib/engine/versions";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
 import { ValuationRunResultSchema } from "@/lib/playground/types";
@@ -33,7 +34,7 @@ const statementInputs = {
 
 function registryResult(inputs: typeof VALUATION_MODEL_CORE_DEFAULTS): CoreComputeResult {
   const model = getModel("valuation-model-core")!;
-  return model.compute(inputs) as CoreComputeResult;
+  return model.compute(inputs) as unknown as CoreComputeResult;
 }
 
 describe("WP-23 审计层 — 0.10.0 版本化结果零重算", () => {
@@ -131,7 +132,7 @@ describe("WP-23 审计层 — playground envelope（两种模式）", () => {
       const envelope = toValuationRunResult({
         runId: "test-run",
         model,
-        result,
+        result: result as unknown as Parameters<typeof toValuationRunResult>[0]["result"],
         version,
         context: { entityId: "valuation-model-core", currency: model.currency, unit: `${model.currency}/share` },
         extraChecks: result.checks,
@@ -180,7 +181,7 @@ describe("attachCoreAudit — 组装边界", () => {
   it("不改变模型元数据（inputs/outputs/id），仅包装 compute", () => {
     const wrapped = attachCoreAudit({
       ...getModel("valuation-model-core")!,
-      compute: computeValuationModelCore,
+      compute: computeValuationModelCore as unknown as ModelDefinition["compute"],
     });
     expect(wrapped.id).toBe("valuation-model-core");
     expect(wrapped.inputs).toEqual(getModel("valuation-model-core")!.inputs);
@@ -189,7 +190,7 @@ describe("attachCoreAudit — 组装边界", () => {
 
   it("buildCoreAudit 不重算：观测值全部来自 result.outputs", () => {
     const direct = computeValuationModelCore({ ...VALUATION_MODEL_CORE_DEFAULTS });
-    const audit = buildCoreAudit({ ...VALUATION_MODEL_CORE_DEFAULTS }, direct);
+    const audit = buildCoreAudit({ ...VALUATION_MODEL_CORE_DEFAULTS }, direct as unknown as Parameters<typeof buildCoreAudit>[1]);
     expect(audit.checks.find((c) => c.id === "engine.balance_sheet_delta")!.observed).toBe(direct.outputs.balanceSheetDelta);
     expect(audit.checks.find((c) => c.id === "engine.cash_bridge_delta")!.observed).toBe(direct.outputs.cashBridgeDelta);
     expect(audit.checks.find((c) => c.id === "engine.opening_balance")!.observed).toBe(direct.outputs.openingBalanceDelta);

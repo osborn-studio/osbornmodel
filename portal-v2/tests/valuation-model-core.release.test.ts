@@ -1,12 +1,16 @@
 /**
- * WP-23（0.10.0 发布）：双发布路径测试。
+ * WP-23（0.10.0 发布，第三轮修复）：双发布路径测试。
  *
  *  - 0.9.0 冻结重放：自包含快照管线对 0.9.0 形状的 effectiveInput（无 0.10.0
- *    新字段）逐位重算，黄金哈希 = 发布前实测（6939a272… / 0c568e53…）；
+ *    新字段）逐位重算，黄金哈希 = d0ce623 基线实测（assumption b304aa70… /
+ *    statement a9ad8d5b…）；重放结果**不含** schedules / sensitivityGrid
+ *    （0.10.0 起的版本化输出不得混入 0.9.0 形状，blocker A）；
  *  - 版本路由：resolveModule 0.9.0 → frozen、0.10.0 → live、未知 → unavailable；
- *  - 0.10.0 digest 闭包与清单一致（含 frozen-0.9.0.ts）；
+ *  - 0.10.0 reproducible：sourceCommitSha = 完整 4dfb1a2 commit（含 0.10 引擎/
+ *    审计实现）；digest 闭包含全部生产执行的 Core 模块（audit.ts 与
+ *    frozen-0.9.0.ts 在内），audit.ts 一字节篡改即改变摘要（blocker D）；
  *  - BLTH/legacy 模型不变：blth-dcf artifact digest、共享 replay 适配器行为、
- *    黄金数值保持；
+ *    黄金数值保持；共享引擎摘要回到 6624fd7b…（blocker B/C）；
  *  - replayRun：存储 0.9.0 的 durable run 重放 identical（旧实现路径）。
  */
 import { describe, expect, it, vi } from "vitest";
@@ -24,29 +28,38 @@ import { toLegacyBlth100Result } from "@/lib/engine/models/blth-dcf/legacy-1.0.0
 import { replayRun, type RunDetail } from "@/lib/runs/history";
 import { digestModel, digestShared } from "./support/engineDigest";
 
-/** 0.9.0 发布前（d0ce623 基线）实测的审计结果黄金哈希。 */
-const GOLDEN_HASH_090_ASSUMPTION = "sha256:6939a27249fc36a93141997200ab302317f9ca164db2060720e39d5a19a23502";
-const GOLDEN_HASH_090_STATEMENT = "sha256:0c568e535420eafd69105d87983ba7d42534541b15a6baf83cd99a90acf40619";
+/** 0.9.0 发布时（d0ce623 基线）实测的审计结果黄金哈希（无 schedules/sensitivityGrid 形状）。 */
+const GOLDEN_HASH_090_ASSUMPTION = "sha256:b304aa70ae9d393c23ee9685a91dd14eba961c5178b614a3da5c86ae3d161e19";
+const GOLDEN_HASH_090_STATEMENT = "sha256:a9ad8d5b4edaf2feb4a21198111c53ca99a14a0ee8209175cf4853f971acf515";
+
+/** 4dfb1a2（完整 commit）：0.10.0 引擎/审计实现所在提交（blocker D）。 */
+const COMMIT_4DFB1A2 = "4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9";
 
 const USER_ID = "10000000-0000-8000-8000-000000000001";
 
 describe("0.9.0 冻结重放 — 黄金哈希（byte-for-byte）", () => {
-  it("assumption 默认向量（0.9.0 形状输入）重算哈希与发布前实测一致", async () => {
+  it("assumption 默认向量（0.9.0 形状输入）重算哈希与发布前实测一致，且不含 schedules / sensitivityGrid", async () => {
     // 0.9.0 时代的 effectiveInput：无 openingPpe / statement 组件序列等新字段。
     const legacyInputs = { ...VALUATION_MODEL_CORE_DEFAULTS_090 };
-    const replayed = toCore090Result(legacyInputs);
+    const replayed = toCore090Result(legacyInputs) as unknown as Record<string, unknown>;
     expect(await canonicalDigest(replayed)).toBe(GOLDEN_HASH_090_ASSUMPTION);
-    expect(replayed.outputs.perShare).toBe(24.891907);
-    expect(replayed.outputs.enterpriseValue).toBe(2589.190665);
+    expect((replayed.outputs as { perShare: number }).perShare).toBe(24.891907);
+    expect((replayed.outputs as { enterpriseValue: number }).enterpriseValue).toBe(2589.190665);
+    // blocker A 形状不变量：0.9.0 发布时的结果没有这两个 0.10.0 起的版本化输出。
+    expect("schedules" in replayed).toBe(false);
+    expect("sensitivityGrid" in replayed).toBe(false);
   });
 
-  it("statement 向量（0.9.0 旧序列）重算哈希与发布前实测一致", async () => {
+  it("statement 向量（0.9.0 旧序列）重算哈希与发布前实测一致，且不含 schedules / sensitivityGrid", async () => {
     const legacyInputs = {
       ...VALUATION_MODEL_CORE_DEFAULTS_090,
       mode: "statement",
       statementFcff: "120; 180; 240; 300; 360",
     };
-    expect(await canonicalDigest(toCore090Result(legacyInputs))).toBe(GOLDEN_HASH_090_STATEMENT);
+    const replayed = toCore090Result(legacyInputs) as unknown as Record<string, unknown>;
+    expect(await canonicalDigest(replayed)).toBe(GOLDEN_HASH_090_STATEMENT);
+    expect("schedules" in replayed).toBe(false);
+    expect("sensitivityGrid" in replayed).toBe(false);
   });
 
   it("冻结适配器路由：0.9.0 适配器完全绕过 live 引擎（live compute 不被调用）", () => {
@@ -78,15 +91,34 @@ describe("版本路由（version-aware compute / durable replay）", () => {
     expect(r.sensitivity.length).toBeGreaterThan(0);
   });
 
-  it("0.10.0 release 行：digest 闭包（含 frozen-0.9.0.ts）与活文件重算一致；0.9.0 保留历史 digest", async () => {
+  it("0.10.0 release 行：reproducible — sourceCommitSha = 完整 4dfb1a2；digest 闭包（含 audit.ts 与 frozen-0.9.0.ts）与活文件重算一致；0.9.0 保留历史 digest", async () => {
     const active = getActiveRelease("valuation-model-core")!;
     expect(active.version).toBe("0.10.0");
+    // blocker D：sourceCommitSha 必须指向包含 0.10 引擎/审计实现的完整 commit。
+    expect(active.sourceCommitSha).toBe(COMMIT_4DFB1A2);
+    expect(active.sourceCommitSha).toHaveLength(40);
+    // blocker D：闭包必须覆盖全部生产执行的 Core 模块（含 audit.ts / frozen-0.9.0.ts / fields.ts）。
     expect(await digestModel("valuation-model-core")).toBe(active.engineArtifactDigest);
+    // blocker B/C：共享引擎源回到 d0ce623 字节，共享摘要回到历史值 6624fd7b…。
     expect(await digestShared()).toBe(active.sharedEngineDigest);
+    expect(active.sharedEngineDigest).toBe("sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d");
     const retired = getRelease("valuation-model-core", "0.9.0")!;
     expect(retired.status).toBe("retired");
     expect(retired.engineArtifactDigest).toBe("sha256:aec892a2c5fb22b621e455d2578d5bd7f72be7b1a4175133db2589003256545b");
     expect(await digestModel("valuation-model-core")).not.toBe(retired.engineArtifactDigest);
+  });
+
+  it("AC-02（blocker D）：audit.ts 一字节篡改即改变 0.10.0 engineArtifactDigest（闭包覆盖审计层）", async () => {
+    const active = getActiveRelease("valuation-model-core")!;
+    const tampered = await digestModel("valuation-model-core", (rel, content) =>
+      rel.endsWith("/audit.ts") ? content.replace("WACC", "WACC ") : content,
+    );
+    expect(tampered).not.toBe(active.engineArtifactDigest);
+    // frozen-0.9.0.ts 同样在闭包内（重放路径的制品完整性）。
+    const tamperedFrozen = await digestModel("valuation-model-core", (rel, content) =>
+      rel.endsWith("/frozen-0.9.0.ts") ? content.replace("0.9.0", "0.9.0 ") : content,
+    );
+    expect(tamperedFrozen).not.toBe(active.engineArtifactDigest);
   });
 });
 
@@ -192,9 +224,10 @@ describe("replayRun — 0.9.0 旧 durable run 的版本感知重放", () => {
     });
     expect(replayed.replayResult).toBe("identical");
     expect(replayed.diff).toEqual([]);
-    // 重放结果 = 0.9.0 形状（无 0.10.0 schedules/新输出键）。
+    // 重放结果 = 0.9.0 形状（无 0.10.0 schedules/sensitivityGrid/新输出键；blocker A）。
     expect(Object.keys(replayed.result.outputs)).not.toContain("endingCash");
-    expect((replayed.result as { schedules?: unknown }).schedules).toBeDefined(); // 0.9.0 审计层同样有派生日程
+    expect("schedules" in (replayed.result as object)).toBe(false);
+    expect("sensitivityGrid" in (replayed.result as object)).toBe(false);
   });
 
   it("0.9.0 旧 statement run（无六序列新字段）：live 0.10.0 会拒绝的输入，冻结路径重放 identical", async () => {

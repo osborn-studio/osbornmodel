@@ -11,8 +11,8 @@
  * registry 代码打进浏览器 bundle（黑匣子约束）。
  */
 import { useState } from "react";
-import type { ComputeResult, ModelMeta, SensitivityGrid } from "@/lib/engine/types";
-import type { CoreComputeResult } from "@/lib/engine/models/valuation-model-core/audit";
+import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
+import type { CoreComputeResult, CoreSensitivityGrid } from "@/lib/engine/models/valuation-model-core/audit";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
 import type { VersionTuple, EvidenceRecord } from "@/lib/playground/types";
 import { PlaygroundShell } from "@/components/playground/PlaygroundShell";
@@ -25,6 +25,8 @@ export interface CoreWorkbenchProps {
   model: ModelMeta;
   version: VersionTuple;
   skillId: string;
+  /** 服务端以发布默认向量预算的初始结果（页面注入；挂载零 fetch）。 */
+  initialResult?: ComputeResult | null;
   durableRunsEnabled: boolean;
 }
 
@@ -247,7 +249,7 @@ export function DcfTable({ dcf }: { dcf: CoreComputeResult["schedules"]["dcf"] }
 }
 
 /** WACC × 永续增长敏感性矩阵（0.10.0 版本化输出；每格 = 引擎 DCF 重算每股价值）。 */
-export function SensitivityTable({ grid }: { grid: SensitivityGrid }) {
+export function SensitivityTable({ grid }: { grid: CoreSensitivityGrid }) {
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
   const baseRowIndex = grid.baseRowIndex ?? -1;
   const baseColIndex = grid.baseColIndex ?? -1;
@@ -299,10 +301,11 @@ export function SensitivityTable({ grid }: { grid: SensitivityGrid }) {
 
 export function CoreAuditView({ result, model, version }: { result: CoreComputeResult; model: ModelMeta; version: VersionTuple }) {
   // WP-11 adapter：ComputeResult → ValuationRunResult（数值原样引用，零重算）。
+  // Core 本地可空 sensitivity 对共享 ComputeResult 面做恒等收窄（运行时值不变）。
   const envelope = toValuationRunResult({
     runId: "workbench-preview",
     model: model as Parameters<typeof toValuationRunResult>[0]["model"],
-    result,
+    result: result as unknown as Parameters<typeof toValuationRunResult>[0]["result"],
     version,
     context: { entityId: "valuation-model-core", currency: model.currency, unit: `${model.currency}/share` },
     extraChecks: result.checks,
@@ -419,11 +422,10 @@ export function CoreAuditView({ result, model, version }: { result: CoreComputeR
   );
 }
 
-export default function CoreWorkbench({ model, version, skillId, durableRunsEnabled }: CoreWorkbenchProps) {
-  // 稳定初始化模式（WP-23 复审修复）：结果经 ModelWorkbench 的 onResult 回调在
-  // 异步事件处理器中上报（不在 effect/render 中 setState，避免 react-hooks
-  // set-state-in-effect 告警），仅用于外壳头部的运行状态。
-  const [tracked, setTracked] = useState<ComputeResult | null>(null);
+export default function CoreWorkbench({ model, version, skillId, initialResult = null, durableRunsEnabled }: CoreWorkbenchProps) {
+  // 稳定初始化模式（WP-23 第三轮修复）：初始结果由服务端预算注入（state 初始化），
+  // 后续结果仅在用户显式「重算」事件的回调中上报（无 effect 驱动的 setState）。
+  const [tracked, setTracked] = useState<ComputeResult | null>(initialResult);
   return (
     <PlaygroundShell
       title={model.name}
@@ -434,10 +436,11 @@ export default function CoreWorkbench({ model, version, skillId, durableRunsEnab
       <ModelWorkbench
         key={model.id}
         model={model}
+        initialResult={initialResult}
         durableRunsEnabled={durableRunsEnabled}
         onResult={setTracked}
         renderAudit={(result) => (
-          result ? <CoreAuditView result={result as CoreComputeResult} model={model} version={version} /> : null
+          result ? <CoreAuditView result={result as unknown as CoreComputeResult} model={model} version={version} /> : null
         )}
       />
     </PlaygroundShell>

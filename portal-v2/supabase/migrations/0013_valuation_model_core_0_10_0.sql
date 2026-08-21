@@ -62,11 +62,11 @@ insert into public.model_versions (
 ) values
   ('valuation-model-core', '0.10.0', 'production', 'active',
    '1.1.0', '1.1.0',
-   'sha256:c531bb95f5122c2ccdfe33d67d88b07af1be22105ae740f5b54b980cfc561bec',
-   'sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca',
-   'd0ce62351636832fab5878c1ac6c3d69388f30cf',
+   'sha256:247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6',
+   'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d',
+   '4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9',
    '2026-08-20T00:00:00Z',
-   'Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, independent bs_balance / cash_bridge checks. Statement mode accepts six explicit statement component series (first-class text-series InputField type) with internal FCFF consistency validation and delivers the same truthful schedules. WACC x g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC<=g). Assumption-mode default DCF numbers economically equivalent to 0.9.0. Schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004).',
+   'Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 ''statement scope limited'' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004).',
    jsonb_build_object(
      'verificationMaturity', jsonb_build_object('excel_verified', 0, 'characterization', 9, 'invariant_only', 4, 'uncovered', 0),
      'schema', 'osbornmodel.releases.v1'
@@ -74,6 +74,9 @@ insert into public.model_versions (
 on conflict (model_id, version) do nothing;
 
 -- Step 4: post-conditions — 0.10.0 active with the manifest identity, 0.9.0 retired.
+-- WP-23 第三轮修复：新行的**全部**不可变字段（含 source_commit_sha / released_at /
+-- changelog / definition_manifest）都以 IS DISTINCT FROM 做 null-safe 比对——
+-- NULL（种子未生效 / 部分写入）与冲突值同样 fail-closed。
 do $$
 declare
   v010 record;
@@ -91,10 +94,16 @@ begin
      or v010.status is distinct from 'active'
      or v010.input_schema_version is distinct from '1.1.0'
      or v010.output_schema_version is distinct from '1.1.0'
-     or v010.engine_artifact_digest is distinct from 'sha256:c531bb95f5122c2ccdfe33d67d88b07af1be22105ae740f5b54b980cfc561bec'
-     or v010.shared_engine_digest is distinct from 'sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca'
+     or v010.engine_artifact_digest is distinct from 'sha256:247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6'
+     or v010.shared_engine_digest is distinct from 'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d'
+     or v010.source_commit_sha is distinct from '4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9'
+     or v010.released_at is distinct from '2026-08-20T00:00:00Z'::timestamptz
+     or v010.changelog is distinct from 'Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 ''statement scope limited'' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004).'
+     or v010.definition_manifest is distinct from jsonb_build_object(
+          'verificationMaturity', jsonb_build_object('excel_verified', 0, 'characterization', 9, 'invariant_only', 4, 'uncovered', 0),
+          'schema', 'osbornmodel.releases.v1')
   then
-    raise exception '0013 postcondition guard: valuation-model-core@0.10.0 row differs from the published 0.10.0 release identity; refusing to proceed';
+    raise exception '0013 postcondition guard: valuation-model-core@0.10.0 row differs from the published 0.10.0 release identity (null or conflicting value in an immutable field); refusing to proceed';
   end if;
   if v009.status is distinct from 'retired' then
     raise exception '0013 postcondition guard: valuation-model-core@0.9.0 must be retired after publishing 0.10.0 (found %)', v009.status;

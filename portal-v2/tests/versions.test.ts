@@ -64,16 +64,13 @@ describe("releases manifest — digest recompute (AC-01/AC-02)", () => {
     expect(frozen.changelog).not.toMatch(/WP-28/);
   });
 
-  it("active 行的 sharedEngineDigest 与 finance.ts+types.ts 重算一致；retired 行保留历史共享摘要", async () => {
+  it("全部行（含 retired 历史行）的 sharedEngineDigest 与共享引擎活文件重算一致（d0ce623 摘要 6624fd7b…，WP-23 第三轮修复）", async () => {
     const shared = await digestShared();
-    for (const r of releases.filter((r) => r.status === "active")) {
-      expect(r.sharedEngineDigest).toBe(shared);
-    }
-    // retired 行不可改写：保留其发布时的共享摘要（0.10.0 起共享闭包含
-    // textarea/text-series 字段类型，sharedEngineDigest 全量 active 行随之更新；
-    // retired 的 blth-dcf@1.0.0 与 valuation-model-core@0.9.0 仍是发布时值）。
-    for (const r of releases.filter((r) => r.status === "retired")) {
-      expect(r.sharedEngineDigest).not.toBe(shared);
+    expect(shared).toBe("sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d");
+    // 共享引擎源（finance/types/validate）回到 d0ce623 字节：历史行的共享摘要
+    // 不因 0.10.0 发布而漂移；新行（core 0.10.0）记录同一共享摘要。
+    for (const r of releases) {
+      expect(r.sharedEngineDigest, `${r.modelId}@${r.version}`).toBe(shared);
     }
   });
 

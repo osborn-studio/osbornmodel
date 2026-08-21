@@ -155,7 +155,9 @@ describe("migration 0013 — SQL 契约（可执行求值，非仅字符串断�
     const byColumn = Object.fromEntries(predicates.map((p) => [p.column, p.expected]));
     // digest 被改写
     expect(guardPasses({ ...byColumn, engine_artifact_digest: "sha256:" + "f".repeat(64) })).toBe(false);
-    expect(guardPasses({ ...byColumn, shared_engine_digest: "sha256:" + getActiveRelease("valuation-model-core")!.sharedEngineDigest.slice(7) })).toBe(false);
+    // 注意：0.10.0 发布后共享引擎摘要回到历史值 6624…（与 0.9.0 行相同），
+    // 因此冲突值必须用一个确定不同的摘要（而非 active 行摘要）来证明 null-safe 拒绝。
+    expect(guardPasses({ ...byColumn, shared_engine_digest: "sha256:" + "f".repeat(64) })).toBe(false);
     // released_at 不同（NULL-safe 语义同时覆盖）
     expect(guardPasses({ ...byColumn, released_at: "2026-08-21T00:00:00Z" })).toBe(false);
     // changelog 被改写（freeze trigger 允许 changelog 变更，但 0013 拒绝差异）
@@ -187,5 +189,47 @@ describe("migration 0013 — SQL 契约（可执行求值，非仅字符串断�
 
   it("0.9.0 行缺失 → fail-closed（不发布 0.10.0）", () => {
     expect(sql).toMatch(/row missing \(seeded by 0012\)/);
+  });
+});
+
+describe("migration 0013 — 0.10.0 新行常量与 releases.json / 活文件摘要单一来源（blocker D）", () => {
+  it("老行 source_commit_sha 即 8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f（无 typo）", () => {
+    expect(sql).toContain("existing.source_commit_sha is distinct from '8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f'");
+  });
+
+  it("0.10.0 种子行的 digest / sourceCommitSha / changelog / manifest 与 releases.json 完全一致", () => {
+    const active = getActiveRelease("valuation-model-core")!;
+    expect(active.version).toBe("0.10.0");
+    expect(sql).toContain(`'${active.engineArtifactDigest}'`);
+    expect(sql).toContain(`'${active.sharedEngineDigest}'`);
+    // sourceCommitSha = 完整 4dfb1a2 commit（包含 0.10 引擎/审计实现），非 d0ce623。
+    expect(active.sourceCommitSha).toBe("4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9");
+    expect(sql).toContain(`'${active.sourceCommitSha}'`);
+    // changelog：SQL 字面量（'' 转义还原后）与清单逐字相等（种子 + postcondition 两处）。
+    const literals = sql.match(/'(?:Genuine three-statement release)(?:[^']|'')*'/g) ?? [];
+    expect(literals.length).toBe(2);
+    for (const lit of literals) {
+      expect(lit.slice(1, -1).replaceAll("''", "'")).toBe(active.changelog);
+    }
+    expect(sql).toContain("'characterization', 9, 'invariant_only', 4, 'uncovered', 0");
+  });
+
+  it("postcondition 对新行全部不可变字段做 null-safe 比对（含 source_commit_sha / released_at / changelog / definition_manifest）", () => {
+    const step4 = sql.slice(sql.indexOf("Step 4"));
+    for (const column of [
+      "v010.environment",
+      "v010.status",
+      "v010.input_schema_version",
+      "v010.output_schema_version",
+      "v010.engine_artifact_digest",
+      "v010.shared_engine_digest",
+      "v010.source_commit_sha",
+      "v010.released_at",
+      "v010.changelog",
+      "v010.definition_manifest",
+    ]) {
+      expect(step4, column).toMatch(new RegExp(`${column}\\s+is distinct from`));
+    }
+    expect(step4).toMatch(/row missing after insert/);
   });
 });

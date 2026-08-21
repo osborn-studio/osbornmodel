@@ -1,9 +1,9 @@
 import type { ComputeResult, Inputs, ModelDefinition } from "../../types";
-import type { SensitivityGrid } from "../../types";
 import { parseNumericSeries } from "./validation";
 import {
   VALUATION_MODEL_CORE_DEFAULTS,
   type CoreSchedulesV2,
+  type CoreSensitivityGrid,
   type ValuationModelCoreResult,
 } from "./compute";
 
@@ -11,9 +11,9 @@ import {
  * WP-23：valuation-model-core 审计层（0.10.0，规格 §5.5/§5.6，ADR-VS-004）。
  *
  * 只读校验与证据组装，不含任何估值公式：数值与三表日程全部取自 compute.ts
- * （0.10.0 版本化输出，进入 engineArtifactDigest 闭包），本模块不重算收入/
- * 折现/终值/roll-forward。审计层仍在发布闭包之外（与 0.9.0 相同的边界），
- * 但 0.10.0 的 schedules / sensitivity 已内置于 compute 结果（版本化、被哈希）。
+ * （0.10.0 版本化输出）。本模块经 registry 组装进生产 compute 路径（attachCoreAudit），
+ * 因此属于 0.10.0 engineArtifactDigest 的制品闭包（tests/support/engineDigest.ts
+ * 纳入本文件；一处字节改动都会改变摘要）。
  */
 
 export interface CoreAuditCheck {
@@ -41,15 +41,17 @@ export interface CoreSourceLimitation {
   note: string;
 }
 
-/** 引擎结果附加审计元数据（对 0.10.0 版本化 ComputeResult 做 additive 扩展）。 */
-export interface CoreComputeResult extends ComputeResult {
+/** 引擎结果附加审计元数据（对 0.10.0 版本化 ComputeResult 做 additive 扩展；
+ * sensitivity 为 Core 本地可空类型，对共享 ComputeResult 面做恒等适配）。 */
+export interface CoreComputeResult extends Omit<ValuationModelCoreResult, "sensitivity"> {
+  sensitivity: CoreSensitivityGrid[];
   checks: CoreAuditCheck[];
   structuredWarnings: CoreWarning[];
   sources: CoreSourceLimitation[];
   /** 三表 / DCF 日程（0.10.0 起为版本化输出，compute 结果引用，零重算）。 */
   schedules: CoreSchedulesV2;
-  /** WACC × 永续增长敏感性矩阵（0.10.0 起为版本化输出）。 */
-  sensitivityGrid: SensitivityGrid;
+  /** WACC × 永续增长敏感性矩阵（0.10.0 起为版本化输出，可空格点）。 */
+  sensitivityGrid: CoreSensitivityGrid;
 }
 
 export const CORE_SOURCE_ID = "valuation-workbench-seven-sheet";
@@ -185,7 +187,7 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
   const shares = num(inputs, "shares");
   const out = result.outputs;
   const rows = result.cashflow;
-  const schedules = (result as ValuationModelCoreResult).schedules;
+  const schedules = (result as unknown as ValuationModelCoreResult).schedules;
 
   // ── run 层：本次输入触发的条件（失败必须 blocking，规格 §5.5）──
   checks.push({
@@ -363,20 +365,22 @@ function round(value: number, digits = 6): number {
 export function attachCoreAudit(def: ModelDefinition): ModelDefinition {
   return {
     ...def,
-    compute: (inputs: Inputs): CoreComputeResult => {
-      const result = def.compute(inputs) as ValuationModelCoreResult;
-      const audit = buildCoreAudit(inputs, result);
+    // 本地安全适配：CoreComputeResult（可空 sensitivity / schedules）对共享
+    // ModelDefinition.compute 面做恒等收窄（运行时值不变）。
+    compute: ((inputs: Inputs): CoreComputeResult => {
+      const result = def.compute(inputs) as unknown as ValuationModelCoreResult;
+      const audit = buildCoreAudit(inputs, result as unknown as ComputeResult);
       return {
         ...result,
         ...audit,
         schedules: result.schedules,
         sensitivityGrid: result.sensitivity[0],
       };
-    },
+    }) as unknown as ModelDefinition["compute"],
   };
 }
 
 // 重导出（UI/测试契约面）：0.10.0 版本化日程与 0.9.0 冻结重放入口。
-export type { CoreSchedulesV2, ValuationModelCoreResult } from "./compute";
+export type { CoreSchedulesV2, CoreSensitivityGrid, ValuationModelCoreResult } from "./compute";
 export { toCore090Result, computeValuationModelCore090 } from "./frozen-0.9.0";
 export { computeValuationModelCore } from "./compute";

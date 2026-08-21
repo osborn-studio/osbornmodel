@@ -40,7 +40,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:b7bc1b205a3444c21e3f08ff106158608b63d4409970af39628d8cafd7621b80",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-08-20",
       "changelog": "Review-fix hardening release (WP-28 remediation). Additive audit layer on top of 1.0.0: cross-field validation with typed error codes (WACC_NOT_GREATER_THAN_G / SHARES_NOT_POSITIVE), layered source/engine/run AuditChecks, lineage-aware source golden anchor (default-baseline only; not-run on scenario overrides), five-indication contribution evidence, terminal-share warning. Numeric outputs are byte-identical to 1.0.0 goldens; results additionally carry checks/structuredWarnings/contributions/sources. 1.0.0 remains immutable and replayable via the frozen legacy result-shape projection (replay routes by stored version)."
@@ -59,7 +59,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:000dfcdb781c9551631ebceda75587b86d59286ed20e71677f81182443395a50",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Cost scalars Excel-verified; headline return metrics characterization-only (diverge up to ~29% from spec targets)."
@@ -78,7 +78,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:0fe3e68bad8754338447842598d527f23f765385f21ce7e207e8a6cf7081988a",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). No Excel golden truth (源真值 Excel 未提供); invariants + calibrated baseline only."
@@ -97,7 +97,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:4d02dcff52dfb992d1349d63d7db46cf3a2a2d18614197b9cc067fb66a4e02d7",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). total_dev_cost Excel-replicated; stab_yoc rent driver reverse-calibrated → characterization; documented directional deviation on op-partner post-promote MOIC."
@@ -116,7 +116,7 @@
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
       "engineArtifactDigest": "sha256:29fb3b303d8da18d715a5f55e21765c67a691849ebc44452fc77320fb72d85d4",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Activated at 0.9.0 on a characterization suite (NOT Excel-verified, ADR-004) covering all 10 outputs — the activation floor for a 0.9.x model."
@@ -138,7 +138,7 @@
       "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-08-20",
-      "changelog": "Initial characterization release (0.9.0): generic FCFF DCF engine abstracted from valuation-workbench generic-dcf seven-sheet template. Assumption-driven and statement-FCFF input modes, mid-year discounting + Gordon terminal, EV→equity→per-share, constructive balance/cash-bridge deltas (0 by construction), WACC>g and finite-input rejection. Source workbook balance-sheet check failure surfaced as a non-blocking warning only. NOT Excel-verified (ADR-004). Retired by 0.10.0; historical runs remain replayable byte-for-byte via the self-contained frozen module (frozen-0.9.0.ts)."
+      "changelog": "Initial characterization release (0.9.0): generic FCFF DCF engine abstracted from valuation-workbench generic-dcf seven-sheet template. Assumption-driven and statement-FCFF input modes, mid-year discounting + Gordon terminal, EV→equity→per-share, constructive balance/cash-bridge deltas (0 by construction), WACC>g and finite-input rejection. Source workbook balance-sheet check failure surfaced as a non-blocking warning only. NOT Excel-verified (ADR-004)."
     },
     {
       "modelId": "valuation-model-core",
@@ -153,11 +153,11 @@
       },
       "inputSchemaVersion": "1.1.0",
       "outputSchemaVersion": "1.1.0",
-      "engineArtifactDigest": "sha256:c531bb95f5122c2ccdfe33d67d88b07af1be22105ae740f5b54b980cfc561bec",
-      "sharedEngineDigest": "sha256:903ccdf3753e5277713deb78d02637dbac1e69d79ffde8c2ac1f2f00a511cdca",
-      "sourceCommitSha": "d0ce62351636832fab5878c1ac6c3d69388f30cf",
+      "engineArtifactDigest": "sha256:247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9",
       "releasedAt": "2026-08-20",
-      "changelog": "Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class text-series InputField type; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 'statement scope limited' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004)."
+      "changelog": "Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 'statement scope limited' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004)."
     }
   ],
   "version_decision": "Owner B1/Q5 decision 2026-07-12: blth-dcf=1.0.0 (Excel-golden revenue engine); msm, dc-idc, logistics-dev-core, income-hold=0.9.0 (conservative baseline per docs/evidence/2026-07-12-baseline). Versions represent the current reproducible baseline, NOT model maturity; promotion to 1.0.0 requires each model's golden coverage + acceptance."
