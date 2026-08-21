@@ -99,7 +99,7 @@ describe("generic ModelWorkbench（StrictMode 真实挂载）— dc-idc", () => 
         clickRun(host);
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe("/api/models/dc-idc/runs");
       expect(init.method).toBe("POST");
       expect(String(init.body)).toContain("idempotencyKey");
@@ -179,7 +179,7 @@ describe("CoreWorkbench（StrictMode 真实挂载）— valuation-model-core", (
         clickRun(host);
       });
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe("/api/models/valuation-model-core/runs");
       expect(init.method).toBe("POST");
       await act(async () => {});

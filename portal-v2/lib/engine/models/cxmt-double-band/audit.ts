@@ -7,7 +7,7 @@
  * 因此没有 engine.bs_balance 检查；若未来引入，须独立于 source.cxmt_main_bs_balance。
  */
 import type { CxmtAuditCheck, CxmtInputs, CxmtWarning } from "./definition";
-import { CXMT_SOURCE_CHECKS } from "./defaults";
+import { CXMT_SOURCE_CHECKS, deepCloneTemplate } from "./defaults";
 
 export interface CxmtAuditPathSummary {
   wacc: number;
@@ -99,7 +99,9 @@ export function buildAudit(inputs: CxmtInputs, summary: CxmtAuditInputs): {
   });
 
   // source 检查原文转录，追加在 engine 检查之后，永不改写状态。
-  checks.push(...CXMT_SOURCE_CHECKS);
+  // 每次运行都取冻结模板的独立深拷贝：调用方对返回 checks 的任何嵌套改动
+  // 都不会泄漏回模板，也不会影响后续运行。
+  checks.push(...deepCloneTemplate(CXMT_SOURCE_CHECKS));
 
   const warnings: CxmtWarning[] = checks
     .filter((c) => c.status === "fail" && !c.blocking)

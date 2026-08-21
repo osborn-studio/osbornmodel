@@ -1,34 +1,43 @@
 /**
  * WP-25 双路径计算核心（规格 §8.1–§8.3；公式证据 = WP-24 characterization）。
  *
- * 两条路径严格独立：各自的命名空间、各自的 WACC/g（per-path 覆盖强制隔离），
+ * 两条路径严格独立：各自的命名空间、各自的必填 WACC/g（无 shared 回落），
  * 中间现金流互不可见；汇总层只做 ordered-envelope-v1 排序包络，
- * 不存在任何隐藏加权平均。哈希基于 Web Crypto（edge 兼容），
- * 因此主入口是 async；数值路径本身是纯函数。
+ * 不存在任何隐藏加权平均。主入口是同步纯函数，兼容
+ * ModelDefinition.compute 的 `(inputs) => result` 契约；intermediateHash/
+ * outputHash 用本地同步内容哈希（hash.ts，cxmt-local-hash-v1），不依赖
+ * Node crypto 与异步 Web Crypto——持久化 run 的密码学 SHA-256 信封仍由
+ * 共享 digest 服务负责。
  */
-import { canonicalDigest } from "../../digest";
 import {
   CXMT_BAND_RULE,
   CXMT_ENGINE_VERSION,
   CXMT_INPUT_SCHEMA_VERSION,
   CxmtInputError,
+  type CyclePathResult,
   type CxmtInputs,
-  type CxmtPathResult,
   type CxmtResult,
+  type ParadigmPathResult,
 } from "./definition";
-import { CXMT_DEFAULT_INPUTS, CXMT_KNOWN_LIMITS, CXMT_PROVENANCE } from "./defaults";
+import {
+  CXMT_DEFAULT_INPUTS,
+  CXMT_KNOWN_LIMITS,
+  CXMT_PROVENANCE,
+  cxCopyDefaultInputs,
+} from "./defaults";
 import { buildAudit } from "./audit";
 import { validateCxmtInputs } from "./validation";
+import { canonicalDigestSync } from "./hash";
 
 const midYearPv = (values: number[], wacc: number) => values.map((v, i) => v / Math.pow(1 + wacc, i + 0.5));
 const gordonTv = (lastFcff: number, wacc: number, g: number) => (lastFcff * (1 + g)) / (wacc - g);
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 
 /** 周期路径（DCF_Valuation 行系）：显式 FCFF + 归一化终值 FCFF 的 Gordon DCF。 */
-export function computeCyclePath(inputs: CxmtInputs): Omit<CxmtPathResult, "intermediateHash"> {
+export function computeCyclePath(inputs: CxmtInputs): Omit<CyclePathResult, "intermediateHash"> {
   const { shared, cycle } = inputs;
-  const wacc = cycle.wacc ?? shared.wacc;
-  const g = cycle.g ?? shared.g;
+  const wacc = cycle.wacc;
+  const g = cycle.g;
   const scale = cycle.fcffScale ?? 1;
   const fcff = cycle.fcff.map((v) => v * scale);
   const pv = midYearPv(fcff, wacc);
@@ -41,7 +50,13 @@ export function computeCyclePath(inputs: CxmtInputs): Omit<CxmtPathResult, "inte
   const equity = ev - shared.netDebt;
   const perShare = equity / shared.shares;
   return {
-    inputs: { wacc, g, ...(scale !== 1 ? { fcffScale: scale } : {}) },
+    inputs: {
+      fcff: [...fcff],
+      terminalNormalizedFcff,
+      wacc,
+      g,
+      fcffScale: scale,
+    },
     fcff,
     pv,
     intermediates: { fcff, pv, terminalNormalizedFcff },
@@ -56,14 +71,10 @@ export function computeCyclePath(inputs: CxmtInputs): Omit<CxmtPathResult, "inte
 }
 
 /** 范式路径（Paradigm_Band 行系）：收入驱动自建 FCFF + 终值毛利率调整 + 少数股东扣减。 */
-export function computeParadigmPath(inputs: CxmtInputs): Omit<CxmtPathResult, "intermediateHash"> & {
-  netIncome: number[];
-  deltaWc: number[];
-  terminalAdjustment: number;
-} {
+export function computeParadigmPath(inputs: CxmtInputs): Omit<ParadigmPathResult, "intermediateHash"> {
   const { shared, paradigm } = inputs;
-  const wacc = paradigm.wacc ?? shared.wacc;
-  const g = paradigm.g ?? shared.g;
+  const wacc = paradigm.wacc;
+  const g = paradigm.g;
   const revenue = [...paradigm.revenue];
   const margins = [...paradigm.grossMargin];
   const opex = paradigm.opexRatio;
@@ -81,7 +92,19 @@ export function computeParadigmPath(inputs: CxmtInputs): Omit<CxmtPathResult, "i
   const equity = (ev - shared.netDebt) * (1 - paradigm.minorityInterestRatio);
   const perShare = equity / shared.shares;
   return {
-    inputs: { wacc, g },
+    inputs: {
+      revenue,
+      grossMargin: margins,
+      opexRatio: opex,
+      tax: [...paradigm.tax],
+      da: [...paradigm.da],
+      capex: [...paradigm.capex],
+      wcRatio: paradigm.wcRatio,
+      terminalGrossMargin: paradigm.terminalGrossMargin,
+      minorityInterestRatio: paradigm.minorityInterestRatio,
+      wacc,
+      g,
+    },
     fcff,
     pv,
     intermediates: { revenue, grossMargin: margins, netIncome, deltaWc, fcff, pv, terminalAdjustment },
@@ -99,10 +122,11 @@ export function computeParadigmPath(inputs: CxmtInputs): Omit<CxmtPathResult, "i
 }
 
 /**
- * 主入口：校验（fail-closed，任一违规抛 CxmtInputError）→ 双路径独立计算 →
- * 排序包络 → 审计组装 → canonical 输出哈希。同版本同输入输出哈希必相同。
+ * 主入口（同步、权威）：校验（fail-closed，任一违规抛 CxmtInputError）→
+ * 双路径独立计算 → 排序包络 → 审计组装 → canonical 输出哈希。
+ * 同版本同输入，全部哈希与数值逐位相同。
  */
-export async function computeCxmtDoubleBand(raw: unknown): Promise<CxmtResult> {
+export function computeCxmtDoubleBand(raw: unknown): CxmtResult {
   const errors = validateCxmtInputs(raw);
   if (errors.length) throw new CxmtInputError(errors);
   const inputs = raw as CxmtInputs;
@@ -110,8 +134,8 @@ export async function computeCxmtDoubleBand(raw: unknown): Promise<CxmtResult> {
   const cycle = computeCyclePath(inputs);
   const paradigm = computeParadigmPath(inputs);
 
-  const cycleHash = await canonicalDigest(cycle.intermediates);
-  const paradigmHash = await canonicalDigest(paradigm.intermediates);
+  const cycleHash = canonicalDigestSync(cycle.intermediates);
+  const paradigmHash = canonicalDigestSync(paradigm.intermediates);
 
   const band = {
     rule: CXMT_BAND_RULE,
@@ -140,7 +164,7 @@ export async function computeCxmtDoubleBand(raw: unknown): Promise<CxmtResult> {
     inputSchemaVersion: CXMT_INPUT_SCHEMA_VERSION,
     outputHash: "",
   };
-  result.outputHash = await canonicalDigest({
+  result.outputHash = canonicalDigestSync({
     engineVersion: CXMT_ENGINE_VERSION,
     inputSchemaVersion: CXMT_INPUT_SCHEMA_VERSION,
     band,
@@ -150,4 +174,4 @@ export async function computeCxmtDoubleBand(raw: unknown): Promise<CxmtResult> {
   return result;
 }
 
-export { CXMT_DEFAULT_INPUTS };
+export { CXMT_DEFAULT_INPUTS, cxCopyDefaultInputs };

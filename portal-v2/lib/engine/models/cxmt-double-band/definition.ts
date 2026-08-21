@@ -26,13 +26,12 @@ export const CXMT_ALLOWED_TOP_KEYS = [
   "paradigm",
 ] as const;
 
-export const CXMT_ALLOWED_SHARED_KEYS = [
-  "wacc",
-  "g",
-  "netDebt",
-  "shares",
-  "currentPrice",
-] as const;
+/**
+ * shared 命名空间只承载身份/资本结构（netDebt、shares、currentPrice）。
+ * 折现输入是路径本地的：cycle.wacc/g 与 paradigm.wacc/g 各自必填，
+ * 不存在 shared.wacc / shared.g，也没有任何跨路径回落。
+ */
+export const CXMT_ALLOWED_SHARED_KEYS = ["netDebt", "shares", "currentPrice"] as const;
 
 export const CXMT_ALLOWED_CYCLE_KEYS = ["fcff", "terminalNormalizedFcff", "wacc", "g", "fcffScale"] as const;
 
@@ -59,24 +58,40 @@ export const CXMT_CANONICAL_UNITS = {
   discount_convention: "mid-year",
 } as const;
 
+/**
+ * 期间标签是身份绑定（identity-bound）的：必须与 characterization 的
+ * FY2026E..FY2035E 逐项、按序完全相等，而非任意等长字符串。
+ */
+export const CXMT_CANONICAL_PERIODS = [
+  "FY2026E",
+  "FY2027E",
+  "FY2028E",
+  "FY2029E",
+  "FY2030E",
+  "FY2031E",
+  "FY2032E",
+  "FY2033E",
+  "FY2034E",
+  "FY2035E",
+] as const;
+
+/** 身份/资本结构共享输入（折现输入不在此列）。 */
 export interface CxmtSharedInputs {
-  wacc: number;
-  g: number;
   netDebt: number;
   shares: number;
   currentPrice?: number;
 }
 
-/** 周期路径输入（DCF_Valuation 行系）。wacc/g 可按路径覆盖，缺省回落 shared。 */
+/** 周期路径输入（DCF_Valuation 行系）。wacc/g 为本路径必填。 */
 export interface CxmtCycleInputs {
   fcff: number[];
   terminalNormalizedFcff: number;
-  wacc?: number;
-  g?: number;
+  wacc: number;
+  g: number;
   fcffScale?: number;
 }
 
-/** 范式路径输入（Paradigm_Band 行系）。wacc/g 可按路径覆盖，缺省回落 shared。 */
+/** 范式路径输入（Paradigm_Band 行系）。wacc/g 为本路径必填。 */
 export interface CxmtParadigmInputs {
   revenue: number[];
   grossMargin: number[];
@@ -87,8 +102,8 @@ export interface CxmtParadigmInputs {
   wcRatio: number;
   terminalGrossMargin: number;
   minorityInterestRatio: number;
-  wacc?: number;
-  g?: number;
+  wacc: number;
+  g: number;
 }
 
 export interface CxmtInputs {
@@ -119,27 +134,55 @@ export interface CxmtValidationError {
   message: string;
 }
 
-/** 单条路径的中间量与估值桥（规格 §8.3：先独立，后汇总）。 */
-export interface CxmtPathResult {
-  /** 本路径生效输入回显（含 per-path 覆盖后的 wacc/g）。 */
-  inputs: {
-    wacc: number;
-    g: number;
-    fcffScale?: number;
-  };
+/** 周期路径生效输入回显（含缩放后的 fcff/终值 FCFF；数组为独立副本）。 */
+export interface CxmtCycleEffectiveInputs {
+  fcff: number[];
+  terminalNormalizedFcff: number;
+  wacc: number;
+  g: number;
+  fcffScale: number;
+}
+
+/** 范式路径生效输入回显（数组为独立副本）。 */
+export interface CxmtParadigmEffectiveInputs {
+  revenue: number[];
+  grossMargin: number[];
+  opexRatio: number;
+  tax: number[];
+  da: number[];
+  capex: number[];
+  wcRatio: number;
+  terminalGrossMargin: number;
+  minorityInterestRatio: number;
+  wacc: number;
+  g: number;
+}
+
+/** 单条路径的中间量与估值桥公共骨架（规格 §8.3：先独立，后汇总）。 */
+interface CxmtPathResultBase {
   /** 折现前 FCFF 序列（cycle 为缩放后值）。 */
   fcff: number[];
   pv: number[];
   intermediates: Record<string, unknown>;
   intermediateHash: string;
   sumPvFcff: number;
-  terminalAdjustment?: number;
   terminalValue: number;
   pvTerminal: number;
   enterpriseValue: number;
   equityValue: number;
   perShare: number;
   terminalShareOfEv: number;
+}
+
+export interface CyclePathResult extends CxmtPathResultBase {
+  inputs: CxmtCycleEffectiveInputs;
+}
+
+export interface ParadigmPathResult extends CxmtPathResultBase {
+  inputs: CxmtParadigmEffectiveInputs;
+  netIncome: number[];
+  deltaWc: number[];
+  terminalAdjustment: number;
 }
 
 export interface CxmtAuditCheck {
@@ -167,8 +210,8 @@ export interface CxmtProvenance {
 }
 
 export interface CxmtResult {
-  cycle: CxmtPathResult;
-  paradigm: CxmtPathResult;
+  cycle: CyclePathResult;
+  paradigm: ParadigmPathResult;
   confirmedBand: {
     lower: number;
     upper: number;
@@ -180,7 +223,7 @@ export interface CxmtResult {
   provenance: CxmtProvenance;
   engineVersion: string;
   inputSchemaVersion: string;
-  /** 确定性输出哈希（canonical JSON → sha256），同版本同输入必相同（CX-R-001）。 */
+  /** 确定性本地同步内容哈希（算法见 compute.ts），同版本同输入必相同（CX-R-001）。 */
   outputHash: string;
 }
 
