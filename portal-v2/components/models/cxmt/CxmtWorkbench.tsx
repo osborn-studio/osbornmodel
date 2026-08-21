@@ -14,12 +14,14 @@
  *  - 两条 FCFF/PV 行系逐期间并排展示；
  *  - 源 BS / WACC 带外失败以非阻断警告显式可见；
  *  - provenance 源文件 sha256、已知限制与「不构成投资建议」明示；
- *  - 历史陈旧锚点（16.3/24.01/33.16）只允许出现在已知限制语境中，
- *    绝不作为当前输出展示。
+ *  - 零算术推导（WP-27 复审修复）：净负债/总股本/现价/单位/期间/折现惯例全部
+ *    渲染适配器回显的 workbenchContext 原值，绝不在 JSX 中由 EV/股权价值推导；
+ *  - 历史公式版本数值锚点被 workbenchKnownLimits 投影排除，任何渲染位置
+ *    （含文案/注释）都不出现历史锚点数字。
  */
 import { useState } from "react";
 import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
-import type { CxmtResult } from "@/lib/engine/models/cxmt-double-band/definition";
+import type { CxmtWorkbenchResult } from "@/lib/engine/models/cxmt-double-band/model";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
 import type { VersionTuple, EvidenceRecord } from "@/lib/playground/types";
 import { PlaygroundShell } from "@/components/playground/PlaygroundShell";
@@ -84,7 +86,7 @@ function PathCard({
 }
 
 /** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示。 */
-function SeriesTable({ result }: { result: CxmtResult }) {
+function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
   return (
     <div className="overflow-x-auto" aria-label="双路径 FCFF 与 PV 序列">
       <table className="w-full min-w-[560px] text-left text-[11px]">
@@ -114,7 +116,7 @@ function SeriesTable({ result }: { result: CxmtResult }) {
 }
 
 /** provenance / 资本结构 → EvidenceRecord（认识状态固定，UI 不得改标）。 */
-export function cxmtEvidence(result: CxmtResult): EvidenceRecord[] {
+export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
   return [
     {
       id: "cxmt-band-lower",
@@ -143,7 +145,7 @@ export function cxmtEvidence(result: CxmtResult): EvidenceRecord[] {
   ];
 }
 
-export function CxmtAuditView({ result, model, version }: { result: CxmtResult; model: ModelMeta; version: VersionTuple }) {
+export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenchResult; model: ModelMeta; version: VersionTuple }) {
   const envelope = toValuationRunResult({
     runId: "workbench-preview",
     model: model as Parameters<typeof toValuationRunResult>[0]["model"],
@@ -151,13 +153,9 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtResult; 
     version,
     context: { entityId: "cxmt-double-band", currency: model.currency, unit: `${model.currency}/share` },
     extraChecks: result.checks,
-    sources: result.provenance.sourceFiles.map((f) => ({
-      id: f.file,
-      title: f.file,
-      locator: `${result.provenance.canonicalLocation}${f.file} (sha256 ${f.sha256.slice(0, 16)}…)`,
-      checksum: `sha256:${f.sha256}`,
-      accessScope: "private-release" as const,
-    })),
+    // 共享推导（WP-27 复审修复）：envelope 直接消费适配器 result.sources（由
+    // 不可变 provenance 派生），durable 持久化的 sourceReferences 同源。
+    sources: result.sources,
   });
   const blocked = envelope.status === "blocked";
 
@@ -185,7 +183,7 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtResult; 
           <StatCard term="输出哈希" value={`${result.outputHash.slice(0, 16)}…`} />
         </dl>
         <p className="mt-3 text-[11px]" style={{ color: "var(--soft)" }}>
-          区间端点就是两条路径的每股价值本身（排序包络）；本工作台不产生、不展示任何加权平均。历史陈旧锚点 16.30 / 24.01 / 33.16 属于更早公式版本，绝不与当前区间混用。
+          区间端点就是两条路径的每股价值本身（排序包络）；本工作台不产生、不展示任何加权平均。历史公式版本锚点已排除，仅展示当前两条路径的活值与区间。
         </p>
       </section>
 
@@ -211,13 +209,15 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtResult; 
         />
       </div>
 
-      {/* 共享资本结构（两条路径共用）。 */}
+      {/* 共享资本结构（两条路径共用；渲染适配器回显原值，零推导）。 */}
       <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label="共享资本结构">
         <h3 className="mb-3 font-display text-base font-semibold">共享资本结构（两条路径共用）</h3>
         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard term="净负债（EV−股权价值）" value={`${fmt2(result.cycle.enterpriseValue - result.cycle.equityValue)} 亿元`} />
-          <StatCard term="总股本（股权价值/每股）" value={`${fmt2(result.cycle.equityValue / result.cycle.perShare)} 亿股`} />
-          <StatCard term="折现惯例" value="mid-year（终值按第 n 期）" />
+          <StatCard term="净负债" value={`${fmt2(result.workbenchContext.effectiveInput.netDebt)} ${result.workbenchContext.unitFlow}`} />
+          <StatCard term="总股本" value={`${fmt2(result.workbenchContext.effectiveInput.shares)} ${result.workbenchContext.unitShares}`} />
+          <StatCard term="现价" value={`${fmt2(result.workbenchContext.effectiveInput.currentPrice)} ${result.workbenchContext.unitPerShare}`} />
+          <StatCard term="折现惯例" value={`${result.workbenchContext.discountConvention}（终值按第 n 期）`} />
+          <StatCard term="币种 / 单位" value={`${result.workbenchContext.currency} · ${result.workbenchContext.unitFlow} / ${result.workbenchContext.unitPerShare}`} />
           <StatCard term="引擎版本" value={result.engineVersion} />
         </dl>
       </section>
@@ -282,7 +282,7 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtResult; 
                 <div className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }} aria-label="已知限制">
                   <b>已知限制</b>
                   <ul className="mt-1 list-disc pl-4">
-                    {result.knownLimits.map((l) => <li key={l}>{l}</li>)}
+                    {result.workbenchKnownLimits.map((l) => <li key={l}>{l}</li>)}
                   </ul>
                 </div>
                 <p className="rounded-xl p-3" style={{ border: "1px solid var(--border)" }}>
@@ -318,7 +318,7 @@ export default function CxmtWorkbench({ model, version, skillId, initialResult =
         durableRunsEnabled={durableRunsEnabled}
         onResult={setTracked}
         renderAudit={(result) => (
-          result ? <CxmtAuditView result={result as CxmtResult} model={model} version={version} /> : null
+          result ? <CxmtAuditView result={result as CxmtWorkbenchResult} model={model} version={version} /> : null
         )}
       />
     </PlaygroundShell>

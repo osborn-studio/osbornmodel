@@ -40,11 +40,18 @@ export default async function CxmtDoubleBandPage() {
   }
 
   // 版本元数据缺席显式处理：发布行存在 → registry 单一来源；缺席 → 引擎常量
-  // 仅用于展示（不写 releases.json，不伪造 releaseDigest）。
+  // 仅用于显示（不写 releases.json，不伪造 releaseDigest）。
   const release = getActiveRelease("cxmt-double-band");
   const version = release
     ? playground.version
     : { ...playground.version, engineVersion: CXMT_ENGINE_VERSION };
+
+  // 预发布 durable 门控（WP-27 复审修复）：releases.json 登记活动发布行之前，
+  // 即使 RUN_PERSISTENCE_ENABLED=true 也强制 durableRunsEnabled=false——
+  // durable 端点会因 MODEL_VERSION_UNAVAILABLE 拒绝，用户 Run 必须走非 durable
+  // compute 端点且恰好一次。下一个 release 任务登记发布行后，本表达式无需
+  // 修改即自动启用 durable（release 存在 && flag 开）。
+  const durableRunsEnabled = release !== undefined && process.env.RUN_PERSISTENCE_ENABLED === "true";
 
   // 仅传递元数据到客户端：compute 函数与 engine registry 留在服务端（黑匣子）。
   const meta: ModelMeta = {
@@ -67,7 +74,7 @@ export default async function CxmtDoubleBandPage() {
         version={version}
         skillId={playground.skillId}
         initialResult={initialResult}
-        durableRunsEnabled={process.env.RUN_PERSISTENCE_ENABLED === "true"}
+        durableRunsEnabled={durableRunsEnabled}
       />
     </ModelShell>
   );

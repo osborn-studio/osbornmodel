@@ -45,6 +45,22 @@ export async function POST(
   const payload = body as Record<string, unknown>;
   const inputs = payload.inputs ?? body;
 
+  // WP-27 复审修复（fail-closed 边界）：legacy 路径与 durable prepareRun 同一
+  // 未知 key 拒绝——已知字段集合之外的任何 key（含跨模型数据）在进入模型
+  // compute 之前即被 422 拒绝，不透传、不静默忽略。
+  if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+    return Response.json({ code: "INPUT_INVALID", error: "输入校验失败", details: ["inputs: 必须是对象"] }, { status: 422 });
+  }
+  const knownKeys = new Set(model.inputs.map((f) => f.key));
+  const unknownKeys = Object.keys(inputs as Record<string, unknown>).filter((key) => !knownKeys.has(key));
+  if (unknownKeys.length > 0) {
+    return Response.json({
+      code: "INPUT_INVALID",
+      error: "输入校验失败",
+      details: unknownKeys.map((key) => `${key}: 未知字段`),
+    }, { status: 422 });
+  }
+
   // Rollout-off preserves the exact legacy response/result bytes. Once the owner-approved
   // persistence flag is enabled, this route becomes an adapter to the same fail-closed
   // durable service as POST /runs; it never returns an unsaved result.
@@ -115,9 +131,32 @@ export async function POST(
     // 附加：modelVersion（不改动 result 字节——AC-04 快照证明）
     return Response.json({ result, modelVersion: model.version ?? null });
   } catch (e) {
+    // WP-27 复审修复：CXMT 约束/适配器校验错误是调用方输入问题 → 422（typed
+    // code 透传首个违规），不是 500；其它错误面保持原有 500 语义。
+    const violationError = asTypedValidationError(e);
+    if (violationError) {
+      return Response.json({
+        code: violationError.errors[0].code,
+        error: "输入校验失败",
+        details: violationError.errors.map((err) => `${err.path}: ${err.message}`),
+      }, { status: 422 });
+    }
     return Response.json(
       { error: "计算失败", message: e instanceof Error ? e.message : String(e) },
       { status: 500 },
     );
   }
+}
+
+interface TypedInputViolations {
+  errors: { code: string; path: string; message: string }[];
+}
+
+function asTypedValidationError(e: unknown): TypedInputViolations | null {
+  if (!(e instanceof Error) || !("errors" in e) || !Array.isArray((e as TypedInputViolations).errors)) return null;
+  const errors = (e as TypedInputViolations).errors;
+  if (errors.length === 0) return null;
+  return errors.every((err) => typeof err?.code === "string" && typeof err?.path === "string" && typeof err?.message === "string")
+    ? { errors }
+    : null;
 }

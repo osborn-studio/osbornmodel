@@ -75,4 +75,39 @@ describe("深链与 UI 零公式", () => {
       expect(source).not.toContain(forbidden);
     }
   });
+
+  it("CxmtWorkbench 零算术推导：不重构 EV−equity / equity÷perShare（WP-27 复审修复）", () => {
+    const source = readFileSync(workbenchPath, "utf8");
+    for (const forbidden of [
+      "enterpriseValue -",
+      "equityValue -",
+      "equityValue /",
+      "perShare /",
+      "/ result.cycle",
+      "- result.cycle",
+      "/ result.paradigm",
+      "- result.paradigm",
+      "净负债（EV−股权价值）",
+      "总股本（股权价值/每股）",
+    ]) {
+      expect(source).not.toContain(forbidden);
+    }
+    // 回显值来源：共享资本结构渲染 workbenchContext 原值（含现价）。
+    expect(source).toContain("result.workbenchContext.effectiveInput.netDebt");
+    expect(source).toContain("result.workbenchContext.effectiveInput.shares");
+    expect(source).toContain("result.workbenchContext.effectiveInput.currentPrice");
+  });
+
+  it("CXMT 渲染层零历史陈旧锚点（源码扫描：组件与页面文案/注释均无数字）", () => {
+    for (const p of [workbenchPath, pagePath]) {
+      const source = readFileSync(p, "utf8");
+      for (const anchor of ["16.3", "24.01", "33.16"]) {
+        expect(source).not.toContain(anchor);
+      }
+    }
+    // 限制渲染走 workbench 安全投影（排除历史锚点），而非引擎原文。
+    const source = readFileSync(workbenchPath, "utf8");
+    expect(source).toContain("result.workbenchKnownLimits");
+    expect(source).not.toContain("result.knownLimits.map");
+  });
 });

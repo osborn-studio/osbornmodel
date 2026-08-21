@@ -79,4 +79,30 @@ describe("/models/cxmt-double-band 页面", () => {
     const html = await renderPage();
     expect(html).not.toContain("ordered-envelope-v1");
   });
+
+  it("共享资本结构渲染回显原值（含现价 52.95），无算术推导标签", async () => {
+    const html = await renderPage();
+    expect(html).toContain("现价");
+    expect(html).toContain("52.95");
+    expect(html).toContain("净负债");
+    expect(html).toContain("总股本");
+    // 单位/币种/折现惯例来自 workbenchContext 回显。
+    expect(html).toContain("CNY");
+    expect(html).toContain("mid-year");
+    expect(html).not.toContain("EV−股权价值");
+    expect(html).not.toContain("股权价值/每股");
+  });
+
+  it("渲染输出零历史陈旧锚点；限制区展示通用排除说明与活值", async () => {
+    const html = await renderPage();
+    for (const anchor of ["16.3", "24.01", "33.16"]) {
+      expect(html).not.toContain(anchor);
+    }
+    // 通用排除说明（限制 tab 内容懒渲染，投影断言见适配器套件；静态可见的
+    // 是区间卡上的通用排除文案，同样不含任何历史数字）。
+    expect(html).toContain("历史公式版本锚点已排除");
+    // 当前输出只展示两条路径活值与区间。
+    expect(html).toContain("18.893");
+    expect(html).toContain("24.211");
+  });
 });
