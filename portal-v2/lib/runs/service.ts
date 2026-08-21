@@ -229,6 +229,12 @@ export async function prepareRun(input: {
   model: ModelDefinition;
   rawInputs: unknown;
   idempotencyKey: string;
+  /**
+   * WP-13 修复：请求级 skill 元数据参与幂等 requestHash，避免同一
+   * idempotencyKey 在不同 skill 请求间别名复用。缺省时哈希 payload 与
+   * 旧实现逐字节一致（legacy 兼容由 tests/runs/run-service-skill-metadata.test.ts 保证）。
+   */
+  skill?: SkillRunMetadata;
 }): Promise<PreparedRun> {
   const { model, rawInputs, idempotencyKey } = input;
   if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
@@ -296,8 +302,25 @@ export async function prepareRun(input: {
   const snapshotSet: unknown[] = [];
   const provenance = { defaultsApplied, status: "not_applicable" };
 
+  // 请求级字段（不含 compute 派生的 checks/warnings/sources）；undefined 字段
+  // 省略，保证相同语义请求产生稳定哈希。
+  const skillIdentity = input.skill
+    ? {
+        skillId: input.skill.skillId,
+        runtimeKind: input.skill.runtimeKind,
+        parentRunId: input.skill.parentRunId ?? undefined,
+        context: input.skill.context ?? undefined,
+        versionTuple: input.skill.versionTuple ?? undefined,
+        workflowRevision: input.skill.workflowRevision ?? undefined,
+      }
+    : undefined;
+
   const [requestHash, inputHash, configHash, snapshotSetHash, provenanceHash] = await Promise.all([
-    canonicalDigest({ dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id }),
+    canonicalDigest(
+      skillIdentity === undefined
+        ? { dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id }
+        : { dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id, skill: skillIdentity },
+    ),
     canonicalDigest(effectiveInput),
     canonicalDigest(effectiveConfig),
     canonicalDigest(snapshotSet),

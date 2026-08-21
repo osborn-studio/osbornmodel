@@ -57,6 +57,16 @@ interface RunRow {
   safe_error_message: string | null;
   created_at: string;
   completed_at: string | null;
+  // migration 0010（WP-12）skill 审计列；`select *` 已带回，此处显式声明以便映射。
+  runtime_kind?: "model" | "workflow";
+  skill_id?: string | null;
+  parent_run_id?: string | null;
+  context?: Record<string, unknown> | null;
+  version_tuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  source_references?: unknown[];
+  workflow_revision?: number | null;
   model_versions?: VersionRow | VersionRow[];
 }
 
@@ -124,6 +134,16 @@ function toDetail(row: RunRow, versionOverride?: VersionRow): RunDetail {
     errorCode: row.error_code,
     errorStage: row.error_stage,
     safeErrorMessage: row.safe_error_message,
+    // WP-13：把 skill 审计列带出 detail 映射；旧行（pre-0010）保持安全默认值。
+    skillId: row.skill_id ?? null,
+    runtimeKind: row.runtime_kind ?? "model",
+    parentRunId: row.parent_run_id ?? null,
+    context: row.context ?? null,
+    versionTuple: row.version_tuple ?? null,
+    checks: row.checks ?? [],
+    warnings: row.warnings ?? [],
+    sourceReferences: row.source_references ?? [],
+    workflowRevision: row.workflow_revision ?? null,
   };
 }
 

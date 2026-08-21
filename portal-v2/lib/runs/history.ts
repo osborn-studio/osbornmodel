@@ -54,6 +54,19 @@ export interface RunDetail extends RunListItem {
   errorCode: string | null;
   errorStage: string | null;
   safeErrorMessage: string | null;
+  /**
+   * WP-12 持久化、WP-13 修复映射的 skill 审计元数据。
+   * 迁移前的旧 run 保持 null / "model" / [] 等安全默认值。
+   */
+  skillId: string | null;
+  runtimeKind: "model" | "workflow";
+  parentRunId: string | null;
+  context: Record<string, unknown> | null;
+  versionTuple: Record<string, unknown> | null;
+  checks: unknown[];
+  warnings: unknown[];
+  sourceReferences: unknown[];
+  workflowRevision: number | null;
 }
 
 export type HistoryErrorCode =

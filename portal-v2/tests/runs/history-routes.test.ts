@@ -61,6 +61,8 @@ function detail(overrides: Record<string, unknown> = {}) {
     },
     missingProvenance: [], runtimeManifest: {}, replayDiff: [], replayUnavailableReason: null,
     errorCode: null, errorStage: null, safeErrorMessage: null,
+    skillId: null, runtimeKind: "model", parentRunId: null, context: null,
+    versionTuple: null, checks: [], warnings: [], sourceReferences: [], workflowRevision: null,
     ...overrides,
   };
 }
