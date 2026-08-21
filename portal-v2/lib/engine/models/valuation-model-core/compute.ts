@@ -1,4 +1,4 @@
-import type { ComputeResult, Inputs } from "../../types";
+import type { CashflowRow, ComputeResult, Inputs } from "../../types";
 import { parseFcffSeries, validateValuationModelCore } from "./validation";
 
 /**
@@ -141,8 +141,8 @@ export function computeValuationModelCore(raw: Inputs): ComputeResult {
   if (mode === "statement") warnings.push("statement 模式下经营科目不可得，三表与现金桥校验仅覆盖 FCFF 汇总口径。");
   warnings.push("使用前必须统一收入、净债务与股本单位（默认 ¥亿 / 亿股 / 元每股）。");
 
-  const cashflow = rows.map((row, i) => {
-    const base: Record<string, number | string | undefined> = {
+  const cashflow: CashflowRow[] = rows.map((row, i) => {
+    const base: CashflowRow = {
       date: String(row.year),
       label: `FY${row.year}`,
       fcff: round(row.fcff),

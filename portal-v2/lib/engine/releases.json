@@ -134,7 +134,7 @@
       },
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
-      "engineArtifactDigest": "sha256:c7c09ea1762cae0f1bf78595ee0b8af64ac315ec814ffad151bcf041e0aea46c",
+      "engineArtifactDigest": "sha256:aec892a2c5fb22b621e455d2578d5bd7f72be7b1a4175133db2589003256545b",
       "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-08-20",

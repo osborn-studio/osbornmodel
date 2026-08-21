@@ -79,11 +79,17 @@ describe("WP-10 playground registry", () => {
     expect(resolveModel(blth)).toBeDefined();
   });
 
-  it("engines not yet delivered (core, cxmt) resolve fail-closed until WP-21/WP-25", () => {
-    for (const skillId of ["equity.valuation-model-core", "equity.cxmt-double-band"]) {
-      const def = getPlayground(skillId)!;
-      expect(def.kind).toBe("model");
-      expect(resolveModel(def)).toBeUndefined();
-    }
+  it("valuation-model-core resolves to the delivered 0.9.0 model", () => {
+    const core = getPlayground("equity.valuation-model-core")!;
+    expect(core.kind).toBe("model");
+    const resolved = resolveModel(core);
+    expect(resolved).toBeDefined();
+    expect(resolved!.version).toBe("0.9.0");
+  });
+
+  it("cxmt-double-band resolves fail-closed until WP-25", () => {
+    const cxmt = getPlayground("equity.cxmt-double-band")!;
+    expect(cxmt.kind).toBe("model");
+    expect(resolveModel(cxmt)).toBeUndefined();
   });
 });
