@@ -27,6 +27,9 @@ export interface SkillRunMetadata {
   warnings?: unknown[];
   sourceReferences?: unknown[];
   workflowRevision?: number | null;
+  /** WP-2E：Buffett 工作流 handoff 派生列（migration 0016）；旧 run 为 null。 */
+  parentWorkflowRunId?: string | null;
+  workflowChildRunId?: string | null;
 }
 
 export interface StoredRun {
@@ -53,6 +56,9 @@ export interface StoredRun {
   warnings?: unknown[];
   sourceReferences?: unknown[];
   workflowRevision?: number | null;
+  /** WP-2E：Buffett 工作流 handoff 派生列（migration 0016）；旧 run 为 null。 */
+  parentWorkflowRunId?: string | null;
+  workflowChildRunId?: string | null;
 }
 
 export interface RecordRunInput {

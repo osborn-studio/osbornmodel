@@ -9,7 +9,7 @@ import type { ReactElement } from "react";
 vi.mock("@/lib/access/page-guard", () => ({
   pageAccess: vi.fn(async () => ({ ok: true, tier: "pro" })),
 }));
-vi.mock("next/navigation", () => ({ notFound: vi.fn(() => { throw new Error("notFound"); }) }));
+vi.mock("next/navigation", () => ({ notFound: vi.fn(() => { throw new Error("notFound"); }), useSearchParams: () => null }));
 // ModelShell 是 async server component（内部 await currentUser），静态渲染改为同步透传，
 // 只测本页面的组装逻辑。
 vi.mock("@/components/shell/ModelShell", () => ({

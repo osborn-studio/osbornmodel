@@ -25,6 +25,8 @@ interface RunRow {
   warnings?: unknown[];
   source_references?: unknown[];
   workflow_revision?: number | null;
+  parent_workflow_run_id?: string | null;
+  workflow_child_run_id?: string | null;
 }
 
 function versionOf(row: RunRow): string {
@@ -58,6 +60,8 @@ function toStored(row: RunRow): StoredRun {
     warnings: row.warnings ?? [],
     sourceReferences: row.source_references ?? [],
     workflowRevision: row.workflow_revision ?? null,
+    parentWorkflowRunId: row.parent_workflow_run_id ?? null,
+    workflowChildRunId: row.workflow_child_run_id ?? null,
   };
 }
 
@@ -67,7 +71,7 @@ function databaseError(error: { code?: string; message?: string } | null): Error
   return wrapped;
 }
 
-const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,replay_result,replay_diff,replay_unavailable_reason,error_code,safe_error_message,runtime_kind,skill_id,parent_run_id,context,version_tuple,checks,warnings,source_references,workflow_revision,model_versions!inner(version)";
+const RUN_SELECT = "id,model_id,status,request_hash,created_at,result,provenance_status,replay_result,replay_diff,replay_unavailable_reason,error_code,safe_error_message,runtime_kind,skill_id,parent_run_id,context,version_tuple,checks,warnings,source_references,workflow_revision,parent_workflow_run_id,workflow_child_run_id,model_versions!inner(version)";
 
 export class SupabaseRunStore implements RunStore {
   constructor(private readonly client: SupabaseClient) {}

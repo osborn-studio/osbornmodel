@@ -67,6 +67,9 @@ interface RunRow {
   warnings?: unknown[];
   source_references?: unknown[];
   workflow_revision?: number | null;
+  // migration 0016（WP-2E）Buffett 工作流 handoff 派生列；`select *` 已带回。
+  parent_workflow_run_id?: string | null;
+  workflow_child_run_id?: string | null;
   model_versions?: VersionRow | VersionRow[];
 }
 
@@ -144,6 +147,9 @@ function toDetail(row: RunRow, versionOverride?: VersionRow): RunDetail {
     warnings: row.warnings ?? [],
     sourceReferences: row.source_references ?? [],
     workflowRevision: row.workflow_revision ?? null,
+    // WP-2E：handoff 派生列；旧行（pre-0016）保持 null。
+    parentWorkflowRunId: row.parent_workflow_run_id ?? null,
+    workflowChildRunId: row.workflow_child_run_id ?? null,
   };
 }
 

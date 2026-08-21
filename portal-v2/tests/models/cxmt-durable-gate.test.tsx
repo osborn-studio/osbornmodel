@@ -14,7 +14,7 @@ vi.mock("@/lib/access/page-guard", () => ({
   pageAccess: vi.fn(async () => ({ ok: true, tier: "pro" })),
   pageModelAccess: vi.fn(async () => ({ ok: true, tier: "pro" })),
 }));
-vi.mock("next/navigation", () => ({ notFound: vi.fn(() => { throw new Error("notFound"); }) }));
+vi.mock("next/navigation", () => ({ notFound: vi.fn(() => { throw new Error("notFound"); }), useSearchParams: () => null }));
 vi.mock("@/components/shell/ModelShell", () => ({
   ModelShell: (props: { children: React.ReactNode }) => <div>{props.children}</div>,
 }));

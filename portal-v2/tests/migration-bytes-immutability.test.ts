@@ -27,6 +27,9 @@ const FROZEN_HASHES: Record<string, string> = {
   "0013_valuation_model_core_0_10_0.sql": "60c2c8b62af3f2be7ffc7e39dbe5e5f214c8a5d9d57792b34abb8418e49ba6ba",
   // WP-2B persistence：0014 已定稿（与 aad31b1 定稿字节一致的原始字节哈希）。
   "0014_cxmt_double_band_1_0_0.sql": "9f8adc36126b09665dc514b0153cee0d57dbdc35c2f64fd655962d0f09bfc058",
+  // WP-2C/0015 已定稿（e5fc191 提交基线）；WP-2E 0016 已定稿（本任务基线）。
+  "0015_buffett_workflow_runs.sql": "cc3304fc468dc8c8ad5aaa78626bebfccaca68289b09defd2d4f5bcdf3aedb23",
+  "0016_buffett_model_run_handoff.sql": "38d5a28ae885c625b3aa5477beca1765094031603bb14dbc5f7f9430ced5f300",
 };
 
 function sha256RawBytes(path: string): string {
@@ -35,9 +38,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0014 字节级 SHA-256 不可变（fa1c97d / aad31b1 基线）", () => {
-  it("基线恰好枚举 14 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(14);
+describe("迁移 0001-0016 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5fc191 基线）", () => {
+  it("基线恰好枚举 16 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(16);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -55,6 +58,8 @@ describe("迁移 0001-0014 字节级 SHA-256 不可变（fa1c97d / aad31b1 基�
       "0012_valuation_model_core_0_9_0.sql",
       "0013_valuation_model_core_0_10_0.sql",
       "0014_cxmt_double_band_1_0_0.sql",
+      "0015_buffett_workflow_runs.sql",
+      "0016_buffett_model_run_handoff.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {
@@ -62,12 +67,10 @@ describe("迁移 0001-0014 字节级 SHA-256 不可变（fa1c97d / aad31b1 基�
     }
   });
 
-  it("迁移目录中的基线文件无缺失（多出的 .sql 只允许是 0015）", () => {
+  it("迁移目录中的基线文件无缺失（无多余 .sql）", () => {
     const onDisk = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort();
     expect(Object.keys(FROZEN_HASHES).every((name) => onDisk.includes(name))).toBe(true);
-    expect(onDisk.filter((f) => !(f in FROZEN_HASHES))).toEqual([
-      "0015_buffett_workflow_runs.sql",
-    ]);
+    expect(onDisk.filter((f) => !(f in FROZEN_HASHES))).toEqual([]);
   });
 
   it("每个基线文件的原始字节 SHA-256 与 fa1c97d 冻结哈希完全一致", () => {

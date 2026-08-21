@@ -5,12 +5,16 @@
 // chrome 交由 ModelShell 负责（见 app/models/[modelId]/page.tsx）。
 
 import { useMemo, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import type { ComputeResult, InputField, ModelMeta } from "@/lib/engine/types";
 import { isTextFieldType } from "@/lib/engine/text-fields";
 import { initialValues, type Vals } from "@/lib/models/workbench/logic";
 import { WorkbenchForm } from "./WorkbenchForm";
 import { WorkbenchViz } from "./WorkbenchViz";
 import Link from "next/link";
+
+/** 与 lib/runs/model-skill 的 CANONICAL_UUID_PATTERN 同一口径（客户端副本，纯函数）。 */
+const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * 稳定初始化模式（WP-23 第三轮修复，reviewer blocker E）：
@@ -37,6 +41,22 @@ export default function ModelWorkbench({ model, initialResult = null, durableRun
   // 基准对比:把某一次的 outputs 钉为基准,仅存于组件状态(无 API / 无持久化)
   const [baseline, setBaseline] = useState<Record<string, number> | null>(null);
   const [savedRun, setSavedRun] = useState<{ id: string; version: string } | null>(null);
+
+  // WP-2E Buffett handoff：从 query 读取 parentWorkflowRunId + workflowChildRunId，
+  // 仅当两者都是 canonical UUID 时作为成对 handoff 随 durable POST 提交；缺一、
+  // 畸形或 compute-only 一律不提交（服务端另有严格校验，双层 fail-closed）。
+  const searchParams = useSearchParams();
+  const handoff = useMemo(() => {
+    // App Router 之外（纯 SSR 测试渲染）useSearchParams 为 null：视作无链接。
+    const parentWorkflowRunId = searchParams?.get("parentWorkflowRunId") ?? null;
+    const workflowChildRunId = searchParams?.get("workflowChildRunId") ?? null;
+    if (parentWorkflowRunId === null && workflowChildRunId === null) return null;
+    if (!parentWorkflowRunId || !workflowChildRunId ||
+        !CANONICAL_UUID.test(parentWorkflowRunId) || !CANONICAL_UUID.test(workflowChildRunId)) {
+      return { invalid: true as const };
+    }
+    return { invalid: false as const, parentWorkflowRunId, workflowChildRunId };
+  }, [searchParams]);
 
   const groups = useMemo(() => {
     const map = new Map<string, InputField[]>();
@@ -65,6 +85,11 @@ export default function ModelWorkbench({ model, initialResult = null, durableRun
           ...(durableRunsEnabled ? {
             idempotencyKey: `run:${crypto.randomUUID()}`,
             context: { entityId: model.id, currency: model.currency, unit: `${model.currency}/share` },
+            // 仅成对 canonical handoff 才提交；畸形链接静默降级为普通 durable run。
+            ...(handoff && !handoff.invalid ? {
+              parentWorkflowRunId: handoff.parentWorkflowRunId,
+              workflowChildRunId: handoff.workflowChildRunId,
+            } : {}),
           } : {}),
         }),
       });
@@ -104,6 +129,16 @@ export default function ModelWorkbench({ model, initialResult = null, durableRun
 
   return (
     <div>
+      {handoff && !handoff.invalid && (
+        <div className="mb-3 rounded-[10px] border border-[#d8e4f0] bg-[#f2f7fd] px-3 py-2 text-[12px] text-[#2c4a6e]">
+          已关联 Buffett 工作流子运行，本次运行将作为该子运行的模型执行记录保存
+        </div>
+      )}
+      {handoff?.invalid && (
+        <div className="mb-3 rounded-[10px] border border-[#f0ddd8] bg-[#fdf5f2] px-3 py-2 text-[12px] text-[#6e3a2c]">
+          工作流链接参数无效，本次运行不会关联到任何工作流子运行
+        </div>
+      )}
       {savedRun && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#cfe4d8] bg-[#f2faf5] px-3 py-2 text-[12px] text-[#276342]">
           <span>已安全保存运行记录 · v{savedRun.version}</span>

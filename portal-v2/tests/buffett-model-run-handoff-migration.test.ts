@@ -1,0 +1,96 @@
+// WP-2E 迁移 0016 契约：Buffett 工作流 → 模型子运行 handoff 的静态/安全断言。
+// 读取 SQL 文本做结构断言（与 buffett-persistence-migration.test.ts 同一模式）：
+// 派生列、owner-scoped 校验触发器、fail-closed 语义、无新增浏览器写路径。
+
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+const sql = readFileSync(
+  resolve(__dirname, "../supabase/migrations/0016_buffett_model_run_handoff.sql"),
+  "utf8",
+);
+
+describe("0016_buffett_model_run_handoff.sql", () => {
+  it("是 additive：不改写 0001-0015（无 drop table/alter 既有列、无 create or replace 既有 RPC）", () => {
+    expect(sql).not.toMatch(/drop\s+table/i);
+    expect(sql).not.toMatch(/drop\s+column/i);
+    // 唯一的 create or replace 是新触发器函数，不是 record_model_run / record_model_replay。
+    const replaced = [...sql.matchAll(/create\s+or\s+replace\s+function\s+([\w.]+)/gi)].map((m) => m[1]);
+    expect(replaced).toEqual(["public.model_run_workflow_handoff_derive"]);
+    expect(sql).not.toMatch(/create\s+(or\s+replace\s+)?function\s+[\w.]*record_model_(run|replay)/i);
+    expect(sql).not.toMatch(/create\s+(or\s+replace\s+)?procedure\s+[\w.]*record_model_(run|replay)/i);
+  });
+
+  it("新增两列：nullable parent_workflow_run_id（FK on delete set null）与 workflow_child_run_id", () => {
+    expect(sql).toMatch(/add column if not exists parent_workflow_run_id uuid\s+references public\.workflow_runs\(id\) on delete set null/i);
+    expect(sql).toMatch(/add column if not exists workflow_child_run_id uuid/i);
+    expect(sql).toMatch(/create index if not exists model_runs_parent_workflow_run_id_idx/i);
+    expect(sql).toMatch(/create index if not exists model_runs_workflow_child_run_id_idx/i);
+    // 列注释存在且描述准确（派生、legacy null、与 parent_run_id 区分）。
+    expect(sql).toMatch(/comment on column public\.model_runs\.parent_workflow_run_id/i);
+    expect(sql).toMatch(/comment on column public\.model_runs\.workflow_child_run_id/i);
+    expect(sql).toMatch(/Distinct from parent_run_id/i);
+  });
+
+  it("触发器：security invoker + 空 search_path + revoke，不新增提权面", () => {
+    expect(sql).toMatch(/security invoker/i);
+    expect(sql).toMatch(/set search_path = ''/i);
+    expect(sql).toMatch(/revoke all on function public\.model_run_workflow_handoff_derive\(\)\s+from public, anon, authenticated/i);
+    expect(sql).not.toMatch(/grant\s+(all|execute|insert|update|delete)/i);
+  });
+
+  it("触发器挂在 BEFORE INSERT OR UPDATE OF context, skill_id, user_id（RPC 与 replay 插入都覆盖）", () => {
+    expect(sql).toMatch(/before insert or update of context, skill_id, user_id on public\.model_runs/i);
+    expect(sql).toMatch(/create trigger model_run_workflow_handoff_trg/i);
+  });
+
+  it("派生来源仅是保留 context 键，双缺失即双 null（legacy/replay 行为不变）", () => {
+    expect(sql).toMatch(/NEW\.context ->> 'parentWorkflowRunId'/);
+    expect(sql).toMatch(/NEW\.context ->> 'workflowChildRunId'/);
+    expect(sql).toMatch(/if v_parent_key is null and v_child_key is null then/i);
+    expect(sql).toMatch(/NEW\.parent_workflow_run_id := null;[\s\S]*?NEW\.workflow_child_run_id := null;/);
+  });
+
+  it("任一存在即要求成对 canonical UUID + runtime_kind='model' + skill_id + parent_run_id 为空", () => {
+    expect(sql).toMatch(/if v_parent_key is null or v_child_key is null/i);
+    expect(sql).toMatch(/\^\[0-9a-f\]\{8\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{12\}\$/);
+    expect(sql).toMatch(/if NEW\.runtime_kind is distinct from 'model' then/i);
+    expect(sql).toMatch(/if NEW\.parent_run_id is not null then/i);
+  });
+
+  it("owner-scoped 解析：user_id 同域且 workflow/skill 为 Buffett 常量（跨 owner 同 id 不可区分）", () => {
+    expect(sql).toMatch(/where w\.id = v_parent_id[\s\S]*?and w\.user_id = NEW\.user_id[\s\S]*?and w\.workflow_id = 'buffett-system-flow'[\s\S]*?and w\.skill_id = 'investment\.buffett-system-flow'/);
+  });
+
+  it("工作流状态校验：selectedSkillIds 含模型 skill、childRuns 恰好一条匹配且 skillId 一致、非 failed", () => {
+    expect(sql).toMatch(/\(v_state -> 'selectedSkillIds'\) \? v_skill_id/);
+    expect(sql).toMatch(/jsonb_array_elements\(coalesce\(v_state -> 'childRuns', '\[\]'::jsonb\)\) c/);
+    expect(sql).toMatch(/where c ->> 'childRunId' = v_child_id::text\) <> 1 then/i);
+    expect(sql).toMatch(/and c ->> 'skillId' = v_skill_id[\s\S]*?and c ->> 'status' is distinct from 'failed'/);
+  });
+
+  it("所有失败路径是同一 generic 错误（单一 errcode/message，不暴露存在性）", () => {
+    const failures = sql.match(/raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';/g) ?? [];
+    expect(failures.length).toBeGreaterThanOrEqual(10);
+    expect(sql).not.toMatch(/raise exception '(?!RUN_HANDOFF_INVALID)/i);
+  });
+
+  it("直接写派生列与派生结果不一致时拒绝（is distinct from 守卫）", () => {
+    expect(sql).toMatch(/if NEW\.parent_workflow_run_id is not null\s+and NEW\.parent_workflow_run_id is distinct from v_parent_id then/i);
+    expect(sql).toMatch(/if NEW\.workflow_child_run_id is not null\s+and NEW\.workflow_child_run_id is distinct from v_child_id then/i);
+  });
+
+  it("replay 保留：无保留键的 replay 插入从原 run 继承派生列并重新校验（owner 同域）", () => {
+    expect(sql).toMatch(/tg_op = 'INSERT' and NEW\.replay_of_run_id is not null/i);
+    expect(sql).toMatch(/where r\.id = NEW\.replay_of_run_id[\s\S]*?and r\.user_id = NEW\.user_id/);
+    expect(sql).toMatch(/into v_parent_id, v_child_id, v_skill_id/);
+  });
+
+  it("不触碰 workflow 核心持久化 SQL 与无关对象", () => {
+    expect(sql).not.toMatch(/workflow_transitions/i);
+    expect(sql).not.toMatch(/create buffett|transition_buffett/i);
+    expect(sql).not.toMatch(/model_versions/i);
+    expect(sql).not.toMatch(/catalog|hub|release/i);
+  });
+});
