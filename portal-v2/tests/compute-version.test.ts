@@ -24,9 +24,9 @@ import { validateInputs } from "@/lib/engine/validate";
 import { executeDurableRun } from "@/lib/runs/service";
 import { consumeRunRateLimit } from "@/lib/runs/server";
 
-// WP-27：预发布模型（registry 已接入、发布行未登记）不参与「modelVersion=
-// 活跃版本」断言——其显式契约见下方 cxmt 专项用例（modelVersion=null）。
-const IDS = Object.keys(MODELS).filter((id) => getModel(id)!.version);
+// WP-29 起全部 registry 模型（含 cxmt-double-band）都有 active 发布行，
+// 统一参与「modelVersion=活跃版本」断言。
+const IDS = Object.keys(MODELS);
 
 function post(modelId: string, inputs: Record<string, unknown>) {
   const req = new Request(`http://x/api/models/${modelId}/compute`, {
@@ -73,13 +73,13 @@ describe("AC-04 compute response — modelVersion 附加，result 字节不变",
     expect(json.result).toMatchSnapshot();
   });
 
-  it("cxmt-double-band（预发布）：modelVersion 显式 null，result 与直算逐字节一致且复现锚点", async () => {
-    // WP-27：发布行未登记 → 版本元数据缺席显式为 null（不伪造）；
+  it("cxmt-double-band（1.0.0 已发布）：modelVersion=1.0.0，result 与直算逐字节一致且复现锚点", async () => {
+    // WP-29：发布行已登记 → modelVersion 来自 registry（active release 单一来源）；
     // compute 路由（非持久化）照常可用，适配器默认值复现黄金锚点。
     const res = await post("cxmt-double-band", {});
     expect(res.status).toBe(200);
     const json = (await res.json()) as { result: { outputs: Record<string, number> }; modelVersion: string | null };
-    expect(json.modelVersion).toBeNull();
+    expect(json.modelVersion).toBe("1.0.0");
     expect(json.result.outputs.cyclePerShare).toBeCloseTo(18.8925200630516, 12);
     expect(json.result.outputs.paradigmPerShare).toBeCloseTo(24.2112032700109, 12);
     const model = getModel("cxmt-double-band")!;

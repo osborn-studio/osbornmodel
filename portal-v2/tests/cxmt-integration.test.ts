@@ -36,14 +36,16 @@ describe("playground registry — cxmt-double-band 映射", () => {
     expect(getPlayground("equity.cxmt-double-band")).toBeDefined();
   });
 
-  it("发布行未登记（预发布）：resolveModel fail-closed，且引擎版本位缺席", () => {
-    // 本 commit 不写 releases.json：集成先行，发布在后续 release commit。
-    expect(getActiveRelease("cxmt-double-band")).toBeUndefined();
-    expect(getModel("cxmt-double-band")!.version).toBeUndefined();
+  it("发布行已登记（WP-29 1.0.0）：resolveModel 成功，引擎/版本位就位", () => {
+    expect(getActiveRelease("cxmt-double-band")!.version).toBe("1.0.0");
+    expect(getModel("cxmt-double-band")!.version).toBe("1.0.0");
     const def = getPlayground("equity.cxmt-double-band")!;
-    expect(resolveModel(def)).toBeUndefined();
+    expect(resolveModel(def)).toBeDefined();
     if (def.kind === "model") {
-      expect(def.version.engineVersion).toBe("0.0.0");
+      expect(def.version.engineVersion).toBe("1.0.0");
+      expect(def.version.inputSchemaVersion).toBe("1.0.0");
+      expect(def.version.outputSchemaVersion).toBe("1.0.0");
+      expect(def.version.releaseDigest).toBe(getActiveRelease("cxmt-double-band")!.engineArtifactDigest);
     }
   });
 });

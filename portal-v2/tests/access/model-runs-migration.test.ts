@@ -264,27 +264,30 @@ describe("0007: server-mediated admin read admin_read_run", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 describe("0007 seeds the published five rows; later releases arrive only via additive migrations", () => {
   it("each ('modelId','version',…) tuple is seeded by 0007 or its own additive migration, with matching digest", () => {
-    // 0.10.0 发布后 releases.json 含 8 行：0007 首发五行（含 blth-dcf 1.0.0 原始
+    // WP-29 发布后 releases.json 含 9 行：0007 首发五行（含 blth-dcf 1.0.0 原始
     // digest），blth-dcf 1.1.0 只由 0011_additive 引入，valuation-model-core 0.9.0
-    // 只由 0012_additive 引入，0.10.0 只由 0013_additive 引入（0007 字节稳定，绝不
-    // 就地改写；retired 行保留历史 digest/sourceCommitSha，由各自首发迁移承载）。
-    expect(releases.releases).toHaveLength(8);
+    // 只由 0012_additive 引入，0.10.0 只由 0013_additive 引入，cxmt-double-band
+    // 1.0.0 只由 0014_additive 引入（0007 字节稳定，绝不就地改写；retired 行保留
+    // 历史 digest/sourceCommitSha，由各自首发迁移承载）。
+    expect(releases.releases).toHaveLength(9);
     const additive = (file: string) =>
       readFileSync(resolve(__dirname, "../../supabase/migrations", file), "utf8");
     const m11 = additive("0011_blth_dcf_1_1_0.sql");
     const m12 = additive("0012_valuation_model_core_0_9_0.sql");
     const m13 = additive("0013_valuation_model_core_0_10_0.sql");
+    const m14 = additive("0014_cxmt_double_band_1_0_0.sql");
     for (const r of releases.releases) {
       const isBlth11 = r.modelId === "blth-dcf" && r.version === "1.1.0";
       const isCore09 = r.modelId === "valuation-model-core" && r.version === "0.9.0";
       const isCore10 = r.modelId === "valuation-model-core" && r.version === "0.10.0";
-      const seedSql = isBlth11 ? m11 : isCore09 ? m12 : isCore10 ? m13 : sql;
+      const isCxmt10 = r.modelId === "cxmt-double-band" && r.version === "1.0.0";
+      const seedSql = isBlth11 ? m11 : isCore09 ? m12 : isCore10 ? m13 : isCxmt10 ? m14 : sql;
       const re = new RegExp(`\\(\\s*'${r.modelId}'\\s*,\\s*'${r.version}'\\s*,`, "i");
       expect(seedSql).toMatch(re);
       // And carries the correct engineArtifactDigest + sourceCommitSha.
       expect(seedSql).toContain(r.engineArtifactDigest);
       expect(seedSql).toContain(r.sourceCommitSha);
-      if (isBlth11 || isCore09 || isCore10) expect(sql).not.toContain(r.engineArtifactDigest);
+      if (isBlth11 || isCore09 || isCore10 || isCxmt10) expect(sql).not.toContain(r.engineArtifactDigest);
     }
     // 0007 的 blth 1.0.0 仍为首发 digest（不可变）。
     expect(sql).toContain("sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943");

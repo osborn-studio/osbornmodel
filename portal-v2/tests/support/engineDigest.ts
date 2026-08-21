@@ -23,6 +23,22 @@ export function modelFiles(modelId: string): string[] {
   // blth-dcf 自 WP-28 起增加 audit.ts（跨字段校验 + 分层审计层）；复审修复起增加
   // legacy-1.0.0.ts（冻结 1.0.0 结果形状投影，参与 replay）——均纳入 artifact 摘要闭包。
   if (modelId === "blth-dcf") files.push(`${base}/audit.ts`, `${base}/legacy-1.0.0.ts`);
+  // cxmt-double-band（WP-29 1.0.0 发布）：生产请求→输出/审计链路上的全部模块
+  // 都参与 artifact 摘要闭包——definition/defaults/validation/compute/audit/hash/
+  // index（引擎闭包）+ model.ts（工作台适配器：扁平输入投影、审计上下文回显、
+  // durable sourceReferences 派生——改它即改 request→output 与持久化审计元数据）。
+  if (modelId === "cxmt-double-band") {
+    return [
+      `${base}/definition.ts`,
+      `${base}/defaults.ts`,
+      `${base}/validation.ts`,
+      `${base}/compute.ts`,
+      `${base}/audit.ts`,
+      `${base}/hash.ts`,
+      `${base}/index.ts`,
+      `${base}/model.ts`,
+    ];
+  }
   // valuation-model-core 无独立 defaults.ts（defaults 内嵌 compute.ts），但有独立的
   // validation.ts（compute 前置校验）与 index.ts（barrel）——均纳入 artifact 摘要闭包。
   // 0.10.0 起增加 frozen-0.9.0.ts（0.9.0 冻结重放快照，replay 依赖它，参与闭包）、

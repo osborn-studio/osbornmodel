@@ -157,7 +157,8 @@ const CURRENT_BY_KEY = new Map(
 describe("历史 release 行 — d0ce623 快照深度相等（唯一允许：Core 0.9 status → retired）", () => {
   it("快照覆盖全部七行历史发布（0.10.0 之前）", () => {
     expect(D0_RELEASES).toHaveLength(7);
-    expect(manifest.releases).toHaveLength(8);
+    // WP-29 起 +valuation 0.10.0 + cxmt-double-band 1.0.0：8 历史行 + 新 cxmt 行。
+    expect(manifest.releases).toHaveLength(9);
   });
 
   for (const historical of D0_RELEASES) {

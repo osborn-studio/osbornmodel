@@ -8,7 +8,7 @@ import {
   isProvisional,
 } from "@/lib/engine/versions";
 import { MODELS } from "@/lib/engine/registry";
-import { digestModel, digestShared } from "./support/engineDigest";
+import { digestModel, digestShared, modelFiles } from "./support/engineDigest";
 
 const releases = listReleases();
 const manifest = getManifest();
@@ -23,14 +23,11 @@ describe("releases manifest — structural invariants (AC-01)", () => {
     }
   });
 
-  it("每个已发布 registry 模型恰有一条 active release；预发布模型显式零条", () => {
-    // WP-27 预发布集成：cxmt-double-band 已进 registry 但发布行留给下一个
-    // release commit（本 commit 不改 releases.json）——此处显式锁定期望，
-    // 发布 commit 落地后该断言随发布行收紧为恰一条。
-    const PRE_RELEASE = new Set(["cxmt-double-band"]);
+  it("每个已发布 registry 模型恰有一条 active release", () => {
+    // WP-29 起 cxmt-double-band@1.0.0 已登记：全部 registry 模型恰一条 active。
     for (const id of Object.keys(MODELS)) {
       const active = releases.filter((r) => r.modelId === id && r.status === "active");
-      expect(active.length, id).toBe(PRE_RELEASE.has(id) ? 0 : 1);
+      expect(active.length, id).toBe(1);
     }
   });
 
@@ -95,6 +92,20 @@ describe("releases manifest — digest recompute (AC-01/AC-02)", () => {
     );
     expect(sharedMut).not.toBe(rel.sharedEngineDigest);
   });
+
+  // WP-29：cxmt 1.0.0 闭包成员逐一篡改测试——改任何一个生产模块（含适配器
+  // model.ts、审计 audit.ts、内容哈希 hash.ts）一个字节都必须改变摘要，
+  // 从而被 active 行的 recompute 断言捕获。
+  it("AC-02（cxmt）：闭包内任一文件被改一个字节即被 engineArtifactDigest 捕获", async () => {
+    const rel = getActiveRelease("cxmt-double-band")!;
+    expect(await digestModel("cxmt-double-band")).toBe(rel.engineArtifactDigest);
+    for (const file of modelFiles("cxmt-double-band")) {
+      const mutated = await digestModel("cxmt-double-band", (relPath, content) =>
+        relPath === file ? content + "\n// mutation" : content,
+      );
+      expect(mutated, file).not.toBe(rel.engineArtifactDigest);
+    }
+  });
 });
 
 describe("fail-closed version resolution (ADR-002 / checker S2)", () => {
@@ -135,7 +146,7 @@ describe("owner B1/Q5 version decision (2026-07-12, FINAL)", () => {
     expect(((manifest as { version_decision?: string }).version_decision ?? "")).toMatch(/B1\/Q5/);
   });
 
-  it("版本值 = owner 决定 + WP-23 发布（blth-dcf active=1.1.0；core active=0.10.0，0.9.0 retired），其余四个 0.9.0", () => {
+  it("版本值 = owner 决定 + WP-23 发布（blth-dcf active=1.1.0；core active=0.10.0，0.9.0 retired），其余四个 0.9.0，cxmt WP-29 首发 1.0.0", () => {
     expect(getActiveRelease("blth-dcf")!.version).toBe("1.1.0");
     expect(getRelease("blth-dcf", "1.0.0")!.status).toBe("retired");
     expect(getRelease("blth-dcf", "1.1.0")!.supersedes).toBe("1.0.0");
@@ -145,5 +156,12 @@ describe("owner B1/Q5 version decision (2026-07-12, FINAL)", () => {
     expect(getActiveRelease("valuation-model-core")!.version).toBe("0.10.0");
     expect(getRelease("valuation-model-core", "0.9.0")!.status).toBe("retired");
     expect(getRelease("valuation-model-core", "0.10.0")!.supersedes).toBe("0.9.0");
+    // WP-29：cxmt-double-band 首发 1.0.0（独立验收实现，零行为变更）。
+    const cxmt = getActiveRelease("cxmt-double-band")!;
+    expect(cxmt.version).toBe("1.0.0");
+    expect(cxmt.supersedes).toBeNull();
+    expect(cxmt.releasedAt).toBe("2026-08-21");
+    expect(cxmt.sourceCommitSha).toBe("fa1c97de31488137555fe23a4c443789bfb8d806");
+    expect(cxmt.verificationMaturity).toEqual({ excel_verified: 0, characterization: 8, invariant_only: 2, uncovered: 0 });
   });
 });

@@ -49,7 +49,7 @@ describe("/models/cxmt-double-band 页面", () => {
     expect(html).toContain("ordered-envelope-v1");
   });
 
-  it("版本元数据缺席显式处理：展示引擎常量 1.0.0（预发布，未伪造发布行）", async () => {
+  it("版本展示 1.0.0（WP-29 发布行已登记，registry 单一来源）", async () => {
     const html = await renderPage();
     expect(html).toContain("1.0.0");
   });

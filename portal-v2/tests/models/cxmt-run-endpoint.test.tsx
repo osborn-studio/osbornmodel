@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// WP-27 复审修复：用户 Run 在预发布期使用非 durable compute 端点，恰好一次，
-// 成功渲染；绝不请求 /runs（绝不伪造 durable run）。
+// 组件级契约：durableRunsEnabled=false（flag 关闭/发布行缺席）时用户 Run
+// 使用非 durable compute 端点，恰好一次，成功渲染；绝不请求 /runs。
 
 import { describe, expect, it, vi } from "vitest";
 import { StrictMode, act } from "react";

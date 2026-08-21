@@ -129,4 +129,49 @@ describe("migration immutability", () => {
     expect(m13).toMatch(/row missing after insert/i);
     expect(m13).toMatch(/0013 postcondition guard/i);
   });
+
+  it("0014 是 additive（WP-29）：只新增 cxmt-double-band@1.0.0 active 行，digest 与清单一致，不改写既有迁移", () => {
+    const m14 = migration("0014_cxmt_double_band_1_0_0.sql");
+    expect(m14).toContain("'cxmt-double-band', '1.0.0', 'production', 'active'");
+    expect(m14).toContain(getActiveRelease("cxmt-double-band")!.engineArtifactDigest);
+    expect(m14).toContain(getActiveRelease("cxmt-double-band")!.sharedEngineDigest);
+    expect(m14).toContain(getActiveRelease("cxmt-double-band")!.sourceCommitSha);
+    expect(m14).not.toMatch(/drop\s+(table|column|function)|alter\s+table/i);
+    // 首发发布：不 retire 任何行，不改写任何既有行。
+    expect(m14).not.toMatch(/set status/i);
+    // 历史迁移不包含事后引入 cxmt 版本行的语句。
+    for (const name of [
+      "0007_model_runs.sql",
+      "0008_model_runs_expected_version.sql",
+      "0009_model_run_history_replay.sql",
+      "0010_model_run_skill_context.sql",
+      "0011_blth_dcf_1_1_0.sql",
+      "0012_valuation_model_core_0_9_0.sql",
+      "0013_valuation_model_core_0_10_0.sql",
+    ]) {
+      expect(migration(name), name).not.toMatch(/cxmt-double-band/);
+    }
+  });
+
+  it("0014 不可变：幂等 do nothing + null-safe IS DISTINCT FROM postcondition fail-closed", () => {
+    const m14 = migration("0014_cxmt_double_band_1_0_0.sql");
+    expect(m14).not.toMatch(/on conflict[\s\S]*?do update/i);
+    expect(m14).toMatch(/on conflict \(model_id, version\) do nothing/i);
+    expect(m14).toMatch(/raise exception '0014 postcondition guard/i);
+    expect(m14).toMatch(/row missing after insert/i);
+    for (const column of [
+      "v100.environment",
+      "v100.status",
+      "v100.input_schema_version",
+      "v100.output_schema_version",
+      "v100.engine_artifact_digest",
+      "v100.shared_engine_digest",
+      "v100.source_commit_sha",
+      "v100.released_at",
+      "v100.changelog",
+      "v100.definition_manifest",
+    ]) {
+      expect(m14, column).toContain(`${column} is distinct from`);
+    }
+  });
 });

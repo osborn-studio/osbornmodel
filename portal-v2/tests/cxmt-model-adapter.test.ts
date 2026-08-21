@@ -219,13 +219,15 @@ describe("cxmt-double-band 适配器 — 字段与注册表规范", () => {
     }
   });
 
-  it("registry 注册 cxmt-double-band 且未伪造发布版本（预发布，version 缺席）", () => {
+  it("registry 注册 cxmt-double-band 且带已发布版本元数据（WP-29 1.0.0）", () => {
     expect(listModels().map((m) => m.id)).toContain("cxmt-double-band");
     const model = getModel("cxmt-double-band");
     expect(model).toBeDefined();
     expect(model!.compute).toBe(computeCxmtWorkbench);
-    // releases.json 未登记发布行 → withVersion 原样返回，版本元数据显式缺席。
-    expect(model!.version).toBeUndefined();
+    // releases.json 已登记 1.0.0 → withVersion 注入版本元数据（单一来源）。
+    expect(model!.version).toBe("1.0.0");
+    expect(model!.inputSchemaVersion).toBe("1.0.0");
+    expect(model!.outputSchemaVersion).toBe("1.0.0");
   });
 
   it("其余已注册引擎不受影响（blth/core 快速回归）", () => {

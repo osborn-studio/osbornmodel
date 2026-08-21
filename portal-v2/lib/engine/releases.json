@@ -158,6 +158,25 @@
       "sourceCommitSha": "4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9",
       "releasedAt": "2026-08-20",
       "changelog": "Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 'statement scope limited' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004)."
+    },
+    {
+      "modelId": "cxmt-double-band",
+      "version": "1.0.0",
+      "status": "active",
+      "supersedes": null,
+      "verificationMaturity": {
+        "excel_verified": 0,
+        "characterization": 8,
+        "invariant_only": 2,
+        "uncovered": 0
+      },
+      "inputSchemaVersion": "1.0.0",
+      "outputSchemaVersion": "1.0.0",
+      "engineArtifactDigest": "sha256:9eae20d5bb2945077fe6ab5ce02950cb20675c79ade6c2f05ccb14ae4f980460",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "fa1c97de31488137555fe23a4c443789bfb8d806",
+      "releasedAt": "2026-08-21",
+      "changelog": "Initial versioned release (1.0.0, WP-29): publishes the independently accepted CXMT V7.4 double-band engine/adapter/UI at fa1c97d with zero behavior change. Cycle path (explicit FCFF + Gordon terminal) and paradigm path (revenue-driven FCFF with terminal gross-margin adjustment and minority-interest deduction) remain strictly independent with path-local WACC/g; aggregation is ordered-envelope-v1 only (no hidden weighted average). Characterization suite pins the source-workbook golden anchors (cycle 18.8925200630516, paradigm 24.2112032700109 CNY/share) and both paths' full EV→equity→per-share bridges (8 outputs); the two terminal-share-of-EV outputs are covered by construction invariants only (their pvTerminal/EV components are golden-anchored) and are counted conservatively as invariant_only. NOT Excel-verified (ADR-004). Skill equity.cxmt-double-band@0.1.0 / sourceModelVersion CXMT V7.4; input/output schema versions 1.0.0."
     }
   ],
   "version_decision": "Owner B1/Q5 decision 2026-07-12: blth-dcf=1.0.0 (Excel-golden revenue engine); msm, dc-idc, logistics-dev-core, income-hold=0.9.0 (conservative baseline per docs/evidence/2026-07-12-baseline). Versions represent the current reproducible baseline, NOT model maturity; promotion to 1.0.0 requires each model's golden coverage + acceptance."

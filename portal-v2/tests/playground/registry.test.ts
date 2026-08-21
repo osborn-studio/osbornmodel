@@ -87,9 +87,11 @@ describe("WP-10 playground registry", () => {
     expect(resolved!.version).toBe("0.10.0");
   });
 
-  it("cxmt-double-band resolves fail-closed until WP-25", () => {
+  it("cxmt-double-band resolves to the released 1.0.0 model (WP-29)", () => {
     const cxmt = getPlayground("equity.cxmt-double-band")!;
     expect(cxmt.kind).toBe("model");
-    expect(resolveModel(cxmt)).toBeUndefined();
+    const resolved = resolveModel(cxmt);
+    expect(resolved).toBeDefined();
+    expect(resolved!.version).toBe("1.0.0");
   });
 });
