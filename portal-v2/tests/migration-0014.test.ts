@@ -67,7 +67,7 @@ interface Predicate {
 /** 从 Step-2 postcondition guard 提取谓词（`is distinct from` 右值为期望字面量）。 */
 function extractGuardPredicates(): Predicate[] {
   const step2 = sql.slice(sql.indexOf("Step 2"));
-  const guardBody = step2.slice(step2.indexOf("if v100.environment"), step2.indexOf("0014 postcondition guard"));
+  const guardBody = step2.slice(step2.indexOf("if v100.model_id is distinct from"), step2.indexOf("0014 postcondition guard"));
   const chunks = guardBody.split(/\n\s+or\s+/).map((c) => c.trim());
   const predicates: Predicate[] = [];
   for (const chunk of chunks) {
@@ -106,17 +106,20 @@ describe("migration 0014 — SQL 契约（可执行求值，非仅字符串断�
   const predicates = extractGuardPredicates();
 
   it("postcondition 覆盖全部不可变身份字段 + status/environment/schema/digests/SHA/时间/清单", () => {
+    expect(predicates).toHaveLength(12);
     expect(predicates.map((p) => p.column).sort()).toEqual([
       "changelog",
       "definition_manifest",
       "engine_artifact_digest",
       "environment",
       "input_schema_version",
+      "model_id",
       "output_schema_version",
       "released_at",
       "shared_engine_digest",
       "source_commit_sha",
       "status",
+      "version",
     ]);
   });
 
@@ -124,6 +127,10 @@ describe("migration 0014 — SQL 契约（可执行求值，非仅字符串断�
     const active = getActiveRelease("cxmt-double-band")!;
     expect(active.version).toBe("1.0.0");
     const byColumn = Object.fromEntries(predicates.map((p) => [p.column, p.expected])) as Record<string, unknown>;
+    expect(byColumn.model_id).toBe("cxmt-double-band");
+    expect(byColumn.model_id).toBe(active.modelId);
+    expect(byColumn.version).toBe("1.0.0");
+    expect(byColumn.version).toBe(active.version);
     expect(byColumn.environment).toBe("production");
     expect(byColumn.status).toBe("active");
     expect(byColumn.input_schema_version).toBe("1.0.0");
@@ -154,6 +161,10 @@ describe("migration 0014 — SQL 契约（可执行求值，非仅字符串断�
 
   it("任一不可变字段为冲突值（digest / SHA / 时间戳 / JSONB 键差异 / status）→ fail-closed", () => {
     const byColumn = Object.fromEntries(predicates.map((p) => [p.column, p.expected]));
+    expect(guardPasses({ ...byColumn, model_id: "cxmt-double-bands" })).toBe(false);
+    expect(guardPasses({ ...byColumn, model_id: "valuation-model-core" })).toBe(false);
+    expect(guardPasses({ ...byColumn, version: "1.0.1" })).toBe(false);
+    expect(guardPasses({ ...byColumn, version: "0.9.0" })).toBe(false);
     expect(guardPasses({ ...byColumn, engine_artifact_digest: "sha256:" + "f".repeat(64) })).toBe(false);
     expect(guardPasses({ ...byColumn, shared_engine_digest: "sha256:" + "f".repeat(64) })).toBe(false);
     expect(guardPasses({ ...byColumn, source_commit_sha: "0".repeat(40) })).toBe(false);

@@ -160,6 +160,8 @@ describe("migration immutability", () => {
     expect(m14).toMatch(/raise exception '0014 postcondition guard/i);
     expect(m14).toMatch(/row missing after insert/i);
     for (const column of [
+      "v100.model_id",
+      "v100.version",
       "v100.environment",
       "v100.status",
       "v100.input_schema_version",

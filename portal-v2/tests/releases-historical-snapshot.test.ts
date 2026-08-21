@@ -154,6 +154,60 @@ const CURRENT_BY_KEY = new Map(
   manifest.releases.map((r) => [`${r.modelId}@${r.version}`, r]),
 );
 
+// fa1c97d（CXMT 1.0.0 发布前父提交）的完整 8 行发布清单：在上面的 7 行 d0ce623
+// 历史快照之外，还包括 valuation-model-core@0.10.0（WP-23 发布行）。所有 8 行
+// 与当前 releases.json 逐字段、按序深度相等 —— 不允许任何字段（含 status）漂移。
+const FA1_RELEASES: ReleaseRow[] = [
+  ...D0_RELEASES.map((r) =>
+    r.modelId === "valuation-model-core" && r.version === "0.9.0"
+      ? { ...r, status: "retired" as const }
+      : r,
+  ),
+  {
+    "modelId": "valuation-model-core",
+    "version": "0.10.0",
+    "status": "active",
+    "supersedes": "0.9.0",
+    "verificationMaturity": {
+      "excel_verified": 0,
+      "characterization": 9,
+      "invariant_only": 4,
+      "uncovered": 0
+    },
+    "inputSchemaVersion": "1.1.0",
+    "outputSchemaVersion": "1.1.0",
+    "engineArtifactDigest": "sha256:42a5cc184a1694b017fb5726791b9dda38d3919839a84aa465ecacee3b264a39",
+    "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+    "sourceCommitSha": "4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9",
+    "releasedAt": "2026-08-20",
+    "changelog": "Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 'statement scope limited' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004)."
+  }
+];
+
+describe("完整 pre-CXMT 清单 — fa1c97d 快照（8 行，含 Core 0.10.0，逐字段、按序深度相等）", () => {
+  it("快照覆盖全部 8 行（0.10.0 之前 + Core 0.10.0），无遗漏", () => {
+    expect(FA1_RELEASES).toHaveLength(8);
+    expect(new Set(FA1_RELEASES.map((r) => `${r.modelId}@${r.version}`)).size).toBe(8);
+  });
+
+  it("releases.json 前 8 行与 fa1c97d 完全一致（值、顺序、字段全等）；第 9 行为 cxmt-double-band@1.0.0", () => {
+    expect(manifest.releases).toHaveLength(9);
+    expect(manifest.releases.slice(0, 8)).toEqual(FA1_RELEASES);
+    const ninth = manifest.releases[8]!;
+    expect(ninth.modelId).toBe("cxmt-double-band");
+    expect(ninth.version).toBe("1.0.0");
+  });
+
+  it("8 行历史发布无一行被遗漏地存在于当前清单（按 key 深度复查，双保险）", () => {
+    for (const historical of FA1_RELEASES) {
+      const key = `${historical.modelId}@${historical.version}`;
+      const current = CURRENT_BY_KEY.get(key);
+      expect(current, `${key} 行缺失`).toBeDefined();
+      expect(current).toEqual(historical);
+    }
+  });
+});
+
 describe("历史 release 行 — d0ce623 快照深度相等（唯一允许：Core 0.9 status → retired）", () => {
   it("快照覆盖全部七行历史发布（0.10.0 之前）", () => {
     expect(D0_RELEASES).toHaveLength(7);

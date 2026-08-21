@@ -49,7 +49,9 @@ begin
     raise exception '0014 invariant violated: cxmt-double-band@1.0.0 row missing after insert';
   end if;
 
-  if v100.environment is distinct from 'production'
+  if v100.model_id is distinct from 'cxmt-double-band'
+     or v100.version is distinct from '1.0.0'
+     or v100.environment is distinct from 'production'
      or v100.status is distinct from 'active'
      or v100.input_schema_version is distinct from '1.0.0'
      or v100.output_schema_version is distinct from '1.0.0'
