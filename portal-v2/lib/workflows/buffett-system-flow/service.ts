@@ -329,10 +329,16 @@ export function validateAction(raw: unknown): BuffettAction {
 
 // ─── 确定性哈希 ───────────────────────────────────────────────────────────────
 
-/** 规范请求哈希：与内核创建幂等载荷完全相同的字段集合（不含幂等键本身）。 */
+/**
+ * 规范请求哈希：完整规范化后的客户端语义载荷（inputSchemaVersion / subject /
+ * researchObjective / researchScope / knownLimitations / evidence）。
+ * 不含幂等键本身，也不含 runId —— runId 是服务端在每次尝试时新生成的候选身份，
+ * 不是客户端创建请求语义的一部分；把它掺入哈希会让“同 key 同载荷”的重试
+ * 误判为 CREATE_IDEMPOTENCY_CONFLICT。胜出的 runId 仍完整保留在持久化状态与
+ * 内核创建幂等快照中；owner/workflow/key 唯一约束仍是竞态的唯一裁决者。
+ */
 export function computeCreateRequestHash(input: CreateBuffettRunInput): string {
   return `sha256:${sha256Hex(canonicalJson({
-    runId: input.runId,
     inputSchemaVersion: input.inputSchemaVersion,
     subject: input.subject,
     researchObjective: input.researchObjective,
@@ -399,8 +405,11 @@ function requireStoredState(run: StoredBuffettWorkflowRun, expected: BuffettRunS
 }
 
 /**
- * 创建（P0）。幂等：同 owner+key+同规范请求 → 返回既有精确状态（deduplicated）；
- * 同 key 不同请求 → CREATE_IDEMPOTENCY_CONFLICT。
+ * 创建（P0）。幂等：同 owner+key+同客户端语义载荷（规范化哈希不含 runId ——
+ * runId 由服务端每次尝试新生成，不参与请求等价判定）→ 返回既有精确状态
+ * （deduplicated，且 runId 为原始胜出行）；同 key 不同语义载荷 →
+ * CREATE_IDEMPOTENCY_CONFLICT。数据库 owner/workflow/key 唯一约束仍是
+ * 并发竞态的最终裁决者。
  */
 export async function createBuffettWorkflowRun(input: {
   store: BuffettWorkflowStore;
@@ -484,6 +493,16 @@ export async function createBuffettWorkflowRun(input: {
       );
     }
     wrapStoreError(error);
+  }
+  if (stored.id !== input.runId) {
+    // 竞态去重：并发同 key 创建已由另一候选 runId 胜出并落库，存储返回既有行。
+    // 胜出行与本地候选状态天然不同（runId 不同），按 deduplicated 返回原行。
+    return {
+      state: stored.state,
+      runId: stored.id,
+      revision: stored.revision,
+      deduplicated: true,
+    };
   }
   requireStoredState(stored, state, "create");
   return {

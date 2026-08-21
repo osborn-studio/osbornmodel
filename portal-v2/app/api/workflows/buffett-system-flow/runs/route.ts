@@ -13,6 +13,7 @@ import {
   serverBuffettWorkflowStore,
 } from "@/lib/workflows/buffett-system-flow/server";
 import { createBuffettWorkflowRun } from "@/lib/workflows/buffett-system-flow/service";
+import type { BuffettWorkflowStore } from "@/lib/workflows/buffett-system-flow/store";
 import {
   BUFFETT_HTTP_SKILL_ID,
   buffettAccessDeniedResponse,
@@ -28,7 +29,16 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request: Request): Promise<Response> {
+/** 可注入边界（集成测试用真实 service + 内存 store / 确定性 runId 生成器）。 */
+export interface BuffettCreateRouteDeps {
+  store?: BuffettWorkflowStore;
+  newRunId?: () => string;
+}
+
+export async function handleBuffettCreate(
+  request: Request,
+  deps: BuffettCreateRouteDeps = {},
+): Promise<Response> {
   const id = buffettCorrelationId(request);
   let user: Awaited<ReturnType<typeof assertSkill>>;
   try {
@@ -59,10 +69,10 @@ export async function POST(request: Request): Promise<Response> {
     return buffettErrorResponse(error, id);
   }
 
-  const runId = randomUUID();
+  const runId = (deps.newRunId ?? randomUUID)();
   try {
     const result = await createBuffettWorkflowRun({
-      store: serverBuffettWorkflowStore(),
+      store: deps.store ?? serverBuffettWorkflowStore(),
       ownerId: user.id,
       runId,
       idempotencyKey: parsed.idempotencyKey,
@@ -75,4 +85,8 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     return buffettErrorResponse(error, id);
   }
+}
+
+export async function POST(request: Request): Promise<Response> {
+  return handleBuffettCreate(request);
 }

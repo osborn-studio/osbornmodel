@@ -329,6 +329,61 @@ describe("create：幂等与冲突", () => {
     expect(codes.filter((c) => c === "CREATE_IDEMPOTENCY_CONFLICT")).toHaveLength(1);
   });
 
+  it("同 key 同客户端语义载荷、不同服务端候选 runId → 去重到原始 run", async () => {
+    // 服务器每次尝试生成新 UUID：候选身份不参与请求等价判定。
+    const store = makeStore();
+    const first = await createRun(store, OWNER_A, "cand-key-0001", {}, 11);
+    expect(first.deduplicated).toBe(false);
+    expect(first.runId).toBe(newRunId(11));
+    const second = await createRun(store, OWNER_A, "cand-key-0001", {}, 12); // 不同候选 UUID
+    expect(second.deduplicated).toBe(true);
+    expect(second.runId).toBe(newRunId(11)); // 原始胜出 runId
+    expect(canonicalJson(second.state)).toBe(canonicalJson(first.state));
+    const read = await getBuffettWorkflowRun({ store, ownerId: OWNER_A, runId: newRunId(11) });
+    expect(read.state.runId).toBe(newRunId(11));
+  });
+
+  it("并发同 key 同载荷、不同候选 runId → 恰好一行落库且重试返回原始 runId", async () => {
+    const store = makeStore();
+    store.delayMs = 15;
+    const [a, b] = await Promise.all([
+      createRun(store, OWNER_A, "cand-race-0001", {}, 21),
+      createRun(store, OWNER_A, "cand-race-0001", {}, 22),
+    ]);
+    const winner = a.deduplicated ? b : a;
+    const replayed = a.deduplicated ? a : b;
+    expect(winner.deduplicated).toBe(false);
+    expect(replayed.deduplicated).toBe(true);
+    expect(replayed.runId).toBe(winner.runId);
+    const retry = await createRun(store, OWNER_A, "cand-race-0001", {}, 23);
+    expect(retry.deduplicated).toBe(true);
+    expect(retry.runId).toBe(winner.runId);
+    // 恰好一行落库：败者候选 runId 与后续候选 runId 均 RUN_NOT_FOUND。
+    for (const loserId of [newRunId(21), newRunId(22), newRunId(23)].filter((id) => id !== winner.runId)) {
+      const error = await expectServiceError(
+        getBuffettWorkflowRun({ store, ownerId: OWNER_A, runId: loserId }),
+      );
+      expect(error.code).toBe("RUN_NOT_FOUND");
+    }
+  });
+
+  it("同 key 任一客户端语义字段差异（subject/evidence/objective）→ CREATE_IDEMPOTENCY_CONFLICT", async () => {
+    const store = makeStore();
+    await createRun(store, OWNER_A, "cand-diff-0001", {}, 31);
+    const variants = [
+      { subject: { entityId: "OTHER-0001", entityName: "其它主体", valuationDate: "2026-06-30", currency: "CNY" } },
+      { evidence: [evidence({ id: "ev-2", claim: "不同的证据" })] },
+      { researchObjective: "不同的研究目标" },
+    ];
+    for (const [i, overrides] of variants.entries()) {
+      const error = await expectServiceError(
+        createRun(store, OWNER_A, "cand-diff-0001", overrides, 40 + i),
+      );
+      expect(error.code).toBe("CREATE_IDEMPOTENCY_CONFLICT");
+      expect(error.httpStatus).toBe(409);
+    }
+  });
+
   it("格式非法的幂等键 → INVALID_IDEMPOTENCY_KEY", async () => {
     const store = makeStore();
     const error = await expectServiceError(createRun(store, OWNER_A, "bad key!"));
@@ -717,6 +772,19 @@ describe("状态 / 结果哈希稳定性", () => {
     // 键序无关。
     const reordered = Object.fromEntries(Object.entries(base).reverse());
     expect(computeCreateRequestHash(reordered as never)).toBe(a);
+  });
+
+  it("服务端候选 runId 不参与 create 请求哈希（跨候选 ID 确定性相等）", () => {
+    const base = createPayload();
+    const hashes = new Set(
+      [newRunId(1), newRunId(2), "0b6b7c66-9c86-4c66-a4a6-1e2a3d0000ff"].map(
+        (candidate) => computeCreateRequestHash({ ...base, runId: candidate } as never),
+      ),
+    );
+    expect(hashes.size).toBe(1);
+    // 幂等键同样不参与。
+    expect(computeCreateRequestHash({ ...base, idempotencyKey: "another-key-99" } as never))
+      .toBe(computeCreateRequestHash(base as never));
   });
 
   it("同动作 → 同 payload 哈希；语义差异动作 → 异哈希", () => {
