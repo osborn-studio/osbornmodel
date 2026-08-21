@@ -86,7 +86,10 @@ const ChildRunRecordSchema = z.strictObject({
   mode: z.enum(["draft", "sandbox", "final"]),
   status: z.enum(["created", "running", "succeeded", "failed"]),
   checks: z.array(AuditCheckSchema),
-  terminalShare: finiteNumber.optional(),
+  // 核心域：份额 ∈ [0,1]（NaN/Infinity/负数/>1 均非法；语义完备性仍由 G3 裁决）。
+  terminalShare: finiteNumber.refine((n) => n >= 0 && n <= 1, {
+    message: "terminalShare 必须在 [0,1] 区间内",
+  }).optional(),
 });
 
 const BreakerRecordSchema = z.strictObject({
@@ -187,7 +190,53 @@ function makeRunStateSchema(nested: boolean): z.ZodType<BuffettRunState> {
       ? z.array(z.lazy(() => SnapshotCoreSchema)).max(0)
       : z.array(z.lazy(() => SnapshotCoreSchema)),
   });
-  return stateSchema;
+  if (nested) return stateSchema;
+  // 仅根状态做关系完整性（superRefine）：snapshotCores 与顶层 run 的关系不变量。
+  // 形状层已保证 revision 为非负安全整数、内层 core.snapshotCores 为空；此处
+  // 追加：快照 revision === core.revision、core.runId === 顶层 runId、快照
+  // revision 唯一且严格递增、不超过顶层 revision、身份/版本与顶层 run 一致。
+  // 依旧零改写：通过即原样返回。
+  return stateSchema.superRefine((state, ctx) => {
+    const snapshots = state.snapshotCores;
+    const fail = (message: string): void => {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["snapshotCores"], message });
+    };
+    for (let i = 0; i < snapshots.length; i += 1) {
+      const snap = snapshots[i]!;
+      if (snap.revision !== snap.core.revision) {
+        fail(`snapshotCores[${i}].revision 必须等于 core.revision`);
+        return;
+      }
+      if (snap.core.runId !== state.runId) {
+        fail(`snapshotCores[${i}].core.runId 必须与顶层 runId 一致`);
+        return;
+      }
+      if (snap.core.snapshotCores.length !== 0) {
+        fail(`snapshotCores[${i}].core.snapshotCores 必须为空`);
+        return;
+      }
+      if (
+        snap.core.resultKind !== state.resultKind ||
+        snap.core.inputSchemaVersion !== state.inputSchemaVersion ||
+        snap.core.version.skillVersion !== state.version.skillVersion ||
+        snap.core.version.engineVersion !== state.version.engineVersion ||
+        snap.core.version.inputSchemaVersion !== state.version.inputSchemaVersion ||
+        snap.core.version.outputSchemaVersion !== state.version.outputSchemaVersion ||
+        snap.core.version.releaseDigest !== state.version.releaseDigest
+      ) {
+        fail(`snapshotCores[${i}].core 身份/版本必须与顶层 run 一致`);
+        return;
+      }
+      if (snap.revision > state.revision) {
+        fail(`snapshotCores[${i}].revision 不得超过顶层 revision`);
+        return;
+      }
+      if (i > 0 && snapshots[i - 1]!.revision >= snap.revision) {
+        fail("snapshotCores 的 revision 必须唯一且严格递增");
+        return;
+      }
+    }
+  });
 }
 
 const SnapshotCoreSchema = z.strictObject({

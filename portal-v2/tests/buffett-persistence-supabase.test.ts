@@ -553,6 +553,8 @@ describe("评审对抗样本：RPC 结果行的完整递归契约（fail-closed�
     // ── 数值：NaN / Infinity / 小数 ──
     { label: "childRuns[0].terminalShare 为 NaN", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = NaN; return { ...s, childRuns: children }; })()) },
     { label: "childRuns[0].terminalShare 为 Infinity", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = Infinity; return { ...s, childRuns: children }; })()) },
+    { label: "childRuns[0].terminalShare 为负数（-0.01）", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = -0.01; return { ...s, childRuns: children }; })()) },
+    { label: "childRuns[0].terminalShare 大于 1（1.0001）", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = 1.0001; return { ...s, childRuns: children }; })()) },
     { label: "evidence[0].value 为 NaN", rows: row((() => { const s = validState() as Record<string, unknown>; const ev = structuredClone(s.evidence as Array<Record<string, unknown>>); ev[0] = { ...ev[0], value: NaN }; return { ...s, evidence: ev }; })()) },
     { label: "audit tolerance 为 -1（负界）", rows: row((() => { const s = validState() as Record<string, unknown>; const gates = structuredClone(s.gates as Array<{ items: Array<Record<string, unknown>> }>) as Array<{ items: Array<Record<string, unknown>> }>; gates[0].items = [{ ...gates[0].items[0], tolerance: -1 }]; return { ...s, gates }; })()) },
     {
@@ -565,6 +567,25 @@ describe("评审对抗样本：RPC 结果行的完整递归契约（fail-closed�
     { label: "snapshotCores[0] 缺 core", rows: row((() => { const s = validState() as Record<string, unknown>; return { ...s, snapshotCores: [{ revision: 0 }] }; })()) },
     { label: "snapshotCores[0].core 注入未知键", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = (s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]; return { ...s, snapshotCores: [{ ...sc, core: { ...sc.core, injected: 1 } }] }; })()) },
     { label: "snapshotCores 内层 core 再嵌套 snapshotCores（递归）", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = (s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]; return { ...s, snapshotCores: [{ ...sc, core: { ...sc.core, snapshotCores: [sc] } }] }; })()) },
+    // ── snapshotCores 关系完整性（根状态不变量） ──
+    { label: "快照 revision 与 core.revision 不一致", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]); sc.core.revision = 1; return { ...s, snapshotCores: [sc] }; })()) },
+    { label: "快照 core 属于跨 run 的 UUID 身份", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]); sc.core.runId = newRunId(99); return { ...s, snapshotCores: [sc] }; })()) },
+    { label: "快照 revision 重复", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]); return { ...s, snapshotCores: [sc, structuredClone(sc)] }; })()) },
+    {
+      label: "快照 revision 乱序（非严格递增）",
+      rows: (() => {
+        const s = { ...validState(), revision: 2 } as Record<string, unknown>;
+        const sc0 = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]);
+        const sc1 = structuredClone(sc0);
+        sc1.revision = 2;
+        sc1.core.revision = 2;
+        return [{ run_id: runId, resulting_state: { ...s, snapshotCores: [sc1, sc0] }, revision: 2, deduplicated: true }];
+      })(),
+      command: { ...validCommand, nextRevision: 2 },
+    },
+    { label: "快照 revision 超过顶层 revision（未来快照）", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]); sc.revision = 1; sc.core.revision = 1; return { ...s, snapshotCores: [sc] }; })()) },
+    { label: "快照 core.inputSchemaVersion 与顶层不一致", rows: row((() => { const s = { ...validState(), inputSchemaVersion: "1.0.0" } as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]); sc.core.inputSchemaVersion = "0.9.0"; return { ...s, snapshotCores: [sc] }; })()) },
+    { label: "快照 core.version.releaseDigest 与顶层不一致", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = structuredClone((s.snapshotCores as Array<{ revision: number; core: { version: Record<string, unknown> } }>)[0]); sc.core.version.releaseDigest = `sha256:${"a".repeat(64)}`; return { ...s, snapshotCores: [sc] }; })()) },
     // ── 数组 / 布尔 / 枚举严格性 ──
     { label: "subjectComplete 为字符串", rows: row({ ...validState(), subjectComplete: "true" }) },
     { label: "reportStatus 为数组", rows: row({ ...validState(), reportStatus: ["pending"] }) },
@@ -587,5 +608,33 @@ describe("评审对抗样本：RPC 结果行的完整递归契约（fail-closed�
         kind: "DATABASE",
       });
     }
+  });
+
+  it("边界合法：terminalShare 恰为 0 与 1 都被接受且原样返回", async () => {
+    for (const boundary of [0, 1]) {
+      const state = validState();
+      (state.childRuns as Array<Record<string, unknown>>)[0].terminalShare = boundary;
+      const sim = new FakeSupabase();
+      sim.transitionOverride = row(state);
+      const commit = await makeStore(sim).applyTransition(validCommand);
+      expect((commit.resultingState.childRuns[0].terminalShare)).toBe(boundary);
+      expect(commit.resultingState).toBe(state);
+    }
+  });
+
+  it("边界合法：多快照规范状态（revision 严格递增且 ≤ 顶层）被接受且原样返回", async () => {
+    const state = { ...validState(), revision: 2 } as Record<string, unknown>;
+    const base = validState() as Record<string, unknown>;
+    const sc0 = structuredClone((base.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]);
+    const sc1 = structuredClone(sc0);
+    sc1.revision = 1;
+    sc1.core.revision = 1;
+    state.snapshotCores = [sc0, sc1];
+    const sim = new FakeSupabase();
+    sim.transitionOverride = [{ run_id: runId, resulting_state: state, revision: 2, deduplicated: true }];
+    const commit = await makeStore(sim).applyTransition({ ...validCommand, nextRevision: 2 });
+    expect(commit.revision).toBe(2);
+    expect(commit.resultingState).toBe(state);
+    expect(commit.resultingState.snapshotCores).toHaveLength(2);
   });
 });
