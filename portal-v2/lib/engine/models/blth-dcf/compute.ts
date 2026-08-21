@@ -1,5 +1,6 @@
 import type { ComputeResult, Inputs, SensitivityGrid } from "../../types";
 import { BLTH_DEFAULTS } from "./defaults";
+import { buildBlthAudit, type BlthComputeResult } from "./audit";
 
 /**
  * 百利天恒 综合 DCF 估值（blth-dcf）——创新药 BL-B01D1/iza-bren 自下而上 DCF。
@@ -90,7 +91,7 @@ function indicationRevenue(p: IndicParam, inputs: Inputs): number[] {
   return rev;
 }
 
-interface BLTHCore {
+export interface BLTHCore {
   years: number[]; // 2026..2034
   perIndic: Record<string, number[]>; // 每适应症收入流（¥亿）
   totalRev: number[]; // §D 创新药收入合计
@@ -113,7 +114,8 @@ interface BLTHCore {
   perShare: number; // 每股价值（¥）
 }
 
-function core(inputs: Inputs): BLTHCore {
+/** §A-D 自下而上收入 + OpModel + DCF 核心（audit.ts 消费；公式与数值自 1.0.0 起未变）。 */
+export function core(inputs: Inputs): BLTHCore {
   const wacc = n(inputs, "wacc");
   const g = n(inputs, "g");
   const grossMargin = n(inputs, "gross_margin");
@@ -241,7 +243,7 @@ function buildSensitivity(base: Inputs): SensitivityGrid[] {
   ];
 }
 
-export function computeBlthDcf(inputs: Inputs): ComputeResult {
+export function computeBlthDcf(inputs: Inputs): BlthComputeResult {
   const merged: Inputs = { ...BLTH_DEFAULTS, ...inputs };
   const c = core(merged);
 
@@ -270,6 +272,12 @@ export function computeBlthDcf(inputs: Inputs): ComputeResult {
     "终值采用 Gordon 永续增长（mid-year 折现），对 wacc−g 敏感，详见敏感性网格。",
   ];
 
+  // WP-28 审计层：checks/贡献/结构化 warnings 全部由已算出的 c 与 sensitivity 推导，
+  // 不重算任何公式，outputs / cashflow / sensitivity 数值与 1.0.0 逐位一致。
+  const sensitivity = buildSensitivity(merged);
+  const audit = buildBlthAudit(merged, c, INDICATIONS, sensitivity);
+  warnings.push(...audit.structuredWarnings.map((w) => w.message));
+
   return {
     outputs: {
       peak_revenue: peakRevenue,
@@ -291,9 +299,13 @@ export function computeBlthDcf(inputs: Inputs): ComputeResult {
       { key: "fcf", label: "自由现金流 FCF" },
       { key: "discounted", label: "折现后 FCF" },
     ],
-    sensitivity: buildSensitivity(merged),
+    sensitivity,
     waterfall: [],
     warnings,
+    checks: audit.checks,
+    structuredWarnings: audit.structuredWarnings,
+    contributions: audit.contributions,
+    sources: audit.sources,
   };
 }
 

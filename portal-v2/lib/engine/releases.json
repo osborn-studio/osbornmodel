@@ -20,11 +20,11 @@
       },
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
-      "engineArtifactDigest": "sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943",
+      "engineArtifactDigest": "sha256:0eb7fb8571f3a14b5f46868f1f71163f5d596ebead002075ccc7d1519599d082",
       "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
-      "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only."
+      "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only. WP-28: artifact digest refreshed for additive audit layer (cross-field validation, layered AuditChecks, five-indication contribution evidence, terminal-share warning); numeric outputs byte-identical to 1.0.0 goldens."
     },
     {
       "modelId": "msm",

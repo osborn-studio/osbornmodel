@@ -2,6 +2,7 @@ import type { ComputeResult, Inputs, ModelDefinition } from "@/lib/engine/types"
 import { canonicalDigest } from "@/lib/engine/digest";
 import { getActiveRelease, type ReleaseRecord } from "@/lib/engine/versions";
 import { validateInputs } from "@/lib/engine/validate";
+import { crossValidateModel } from "@/lib/engine/cross-field";
 
 export type RunStatus = "succeeded" | "failed";
 export type ProvenanceStatus = "complete" | "partial" | "not_applicable";
@@ -261,6 +262,13 @@ export async function prepareRun(input: {
   if (!validation.ok) {
     throw new RunServiceError(
       "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined, validation.errors,
+    );
+  }
+  // WP-28：跨字段业务约束（如 blth-dcf 的 WACC>g）——有效但违反模型约束 → 422。
+  const crossErrors = crossValidateModel(model, validation.data);
+  if (crossErrors.length > 0) {
+    throw new RunServiceError(
+      "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined, crossErrors,
     );
   }
   const invalidDates = model.inputs

@@ -4,14 +4,14 @@
 // 渲染改为组合 WorkbenchForm（输入半区）+ WorkbenchViz（结果半区）。旧页面专属头部已移除，
 // chrome 交由 ModelShell 负责（见 app/models/[modelId]/page.tsx）。
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ComputeResult, InputField, ModelMeta } from "@/lib/engine/types";
 import { initialValues, type Vals } from "@/lib/models/workbench/logic";
 import { WorkbenchForm } from "./WorkbenchForm";
 import { WorkbenchViz } from "./WorkbenchViz";
 import Link from "next/link";
 
-export default function ModelWorkbench({ model, durableRunsEnabled = false }: { model: ModelMeta; durableRunsEnabled?: boolean }) {
+export default function ModelWorkbench({ model, durableRunsEnabled = false, renderAudit }: { model: ModelMeta; durableRunsEnabled?: boolean; renderAudit?: (result: ComputeResult | null) => ReactNode }) {
   const [vals, setVals] = useState<Vals>(() => initialValues(model.inputs));
   const [result, setResult] = useState<ComputeResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -113,6 +113,7 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false }: { 
         setSeries={setSeries}
       />
       </div>
+      {renderAudit ? renderAudit(result) : null}
     </div>
   );
 }

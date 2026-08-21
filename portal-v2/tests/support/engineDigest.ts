@@ -19,7 +19,10 @@ const PORTAL_ROOT = path.resolve(__dirname, "../..");
 /** 某模型的三份源文件（相对 portal-v2 根，路径排序前的自然序）。 */
 export function modelFiles(modelId: string): string[] {
   const base = `lib/engine/models/${modelId}`;
-  return [`${base}/definition.ts`, `${base}/defaults.ts`, `${base}/compute.ts`];
+  const files = [`${base}/definition.ts`, `${base}/defaults.ts`, `${base}/compute.ts`];
+  // blth-dcf 自 WP-28 起增加 audit.ts（跨字段校验 + 分层审计层），纳入 artifact 摘要闭包。
+  if (modelId === "blth-dcf") files.push(`${base}/audit.ts`);
+  return files;
 }
 
 /** 共享引擎依赖：4/5 compute 依赖 finance.ts，types.ts 是公共类型面；validate.ts 塑造

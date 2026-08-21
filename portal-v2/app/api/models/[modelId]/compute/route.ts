@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
+import { crossValidateModel } from "@/lib/engine/cross-field";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { executeDurableRun } from "@/lib/runs/service";
 import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
@@ -90,6 +91,11 @@ export async function POST(
   const v = validateInputs(model, inputs);
   if (!v.ok) {
     return Response.json({ error: "输入校验失败", details: v.errors }, { status: 422 });
+  }
+  // WP-28：跨字段业务约束与 durable 路径同一套规则（如 blth-dcf 的 WACC>g → 422）。
+  const crossErrors = crossValidateModel(model, v.data);
+  if (crossErrors.length > 0) {
+    return Response.json({ error: "输入校验失败", details: crossErrors }, { status: 422 });
   }
 
   try {

@@ -536,7 +536,7 @@ insert into model_versions (
 ) values
   ('blth-dcf', '1.0.0', 'production', 'active',
    '1.0.0', '1.0.0',
-   'sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943',
+   'sha256:0eb7fb8571f3a14b5f46868f1f71163f5d596ebead002075ccc7d1519599d082',
    'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d',
    '8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f',
    '2026-07-12T00:00:00Z',
