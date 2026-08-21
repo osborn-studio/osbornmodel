@@ -4,6 +4,7 @@ import { incomeHold } from "./models/income-hold/definition";
 import { logisticsDevCore } from "./models/logistics-dev-core/definition";
 import { dcIdc } from "./models/dc-idc/definition";
 import { blthDcf } from "./models/blth-dcf/definition";
+import { valuationModelCore } from "./models/valuation-model-core/definition";
 import { getActiveRelease } from "./versions";
 
 /**
@@ -28,6 +29,7 @@ export const MODELS: Record<string, ModelDefinition> = {
   [logisticsDevCore.id]: withVersion(logisticsDevCore),
   [dcIdc.id]: withVersion(dcIdc),
   [blthDcf.id]: withVersion(blthDcf),
+  [valuationModelCore.id]: withVersion(valuationModelCore),
 };
 
 export function listModels(): ModelMeta[] {

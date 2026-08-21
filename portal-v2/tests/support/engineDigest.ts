@@ -23,6 +23,11 @@ export function modelFiles(modelId: string): string[] {
   // blth-dcf 自 WP-28 起增加 audit.ts（跨字段校验 + 分层审计层）；复审修复起增加
   // legacy-1.0.0.ts（冻结 1.0.0 结果形状投影，参与 replay）——均纳入 artifact 摘要闭包。
   if (modelId === "blth-dcf") files.push(`${base}/audit.ts`, `${base}/legacy-1.0.0.ts`);
+  // valuation-model-core 无独立 defaults.ts（defaults 内嵌 compute.ts），但有独立的
+  // validation.ts（compute 前置校验）与 index.ts（barrel）——均纳入 artifact 摘要闭包。
+  if (modelId === "valuation-model-core") {
+    return [`${base}/definition.ts`, `${base}/compute.ts`, `${base}/validation.ts`, `${base}/index.ts`];
+  }
   return files;
 }
 
