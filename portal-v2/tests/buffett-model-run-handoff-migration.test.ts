@@ -75,11 +75,25 @@ describe("0016_buffett_model_run_handoff.sql", () => {
     expect(sql).toMatch(/where w\.id = v_parent_id[\s\S]*?and w\.user_id = NEW\.user_id[\s\S]*?and w\.workflow_id = 'buffett-system-flow'[\s\S]*?and w\.skill_id = 'investment\.buffett-system-flow'/);
   });
 
-  it("工作流状态校验：selectedSkillIds 含模型 skill、childRuns 恰好一条匹配且 skillId 一致、非 failed", () => {
-    expect(sql).toMatch(/\(v_state -> 'selectedSkillIds'\) \? v_skill_id/);
-    expect(sql).toMatch(/jsonb_array_elements\(coalesce\(v_state -> 'childRuns', '\[\]'::jsonb\)\) c/);
+  it("工作流状态校验：jsonb_typeof 类型守卫 + COALESCE 失闭成员 + 显式状态枚举（无归一化）", () => {
+    // 类型守卫先于成员判定/数组迭代：缺失/JSON null/非数组同一 generic 拒绝，
+    // 避免三值逻辑落空（NOT NULL → NULL 穿透）与非 generic 的 jsonb_array_elements 错误。
+    expect(sql).toMatch(
+      /if jsonb_typeof\(v_state -> 'selectedSkillIds'\) is distinct from 'array'\s+or jsonb_typeof\(v_state -> 'childRuns'\) is distinct from 'array' then/i,
+    );
+    // 成员判定必须 COALESCE(..., false) 失闭，禁止裸 `not (... ? ...)`。
+    expect(sql).toMatch(/if not coalesce\(\(v_state -> 'selectedSkillIds'\) \? v_skill_id, false\) then/i);
+    expect(sql).not.toMatch(/if not \(v_state -> 'selectedSkillIds'\) \? v_skill_id then/i);
+    // 数组迭代只可在类型守卫之后、且不得 coalesce 成 '[]' 掩盖畸形 state。
+    expect(sql).toMatch(/jsonb_array_elements\(v_state -> 'childRuns'\) c/);
+    expect(sql).not.toMatch(/coalesce\(v_state -> 'childRuns', '\[\]'::jsonb\)/i);
+    expect(sql).not.toMatch(/coalesce\(v_state -> 'selectedSkillIds'/i);
+    // 恰好一条 childRunId 匹配 + 精确非空 skillId 字符串匹配 + 显式状态枚举
+    // （`is distinct from 'failed'` 会放过 missing/null/unknown，已禁止）。
     expect(sql).toMatch(/where c ->> 'childRunId' = v_child_id::text\) <> 1 then/i);
-    expect(sql).toMatch(/and c ->> 'skillId' = v_skill_id[\s\S]*?and c ->> 'status' is distinct from 'failed'/);
+    expect(sql).toMatch(/and c ->> 'skillId' = v_skill_id/);
+    expect(sql).toMatch(/and c ->> 'status' in \('created','running','succeeded'\)/i);
+    expect(sql).not.toMatch(/c ->> 'status' is distinct from 'failed'/i);
   });
 
   it("所有失败路径是同一 generic 错误（单一 errcode/message，不暴露存在性）", () => {

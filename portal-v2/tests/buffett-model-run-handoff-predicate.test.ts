@@ -25,10 +25,13 @@ interface ModelRunRow {
   replay_of_run_id: Uuid | null;
 }
 
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type JsonObject = { [key: string]: Json };
+
 interface ChildRun {
-  childRunId: string;
-  skillId: string;
-  status: string;
+  childRunId?: string | null;
+  skillId?: string | null;
+  status?: string | null;
 }
 
 interface WorkflowRun {
@@ -36,7 +39,29 @@ interface WorkflowRun {
   user_id: Uuid;
   workflow_id: string;
   skill_id: string;
-  state: { selectedSkillIds?: string[]; childRuns?: ChildRun[] };
+  /** 镜像 workflow_runs.state jsonb：可为 JSON null；键可缺失/为任意 JSON 类型。 */
+  state: { selectedSkillIds?: Json; childRuns?: Json } | null;
+}
+
+/** jsonb_typeof：键缺失（SQL NULL）→ null；其余返回 JSON 类型名。 */
+function jsonbTypeof(v: Json | undefined): "object" | "array" | "string" | "number" | "boolean" | "null" | null {
+  if (v === undefined) return null;
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "object") return "object";
+  return typeof v as "string" | "number" | "boolean";
+}
+
+/** `COALESCE(x, false)`：三值布尔只有显式 true 才通过（NULL 失闭为 false）。 */
+function coalesceFalse(b: boolean | null): boolean {
+  return b === true;
+}
+
+/** `c ->> 'key'`：元素必须是 object 且该键是非空 JSON string，否则 SQL NULL。 */
+function jsonbText(el: Json, key: string): string | null {
+  if (typeof el !== "object" || el === null || Array.isArray(el)) return null;
+  const v = (el as JsonObject)[key];
+  return typeof v === "string" ? v : null;
 }
 
 /** 模拟 model_runs 全表（按 id），供 replay 继承查询。 */
@@ -66,6 +91,9 @@ function contextText(context: Record<string, unknown> | null, key: string): stri
 }
 
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** 显式允许的 child 状态枚举（镜像 SQL `IN ('created','running','succeeded')`）。 */
+const ALLOWED_CHILD_STATUSES: readonly string[] = ["created", "running", "succeeded"];
 
 export type TriggerOutcome =
   | { ok: true; parent_workflow_run_id: Uuid | null; workflow_child_run_id: Uuid | null }
@@ -159,13 +187,24 @@ export function simulateHandoffTrigger(
   ) {
     return reject();
   }
-  if (!(wf.state.selectedSkillIds ?? []).includes(v_skill_id)) return reject();
+  // JSON 类型守卫（jsonb_typeof(...) IS DISTINCT FROM 'array'）：缺失/JSON
+  // null/非数组（object 等）一律同一 generic 拒绝 —— 任何 coalesce-to-'[]'
+  // 归一化都不允许掩盖畸形 state。
+  const selectedRaw: Json | undefined = wf.state === null ? undefined : (wf.state["selectedSkillIds"] as Json | undefined);
+  const childRunsRaw: Json | undefined = wf.state === null ? undefined : (wf.state["childRuns"] as Json | undefined);
+  if (jsonbTypeof(selectedRaw) !== "array" || jsonbTypeof(childRunsRaw) !== "array") return reject();
+  // COALESCE((v_state -> 'selectedSkillIds') ? v_skill_id, false) 失闭成员判定。
+  if (!coalesceFalse((selectedRaw as Json[]).includes(v_skill_id as Json))) return reject();
 
-  const children = wf.state.childRuns ?? [];
-  if (children.filter((c) => c.childRunId === v_child_id).length !== 1) return reject();
+  const children = childRunsRaw as Json[];
+  if (children.filter((c) => jsonbText(c, "childRunId") === v_child_id).length !== 1) return reject();
+  // 精确非空字符串匹配 + 显式状态枚举：missing/null/unknown/failed 全拒绝。
   if (
     !children.some(
-      (c) => c.childRunId === v_child_id && c.skillId === v_skill_id && c.status !== "failed",
+      (c) =>
+        jsonbText(c, "childRunId") === v_child_id &&
+        jsonbText(c, "skillId") === v_skill_id &&
+        ALLOWED_CHILD_STATUSES.includes(jsonbText(c, "status") ?? "__missing__"),
     )
   ) {
     return reject();
@@ -367,8 +406,81 @@ describe("handoff 触发器谓词矩阵（镜像 0016 SQL 分支）", () => {
     expectReject(simulateHandoffTrigger(notSelected, "INSERT", baseRun({ context: linkedContext() }), null));
   });
 
-  it("unrelated update：派生列与推导输入未变 → 链路原样保留（不触发、不改动）", () => {
-    const oldRow = baseRun({ context: linkedContext(), parent_workflow_run_id: WF_A, workflow_child_run_id: CHILD_A });
+  // ─── PostgreSQL 三值逻辑 / JSON 类型语义（reviewer counterexample 矩阵） ────
+
+  it("selectedSkillIds 缺失 / JSON null / object：同一 generic 拒绝（NOT NULL 落空不可穿透）", () => {
+    for (const bad of [undefined, null, { [RUN_MODEL]: true }] as Json[]) {
+      const state: WorkflowRun["state"] =
+        bad === undefined
+          ? { childRuns: [{ childRunId: CHILD_A, skillId: RUN_MODEL, status: "succeeded" }] }
+          : { selectedSkillIds: bad, childRuns: [{ childRunId: CHILD_A, skillId: RUN_MODEL, status: "succeeded" }] };
+      const world = makeWorld(new Map([[WF_A, buffettWorkflow({ state })]]));
+      expectReject(simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null));
+    }
+  });
+
+  it("childRuns 缺失 / JSON null / object：同一 generic 拒绝（不再 coalesce 成 []）", () => {
+    for (const bad of [undefined, null, { [CHILD_A]: "x" }] as Json[]) {
+      const state: WorkflowRun["state"] =
+        bad === undefined
+          ? { selectedSkillIds: [RUN_MODEL] }
+          : { selectedSkillIds: [RUN_MODEL], childRuns: bad };
+      const world = makeWorld(new Map([[WF_A, buffettWorkflow({ state })]]));
+      expectReject(simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null));
+    }
+  });
+
+  it("state 本身为 JSON null：jsonb_typeof(NULL) IS DISTINCT FROM 'array' → 拒绝", () => {
+    const world = makeWorld(new Map([[WF_A, buffettWorkflow({ state: null })]]));
+    expectReject(simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null));
+  });
+
+  it("child status 缺失 / null / 未知串 / failed：全部拒绝（显式枚举而非 ≠ failed）", () => {
+    for (const bad of [undefined, null, "unknown", "failed"] as (string | null | undefined)[]) {
+      const entry: Json =
+        bad === undefined
+          ? { childRunId: CHILD_A, skillId: RUN_MODEL }
+          : { childRunId: CHILD_A, skillId: RUN_MODEL, status: bad };
+      const world = makeWorld(
+        new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [entry] } })]]),
+      );
+      expectReject(simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null));
+    }
+  });
+
+  it("child 缺 skillId / 缺 childRunId（或为 null）：精确非空字符串匹配失败 → 拒绝", () => {
+    const noSkill = makeWorld(
+      new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [{ childRunId: CHILD_A, status: "succeeded" }] } })]]),
+    );
+    expectReject(simulateHandoffTrigger(noSkill, "INSERT", baseRun({ context: linkedContext() }), null));
+
+    const nullSkill = makeWorld(
+      new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [{ childRunId: CHILD_A, skillId: null, status: "succeeded" }] } })]]),
+    );
+    expectReject(simulateHandoffTrigger(nullSkill, "INSERT", baseRun({ context: linkedContext() }), null));
+
+    const noChildId = makeWorld(
+      new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [{ skillId: RUN_MODEL, status: "succeeded" }] } })]]),
+    );
+    expectReject(simulateHandoffTrigger(noChildId, "INSERT", baseRun({ context: linkedContext() }), null));
+
+    const nullChildId = makeWorld(
+      new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [{ childRunId: null, skillId: RUN_MODEL, status: "succeeded" }] } })]]),
+    );
+    expectReject(simulateHandoffTrigger(nullChildId, "INSERT", baseRun({ context: linkedContext() }), null));
+  });
+
+  it("三种允许状态 created / running / succeeded：全部通过", () => {
+    for (const status of ["created", "running", "succeeded"]) {
+      const world = makeWorld(
+        new Map([[WF_A, buffettWorkflow({ state: { selectedSkillIds: [RUN_MODEL], childRuns: [{ childRunId: CHILD_A, skillId: RUN_MODEL, status }] } })]]),
+      );
+      const out = simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null);
+      expect(out).toEqual({ ok: true, parent_workflow_run_id: WF_A, workflow_child_run_id: CHILD_A });
+    }
+  });
+
+  it("unrelated update：派生列与推导输入未变 → 链路原样保留（不触发、不改动）", () => {    const oldRow = baseRun({ context: linkedContext(), parent_workflow_run_id: WF_A, workflow_child_run_id: CHILD_A });
     const out = simulateHandoffTrigger(makeWorld(), "UPDATE", { ...oldRow }, oldRow);
     expect(out).toEqual({ ok: true, parent_workflow_run_id: WF_A, workflow_child_run_id: CHILD_A });
   });
@@ -466,10 +578,28 @@ describe("谓词 harness 与 0016 SQL 分支静态绑定", () => {
         /where r\.id = NEW\.replay_of_run_id\s+and r\.user_id = NEW\.user_id/i,
         /orig\.user_id === newRow\.user_id/,
       ],
+      [
+        /if jsonb_typeof\(v_state -> 'selectedSkillIds'\) is distinct from 'array'\s+or jsonb_typeof\(v_state -> 'childRuns'\) is distinct from 'array' then/i,
+        /jsonbTypeof\(selectedRaw\) !== "array" \|\| jsonbTypeof\(childRunsRaw\) !== "array"/,
+      ],
+      [
+        /if not coalesce\(\(v_state -> 'selectedSkillIds'\) \? v_skill_id, false\) then/i,
+        /coalesceFalse\(\(selectedRaw as Json\[\]\)\.includes\(v_skill_id as Json\)\)/,
+      ],
+      [
+        /and c ->> 'status' in \('created','running','succeeded'\)/i,
+        /ALLOWED_CHILD_STATUSES\.includes\(jsonbText\(c, "status"\) \?\? "__missing__"\)/,
+      ],
     ];
     for (const [sqlRe, harnessRe] of pairs) {
       expect(sql).toMatch(sqlRe);
       expect(harness).toMatch(harnessRe);
     }
+    // 无任何宽泛归一化掩盖畸形 state：SQL 不得把缺失/null 的 childRuns
+    // coalesce 成 '[]'，harness 不得用 `?? []` 兜底。
+    expect(sql).not.toMatch(/coalesce\(v_state\s*->\s*'childRuns'/i);
+    expect(sql).not.toMatch(/coalesce\(v_state\s*->\s*'selectedSkillIds'/i);
+    expect(harness).not.toMatch(/childRuns\s*\?\?\s*\[\]/);
+    expect(harness).not.toMatch(/selectedSkillIds\s*\?\?\s*\[\]/);
   });
 });

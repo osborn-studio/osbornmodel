@@ -166,23 +166,37 @@ begin
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
 
-  -- The workflow must have selected this model skill, and the supplied child
-  -- run must be exactly one childRuns[] entry with a matching skillId and a
-  -- non-failed status.
-  if not (v_state -> 'selectedSkillIds') ? v_skill_id then
+  -- JSON type guards BEFORE any membership test or array iteration. Under
+  -- PostgreSQL three-valued logic `not (v_state -> 'selectedSkillIds') ?
+  -- v_skill_id` evaluates to NULL (not true) when the key is missing or JSON
+  -- null, falling through the guard — and jsonb_array_elements on a
+  -- non-array would raise a non-generic database error. IS DISTINCT FROM
+  -- treats missing / JSON null / wrong type identically: all raise the same
+  -- generic rejection. No coalesce-to-'[]' normalization may hide malformed
+  -- state.
+  if jsonb_typeof(v_state -> 'selectedSkillIds') is distinct from 'array'
+     or jsonb_typeof(v_state -> 'childRuns') is distinct from 'array' then
+    raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+  end if;
+  -- Fail-closed membership: coalesce the three-valued `?` result to a real
+  -- boolean so NULL can never fall through the NOT.
+  if not coalesce((v_state -> 'selectedSkillIds') ? v_skill_id, false) then
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
   if (select count(*)
-      from jsonb_array_elements(coalesce(v_state -> 'childRuns', '[]'::jsonb)) c
+      from jsonb_array_elements(v_state -> 'childRuns') c
       where c ->> 'childRunId' = v_child_id::text) <> 1 then
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
+  -- Exact nonnull string matches on childRunId / skillId, and an explicit
+  -- allowed-status enum: `is distinct from 'failed'` would accept missing,
+  -- null and unknown statuses, so only created/running/succeeded pass.
   if not exists (
       select 1
-      from jsonb_array_elements(coalesce(v_state -> 'childRuns', '[]'::jsonb)) c
+      from jsonb_array_elements(v_state -> 'childRuns') c
       where c ->> 'childRunId' = v_child_id::text
         and c ->> 'skillId' = v_skill_id
-        and c ->> 'status' is distinct from 'failed') then
+        and c ->> 'status' in ('created','running','succeeded')) then
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
 
