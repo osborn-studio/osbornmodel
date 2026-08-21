@@ -21,7 +21,7 @@
  */
 import { useState } from "react";
 import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
-import type { CxmtWorkbenchResult } from "@/lib/engine/models/cxmt-double-band/model";
+import type { CxmtWorkbenchResult, CxmtWorkbenchDisplay } from "@/lib/engine/models/cxmt-double-band/model";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
 import type { VersionTuple, EvidenceRecord } from "@/lib/playground/types";
 import { PlaygroundShell } from "@/components/playground/PlaygroundShell";
@@ -41,7 +41,6 @@ export interface CxmtWorkbenchProps {
 
 const fmt2 = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(2) : "—");
 const fmt3 = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? n.toFixed(3) : "—");
-const fmtPct = (n: number | undefined) => (typeof n === "number" && Number.isFinite(n) ? (n * 100).toFixed(2) + "%" : "—");
 
 function StatCard({ term, value, accent }: { term: string; value: string; accent?: boolean }) {
   return (
@@ -52,34 +51,24 @@ function StatCard({ term, value, accent }: { term: string; value: string; accent
   );
 }
 
-/** 双路径估值卡（周期 / 范式 各自独立，无加权平均）。 */
+/** 双路径估值卡（周期 / 范式 各自独立，无加权平均；展示串全部来自适配器 display 投影）。 */
 function PathCard({
   label,
-  perShare,
-  ev,
-  equity,
-  terminalShare,
-  wacc,
-  g,
+  display,
 }: {
   label: string;
-  perShare: number;
-  ev: number;
-  equity: number;
-  terminalShare: number;
-  wacc: number;
-  g: number;
+  display: CxmtWorkbenchDisplay["cycle"];
 }) {
   return (
     <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label={`${label}估值`}>
       <h3 className="mb-3 font-display text-base font-semibold">{label}</h3>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard term="每股价值" value={`${fmt3(perShare)} 元/股`} accent />
-        <StatCard term="企业价值 EV" value={`${fmt2(ev)} 亿元`} />
-        <StatCard term="股权价值" value={`${fmt2(equity)} 亿元`} />
-        <StatCard term="终值占 EV" value={fmtPct(terminalShare)} />
-        <StatCard term="路径 WACC" value={fmtPct(wacc)} />
-        <StatCard term="路径永续增长 g" value={fmtPct(g)} />
+        <StatCard term="每股价值" value={display.perShare} accent />
+        <StatCard term="企业价值 EV" value={display.enterpriseValue} />
+        <StatCard term="股权价值" value={display.equityValue} />
+        <StatCard term="终值占 EV" value={display.terminalShareOfEv} />
+        <StatCard term="路径 WACC" value={display.wacc} />
+        <StatCard term="路径永续增长 g" value={display.g} />
       </dl>
     </section>
   );
@@ -154,8 +143,9 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenc
     context: { entityId: "cxmt-double-band", currency: model.currency, unit: `${model.currency}/share` },
     extraChecks: result.checks,
     // 共享推导（WP-27 复审修复）：envelope 直接消费适配器 result.sources（由
-    // 不可变 provenance 派生），durable 持久化的 sourceReferences 同源。
-    sources: result.sources,
+    // 不可变 provenance 派生，深冻结；envelope 仅读取），durable 持久化的
+    // sourceReferences 同源。此处展开为普通数组以匹配 envelope 的可变签名。
+    sources: [...result.sources],
   });
   const blocked = envelope.status === "blocked";
 
@@ -177,8 +167,8 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenc
       <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--gold)" }} aria-label="估值区间">
         <h3 className="mb-3 font-display text-base font-semibold">确认估值区间（{result.confirmedBand.rule}）</h3>
         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard term="区间下限 lower" value={`${fmt3(result.confirmedBand.lower)} 元/股`} accent />
-          <StatCard term="区间上限 upper" value={`${fmt3(result.confirmedBand.upper)} 元/股`} accent />
+          <StatCard term="区间下限 lower" value={result.workbenchDisplay.band.lower} accent />
+          <StatCard term="区间上限 upper" value={result.workbenchDisplay.band.upper} accent />
           <StatCard term="区间规则" value={result.confirmedBand.rule} />
           <StatCard term="输出哈希" value={`${result.outputHash.slice(0, 16)}…`} />
         </dl>
@@ -191,33 +181,24 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenc
       <div className="grid gap-4 xl:grid-cols-2">
         <PathCard
           label="周期路径（DCF_Valuation）"
-          perShare={result.cycle.perShare}
-          ev={result.cycle.enterpriseValue}
-          equity={result.cycle.equityValue}
-          terminalShare={result.cycle.terminalShareOfEv}
-          wacc={result.cycle.inputs.wacc}
-          g={result.cycle.inputs.g}
+          display={result.workbenchDisplay.cycle}
         />
         <PathCard
           label="范式路径（Paradigm_Band）"
-          perShare={result.paradigm.perShare}
-          ev={result.paradigm.enterpriseValue}
-          equity={result.paradigm.equityValue}
-          terminalShare={result.paradigm.terminalShareOfEv}
-          wacc={result.paradigm.inputs.wacc}
-          g={result.paradigm.inputs.g}
+          display={result.workbenchDisplay.paradigm}
         />
       </div>
 
-      {/* 共享资本结构（两条路径共用；渲染适配器回显原值，零推导）。 */}
+      {/* 共享资本结构（两条路径共用；渲染适配器回显/预格式化原值，零推导）。 */}
       <section className="rounded-2xl bg-white p-4" style={{ border: "1px solid var(--border)" }} aria-label="共享资本结构">
         <h3 className="mb-3 font-display text-base font-semibold">共享资本结构（两条路径共用）</h3>
         <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard term="净负债" value={`${fmt2(result.workbenchContext.effectiveInput.netDebt)} ${result.workbenchContext.unitFlow}`} />
-          <StatCard term="总股本" value={`${fmt2(result.workbenchContext.effectiveInput.shares)} ${result.workbenchContext.unitShares}`} />
-          <StatCard term="现价" value={`${fmt2(result.workbenchContext.effectiveInput.currentPrice)} ${result.workbenchContext.unitPerShare}`} />
-          <StatCard term="折现惯例" value={`${result.workbenchContext.discountConvention}（终值按第 n 期）`} />
-          <StatCard term="币种 / 单位" value={`${result.workbenchContext.currency} · ${result.workbenchContext.unitFlow} / ${result.workbenchContext.unitPerShare}`} />
+          <StatCard term="净负债" value={result.workbenchDisplay.capitalStructure.netDebt} />
+          <StatCard term="总股本" value={result.workbenchDisplay.capitalStructure.shares} />
+          <StatCard term="现价" value={result.workbenchDisplay.capitalStructure.currentPrice} />
+          <StatCard term="折现惯例" value={result.workbenchDisplay.capitalStructure.discountConvention} />
+          <StatCard term="币种 / 单位" value={result.workbenchDisplay.capitalStructure.currencyAndUnits} />
+          <StatCard term="预测期间" value={result.workbenchDisplay.capitalStructure.periods} />
           <StatCard term="引擎版本" value={result.engineVersion} />
         </dl>
       </section>
@@ -246,9 +227,9 @@ export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenc
             content: (
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="估值摘要">
                 {[
-                  ["周期路径每股", `${fmt3(result.cycle.perShare)} ${envelope.summary.unit}`],
-                  ["范式路径每股", `${fmt3(result.paradigm.perShare)} ${envelope.summary.unit}`],
-                  ["区间 lower / upper", `${fmt3(result.confirmedBand.lower)} / ${fmt3(result.confirmedBand.upper)}`],
+                  ["周期路径每股", result.workbenchDisplay.cycle.perShare],
+                  ["范式路径每股", result.workbenchDisplay.paradigm.perShare],
+                  ["区间 lower / upper", `${result.workbenchDisplay.band.lower} / ${result.workbenchDisplay.band.upper}`],
                   ["运行状态", blocked ? "已阻断（阻断校验未全部通过）" : "已完成（阻断校验全部通过）"],
                 ].map(([term, value]) => (
                   <div key={term} className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>

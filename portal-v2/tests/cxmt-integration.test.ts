@@ -92,10 +92,14 @@ describe("深链与 UI 零公式", () => {
     ]) {
       expect(source).not.toContain(forbidden);
     }
-    // 回显值来源：共享资本结构渲染 workbenchContext 原值（含现价）。
-    expect(source).toContain("result.workbenchContext.effectiveInput.netDebt");
-    expect(source).toContain("result.workbenchContext.effectiveInput.shares");
-    expect(source).toContain("result.workbenchContext.effectiveInput.currentPrice");
+    // 回显值来源（WP-27 final）：共享资本结构/现价/单位/期间全部渲染适配器
+    // workbenchDisplay 预格式化投影（workbenchContext 的 copy-safe 直接值的
+    // 展示串化），组件零算术、零自拼单位。
+    expect(source).toContain("result.workbenchDisplay.capitalStructure.netDebt");
+    expect(source).toContain("result.workbenchDisplay.capitalStructure.shares");
+    expect(source).toContain("result.workbenchDisplay.capitalStructure.currentPrice");
+    expect(source).toContain("result.workbenchDisplay.capitalStructure.currencyAndUnits");
+    expect(source).toContain("result.workbenchDisplay.capitalStructure.periods");
   });
 
   it("CXMT 渲染层零历史陈旧锚点（源码扫描：组件与页面文案/注释均无数字）", () => {

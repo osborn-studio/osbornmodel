@@ -13,6 +13,7 @@ import {
   runPersistenceEnabled,
   runRateLimitUnavailableResponse,
 } from "@/lib/runs/http";
+import { getActiveRelease } from "@/lib/engine/versions";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,25 @@ export async function POST(
     return Response.json({ error: "请求体无效" }, { status: 400 });
   }
   const payload = body as Record<string, unknown>;
-  const inputs = payload.inputs ?? body;
+
+  // WP-27 final（Blocker 6）：legacy envelope 兼容——平铺 body 中受支持的
+  // envelope key（幂等键 / 数据快照 / skill 运行元数据字段，与 durable 路由
+  // /runs 的 payload 语义一致）在未知 key 检查与校验之前剥离；未知 key 拒绝
+  // 只针对模型真实输入字段。payload.inputs 存在时校验该对象本身。
+  const ENVELOPE_KEYS = new Set([
+    "idempotencyKey",
+    "dataSnapshots",
+    "context",
+    "parentRunId",
+    "skillId",
+    "runtimeKind",
+    "versionTuple",
+    "workflowRevision",
+  ]);
+  const nestedInputs = payload.inputs;
+  const inputs: Record<string, unknown> = nestedInputs !== undefined
+    ? (nestedInputs as Record<string, unknown>)
+    : Object.fromEntries(Object.entries(payload).filter(([key]) => !ENVELOPE_KEYS.has(key)));
 
   // WP-27 复审修复（fail-closed 边界）：legacy 路径与 durable prepareRun 同一
   // 未知 key 拒绝——已知字段集合之外的任何 key（含跨模型数据）在进入模型
@@ -61,10 +80,15 @@ export async function POST(
     }, { status: 422 });
   }
 
-  // Rollout-off preserves the exact legacy response/result bytes. Once the owner-approved
-  // persistence flag is enabled, this route becomes an adapter to the same fail-closed
-  // durable service as POST /runs; it never returns an unsaved result.
-  if (runPersistenceEnabled()) {
+  // Rollout-off preserves the exact legacy response/result bytes. WP-27 final
+  //（Blocker 1）：仅当持久化开关开启 **且** registry 存在与 model.version 匹配的
+  // 活动发布行时才升级 durable（与 prepareRun 的 preflight 同一判据）。无发布行
+  // 的预发布模型（cxmt）即使全局开关打开也走已验证的非 durable 计算路径成功返回。
+  const activeRelease = getActiveRelease(modelId);
+  const durableEligible = runPersistenceEnabled()
+    && activeRelease !== undefined
+    && model.version === activeRelease.version;
+  if (durableEligible) {
     const id = correlationId(request);
     try {
       if (!await consumeRunRateLimit(user.id, "submit")) {
@@ -79,9 +103,8 @@ export async function POST(
     }
     const suppliedKey = payload.idempotencyKey ?? request.headers.get("idempotency-key");
     const idempotencyKey = typeof suppliedKey === "string" ? suppliedKey : `legacy:${crypto.randomUUID()}`;
-    const durableInputs = payload.inputs ?? Object.fromEntries(
-      Object.entries(payload).filter(([key]) => key !== "idempotencyKey" && key !== "dataSnapshots"),
-    );
+    // inputs 已在上方剥离全部 envelope key（或即 payload.inputs 本身）。
+    const durableInputs = inputs;
     try {
       // WP-23 复审修复：与 /runs 路由同一 skill 身份组装（含默认 context 与
       // 完整版本元组 sourceModelVersion），legacy 客户端提交同样持久化审计上下文。

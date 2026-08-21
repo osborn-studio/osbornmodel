@@ -65,6 +65,34 @@ export interface CxmtWorkbenchContext {
   discountConvention: string;
 }
 
+/**
+ * WP-27 final（Blocker 4）：预格式化展示串（copy-safe）。组件零算术——
+ * 百分比换算（×100）、位数截断与单位拼接全部在适配器投影层完成；
+ * 组件只允许不改标度的展示格式化（如 toFixed）。
+ */
+export interface CxmtWorkbenchDisplay {
+  capitalStructure: {
+    netDebt: string;
+    shares: string;
+    currentPrice: string;
+    currencyAndUnits: string;
+    discountConvention: string;
+    periods: string;
+  };
+  cycle: CxmtPathDisplay;
+  paradigm: CxmtPathDisplay;
+  band: { lower: string; upper: string; rule: string };
+}
+
+export interface CxmtPathDisplay {
+  perShare: string;
+  enterpriseValue: string;
+  equityValue: string;
+  terminalShareOfEv: string;
+  wacc: string;
+  g: string;
+}
+
 /** durable 溯源 sourceReference（派生自不可变 provenance，无公式）。 */
 export interface CxmtSourceReference {
   id: string;
@@ -79,7 +107,8 @@ export interface CxmtSourceReference {
 /** 引擎结果 + 适配器加性扩展（引擎字段逐字节不变）。 */
 export interface CxmtWorkbenchResult extends CxmtResult {
   workbenchContext: CxmtWorkbenchContext;
-  sources: CxmtSourceReference[];
+  workbenchDisplay: CxmtWorkbenchDisplay;
+  sources: readonly CxmtSourceReference[];
   workbenchKnownLimits: readonly string[];
 }
 
@@ -99,17 +128,26 @@ export function cxmtWorkbenchKnownLimits(knownLimits: readonly string[]): readon
   ]);
 }
 
-/** provenance（不可变）→ durable sourceReferences（fresh 副本，无公式）。 */
-export function cxmtSourceReferences(): CxmtSourceReference[] {
-  return CXMT_PROVENANCE.sourceFiles.map((f) => ({
-    id: f.file,
-    title: f.file,
-    locator: `${CXMT_PROVENANCE.canonicalLocation}${f.file} (sha256 ${f.sha256.slice(0, 16)}…)`,
-    checksum: `sha256:${f.sha256}`,
-    accessScope: "private-release" as const,
-    extractionScript: CXMT_PROVENANCE.extractionScript,
-    extractionVersion: CXMT_PROVENANCE.extractionVersion,
-  }));
+/**
+ * provenance（不可变）→ durable sourceReferences（fresh 深冻结副本，无公式）。
+ * WP-27 final（Blocker 5）：每次调用返回全新数组，数组与每个 source 对象
+ * （含其嵌套元数据字段）均 Object.freeze——运行之间不可互相污染，共享
+ * durable 派生（withDerivedAuditMetadata 读取 envelope.sources）照常可读。
+ */
+export function cxmtSourceReferences(): readonly CxmtSourceReference[] {
+  return Object.freeze(
+    CXMT_PROVENANCE.sourceFiles.map((f): CxmtSourceReference =>
+      Object.freeze({
+        id: f.file,
+        title: f.file,
+        locator: `${CXMT_PROVENANCE.canonicalLocation}${f.file} (sha256 ${f.sha256.slice(0, 16)}…)`,
+        checksum: `sha256:${f.sha256}`,
+        accessScope: "private-release" as const,
+        extractionScript: CXMT_PROVENANCE.extractionScript,
+        extractionVersion: CXMT_PROVENANCE.extractionVersion,
+      }),
+    ),
+  );
 }
 
 /** 生效输入/单位/期间/折现惯例回显（frozen；数组为 fresh 副本）。 */
@@ -131,6 +169,53 @@ export function cxmtWorkbenchContext(
   });
 }
 
+const disp2 = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "—");
+const disp3 = (n: number): string => (Number.isFinite(n) ? n.toFixed(3) : "—");
+const dispPct = (n: number): string => (Number.isFinite(n) ? `${(n * 100).toFixed(2)}%` : "—");
+
+/** 预格式化展示串（Blocker 4）：换算/拼接只在适配器，组件零算术渲染。 */
+export function cxmtWorkbenchDisplay(
+  nested: ReturnType<typeof cxCopyDefaultInputs>,
+  result: CxmtResult,
+  context: CxmtWorkbenchContext,
+): CxmtWorkbenchDisplay {
+  const path = (
+    perShare: number, ev: number, equity: number, terminal: number, wacc: number, g: number,
+  ): CxmtPathDisplay => ({
+    perShare: `${disp3(perShare)} ${context.unitPerShare}`,
+    enterpriseValue: `${disp2(ev)} ${context.unitFlow}`,
+    equityValue: `${disp2(equity)} ${context.unitFlow}`,
+    terminalShareOfEv: dispPct(terminal),
+    wacc: dispPct(wacc),
+    g: dispPct(g),
+  });
+  return Object.freeze({
+    capitalStructure: Object.freeze({
+      netDebt: `${disp2(context.effectiveInput.netDebt)} ${context.unitFlow}`,
+      shares: `${disp2(context.effectiveInput.shares)} ${context.unitShares}`,
+      currentPrice: `${disp2(context.effectiveInput.currentPrice)} ${context.unitPerShare}`,
+      currencyAndUnits: `${context.currency} · ${context.unitFlow} / ${context.unitPerShare}`,
+      discountConvention: `${context.discountConvention}（终值按第 n 期）`,
+      periods: context.periods.join("、"),
+    }),
+    cycle: Object.freeze(path(
+      result.outputs.cyclePerShare, result.outputs.cycleEnterpriseValue,
+      result.outputs.cycleEquityValue, result.outputs.cycleTerminalShareOfEv,
+      nested.cycle.wacc, nested.cycle.g,
+    )),
+    paradigm: Object.freeze(path(
+      result.outputs.paradigmPerShare, result.outputs.paradigmEnterpriseValue,
+      result.outputs.paradigmEquityValue, result.outputs.paradigmTerminalShareOfEv,
+      nested.paradigm.wacc, nested.paradigm.g,
+    )),
+    band: Object.freeze({
+      lower: `${disp3(result.confirmedBand.lower)} ${context.unitPerShare}`,
+      upper: `${disp3(result.confirmedBand.upper)} ${context.unitPerShare}`,
+      rule: result.confirmedBand.rule,
+    }),
+  });
+}
+
 /** 已声明扁平 key 集合（唯一允许出现在引擎输入里的 key）。 */
 const KNOWN_KEYS = new Set<string>([
   "shared_netDebt",
@@ -148,17 +233,29 @@ const KNOWN_KEYS = new Set<string>([
 /**
  * 失败关闭校验：未知 key / 显式提供的非有限值或错误类型 → 收集违规并抛
  * CxmtAdapterError；缺失 key 合法（由调用侧回落 canonical 默认值）。
+ *
+ * WP-27 final（Blocker 3）：以 hasOwnProperty 区分「键缺席」与「键显式
+ * 存在」。缺席的已声明 key 允许回落默认值；任何显式存在的 undefined /
+ * null / string / boolean / NaN / Infinity 数值字段一律拒绝（fail-closed）。
  */
 function assertAdapterInputs(inputs: Inputs): void {
   const errors: CxmtAdapterViolation[] = [];
-  for (const [key, value] of Object.entries(inputs)) {
+  const record = inputs as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
     if (!KNOWN_KEYS.has(key)) {
       errors.push({ code: "UNKNOWN_INPUT_KEY", path: key, message: "未知字段（含跨模型数据）不进入引擎输入" });
-      continue;
     }
-    if (value === undefined) continue;
-    if (typeof value !== "number" || !Number.isFinite(value)) {
-      errors.push({ code: "NON_FINITE_OR_WRONG_TYPE", path: key, message: `必须是有限数值（收到 ${typeof value === "number" ? String(value) : typeof value}）` });
+  }
+  for (const key of KNOWN_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(record, key)) continue; // 缺席 → 默认值
+    const value = record[key];
+    if (value === undefined || value === null
+      || typeof value !== "number" || !Number.isFinite(value)) {
+      errors.push({
+        code: "NON_FINITE_OR_WRONG_TYPE",
+        path: key,
+        message: `必须为有限数值（显式提供了 ${value === undefined ? "undefined" : value === null ? "null" : typeof value === "number" ? String(value) : typeof value}）`,
+      });
     }
   }
   if (errors.length > 0) throw new CxmtAdapterError(errors);
@@ -234,7 +331,10 @@ export function crossValidateCxmtInputs(inputs: Inputs): CxmtCrossFieldViolation
 const inputs: InputField[] = [
   // 共享资本结构（两条路径共用）
   { key: "shared_netDebt", label: "净负债", type: "number", unit: "亿元", default: d.shared.netDebt, group: "共享资本结构", help: "EV→股权价值的净负债扣减（两条路径共用）", min: -100000, max: 100000 },
-  { key: "shared_shares", label: "总股本", type: "number", unit: "亿股", default: d.shared.shares, group: "共享资本结构", min: 0.0001, max: 100000 },
+  // WP-27 final（Blocker 2）：不设单字段 min——shared_shares ≤ 0 必须穿过
+  // 单字段 schema，由跨字段分发（crossValidateCxmtInputs）统一返回稳定
+  // code SHARES_NOT_POSITIVE（legacy compute 与 durable prepareRun 同一语义）。
+  { key: "shared_shares", label: "总股本", type: "number", unit: "亿股", default: d.shared.shares, group: "共享资本结构", max: 100000 },
   { key: "shared_currentPrice", label: "现价", type: "number", unit: "元/股", default: d.shared.currentPrice ?? 0, group: "共享资本结构", min: 0, max: 1000000 },
 
   // 周期路径（DCF_Valuation 行系）
@@ -269,8 +369,10 @@ const outputs: OutputSpec[] = [
 export function computeCxmtWorkbench(inputs: Inputs): CxmtWorkbenchResult {
   const nested = cxmtProjectInputs(inputs);
   const result = computeCxmtDoubleBand(nested);
+  const workbenchContext = cxmtWorkbenchContext(nested);
   return Object.assign(result, {
-    workbenchContext: cxmtWorkbenchContext(nested),
+    workbenchContext,
+    workbenchDisplay: cxmtWorkbenchDisplay(nested, result, workbenchContext),
     sources: cxmtSourceReferences(),
     workbenchKnownLimits: cxmtWorkbenchKnownLimits(result.knownLimits),
   });

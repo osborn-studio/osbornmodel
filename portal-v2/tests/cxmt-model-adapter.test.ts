@@ -200,9 +200,15 @@ describe("cxmt-double-band 适配器 — 字段与注册表规范", () => {
       expect(f.group.length).toBeGreaterThan(0);
       expect(typeof f.default).toBe("number");
       expect(Number.isFinite(f.default as number)).toBe(true);
-      expect(f.min).toBeDefined();
       expect(f.max).toBeDefined();
-      expect((f.min as number) <= (f.default as number)).toBe(true);
+      // WP-27 final（Blocker 2）：shared_shares 不设单字段 min（≤0 穿透到跨字段
+      // 分发返回 SHARES_NOT_POSITIVE）；其余字段仍带 min。
+      if (f.key !== "shared_shares") {
+        expect(f.min).toBeDefined();
+        expect((f.min as number) <= (f.default as number)).toBe(true);
+      } else {
+        expect(f.min).toBeUndefined();
+      }
       expect((f.default as number) <= (f.max as number)).toBe(true);
     }
     for (const o of cxmtDoubleBand.outputs) {
@@ -223,5 +229,145 @@ describe("cxmt-double-band 适配器 — 字段与注册表规范", () => {
     expect(getModel("blth-dcf")).toBeDefined();
     expect(getModel("valuation-model-core")).toBeDefined();
     expect(defaultResult().engineVersion).toBe("1.0.0");
+  });
+});
+
+describe("WP-27 final — Blocker 3：显式 undefined 与键缺席的区分（hasOwnProperty）", () => {
+  it("{ shared_shares: undefined } → CxmtAdapterError（显式 undefined 不回落默认）", () => {
+    const err = captureAdapterError({ ...defaults(), shared_shares: undefined });
+    expect(err.errors.map((e) => e.code)).toEqual(["NON_FINITE_OR_WRONG_TYPE"]);
+    expect(err.errors.map((e) => e.path)).toEqual(["shared_shares"]);
+    expect(err.errors[0].message).toContain("undefined");
+  });
+
+  it("每个数值字段对显式 undefined / null / string / boolean / NaN / Infinity 全部拒绝", () => {
+    const bad: unknown[] = [undefined, null, "x", true, Number.NaN, Infinity, -Infinity];
+    for (const key of [
+      "shared_netDebt", "shared_shares", "shared_currentPrice",
+      "cycle_wacc", "cycle_g", "cycle_fcffScale", "cycle_terminalNormalizedFcff",
+      "paradigm_wacc", "paradigm_g", "paradigm_revenueScale",
+    ]) {
+      for (const value of bad) {
+        const err = captureAdapterError({ ...defaults(), [key]: value } as Record<string, unknown>);
+        const hit = err.errors.find((e) => e.path === key);
+        expect(hit, `${key} = ${String(value)} 应被拒绝`).toBeDefined();
+        expect(hit!.code).toBe("NON_FINITE_OR_WRONG_TYPE");
+      }
+    }
+  });
+
+  it("键完全缺席（hasOwnProperty=false）→ canonical 默认值，成功复现锚点", () => {
+    const partial = initialValues(cxmtDoubleBand.inputs) as Record<string, unknown>;
+    for (const key of ["shared_netDebt", "shared_shares", "shared_currentPrice", "cycle_wacc", "paradigm_g"]) {
+      delete partial[key];
+    }
+    const r = computeCxmtWorkbench(partial as never);
+    expect(r.outputs.cyclePerShare).toBeCloseTo(CYCLE_ANCHOR, 12);
+    expect(r.outputs.paradigmPerShare).toBeCloseTo(PARADIGM_ANCHOR, 12);
+  });
+});
+
+describe("WP-27 final — Blocker 5：sources 每次运行 fresh 且深冻结", () => {
+  it("数组与每个 source 对象（含嵌套元数据字段所在对象）均 Object.isFrozen", () => {
+    const r = defaultResult();
+    expect(Object.isFrozen(r.sources)).toBe(true);
+    for (const s of r.sources) {
+      expect(Object.isFrozen(s)).toBe(true);
+    }
+  });
+
+  it("尝试改动 source 字段被冻结拒绝（ESM 严格模式抛 TypeError），值不变", () => {
+    const r = defaultResult();
+    const attempt = () => {
+      (r.sources[0] as unknown as { checksum: string }).checksum = "sha256:tampered";
+    };
+    expect(attempt).toThrowError(TypeError); // 深冻结 → 严格模式赋值被拒
+    expect(r.sources[0].checksum).toBe("sha256:56077620224279fb9e398368f5253401cc02de07e866ec259a9603317230968f");
+  });
+
+  it("改动尝试之后的运行仍返回 pristine sources（跨运行无污染、fresh 副本）", () => {
+    const a = defaultResult();
+    expect(() => {
+      (a.sources[0] as unknown as { title: string }).title = "tampered";
+    }).toThrowError(TypeError);
+    const b = defaultResult();
+    expect(b.sources[0].title).not.toBe("tampered");
+    expect(b.sources).not.toBe(a.sources);
+    expect(b.sources[0]).not.toBe(a.sources[0]);
+  });
+
+  it("共享 durable 派生仍可读取冻结数组（withDerivedAuditMetadata 同构读取）", () => {
+    const r = defaultResult();
+    const read = r.sources.map((s) => ({ id: s.id, checksum: s.checksum }));
+    expect(read).toHaveLength(2);
+    expect(read[0].id).toBe(r.sources[0].id);
+  });
+});
+
+describe("WP-27 final — Blocker 4：workbenchDisplay 预格式化投影", () => {
+  it("display 提供资本结构 / 双路径 / 区间的 copy-safe 展示串与单位/期间/折现惯例", () => {
+    const r = defaultResult();
+    const d = r.workbenchDisplay;
+    expect(d.capitalStructure.currentPrice).toContain("52.95");
+    expect(d.capitalStructure.currentPrice).toContain("元/股");
+    expect(d.capitalStructure.currencyAndUnits).toContain("CNY");
+    expect(d.capitalStructure.periods).toContain("FY2026E");
+    expect(d.capitalStructure.discountConvention).toContain("mid-year");
+    expect(d.cycle.perShare).toContain(`${CYCLE_ANCHOR.toFixed(3)}`);
+    expect(d.paradigm.perShare).toContain(`${PARADIGM_ANCHOR.toFixed(3)}`);
+    expect(d.band.lower).toContain(`${CYCLE_ANCHOR.toFixed(3)}`);
+    expect(d.band.upper).toContain(`${PARADIGM_ANCHOR.toFixed(3)}`);
+    expect(d.band.rule).toBe("ordered-envelope-v1");
+    // 百分比换算在适配器完成（×100 后带 %）。
+    expect(d.cycle.wacc).toMatch(/^\d+\.\d{2}%$/);
+    expect(d.paradigm.g).toMatch(/^\d+\.\d{2}%$/);
+    expect(d.cycle.terminalShareOfEv).toMatch(/%$/);
+  });
+
+  it("display 随编辑值变化（现价/净负债编辑反映到展示串）", () => {
+    const r = computeCxmtWorkbench({ ...defaults(), shared_currentPrice: 60.5, shared_netDebt: 100 });
+    expect(r.workbenchDisplay.capitalStructure.currentPrice).toContain("60.50");
+    expect(r.workbenchDisplay.capitalStructure.netDebt).toContain("100.00");
+  });
+
+  it("display 对象 frozen；workbenchContext 与 display 同源（currentPrice 一致）", () => {
+    const r = defaultResult();
+    expect(Object.isFrozen(r.workbenchDisplay)).toBe(true);
+    expect(Object.isFrozen(r.workbenchDisplay.capitalStructure)).toBe(true);
+    expect(r.workbenchDisplay.capitalStructure.currentPrice).toContain(
+      r.workbenchContext.effectiveInput.currentPrice.toFixed(2),
+    );
+  });
+});
+
+describe("WP-27 final — Blocker 2：durable prepareRun 的稳定 SHARES_NOT_POSITIVE", () => {
+  it("prepareRun({shared_shares: 0}) → RunServiceError code=SHARES_NOT_POSITIVE（先于发布行检查）", async () => {
+    const { prepareRun, RunServiceError } = await import("@/lib/runs/service");
+    const inputs = { ...defaults(), shared_shares: 0 };
+    await expect(prepareRun({
+      model: cxmtDoubleBand,
+      rawInputs: inputs,
+      idempotencyKey: "cxmt-shares-0001",
+    })).rejects.toMatchObject({ code: "SHARES_NOT_POSITIVE", httpStatus: 422 });
+    try {
+      await prepareRun({ model: cxmtDoubleBand, rawInputs: inputs, idempotencyKey: "cxmt-shares-0002" });
+    } catch (e) {
+      expect(e).toBeInstanceOf(RunServiceError);
+      expect((e as InstanceType<typeof RunServiceError>).details?.join("; ")).toContain("shared_shares");
+    }
+  });
+
+  it("prepareRun({shared_shares: -5}) → 同一稳定 code；路径本地 WACC≤g 仍为 WACC_NOT_GREATER_THAN_G", async () => {
+    const { prepareRun } = await import("@/lib/runs/service");
+    await expect(prepareRun({
+      model: cxmtDoubleBand,
+      rawInputs: { ...defaults(), shared_shares: -5 },
+      idempotencyKey: "cxmt-shares-0003",
+    })).rejects.toMatchObject({ code: "SHARES_NOT_POSITIVE" });
+    await expect(prepareRun({
+      model: cxmtDoubleBand,
+      rawInputs: { ...defaults(), cycle_wacc: 0.05, cycle_g: 0.05 },
+      idempotencyKey: "cxmt-shares-0004",
+    })).rejects.toMatchObject({ code: "WACC_NOT_GREATER_THAN_G" });
   });
 });

@@ -55,9 +55,19 @@ describe("compute 路由 — cxmt fail-closed 边界（422）", () => {
     expect(json.code).toBe("WACC_NOT_GREATER_THAN_G");
   });
 
-  it("shares ≤ 0 → 422（单字段 min；跨字段 SHARES_NOT_POSITIVE 兜底）", async () => {
+  it("shares ≤ 0 → 422 稳定 code SHARES_NOT_POSITIVE（跨字段分发拥有关系）", async () => {
     const res = await post("cxmt-double-band", { ...cxmtDefaults(), shared_shares: 0 });
     expect(res.status).toBe(422);
+    const json = (await res.json()) as { code?: string; details?: string[] };
+    expect(json.code).toBe("SHARES_NOT_POSITIVE");
+    expect(json.details?.join("; ")).toContain("shared_shares");
+  });
+
+  it("shares < 0 → 同一稳定 code SHARES_NOT_POSITIVE（含负数）", async () => {
+    const res = await post("cxmt-double-band", { ...cxmtDefaults(), shared_shares: -3 });
+    expect(res.status).toBe(422);
+    const json = (await res.json()) as { code?: string };
+    expect(json.code).toBe("SHARES_NOT_POSITIVE");
   });
 
   it("适配器拒绝的错误类型（字符串数值）→ 422 而非 500", async () => {
@@ -95,5 +105,67 @@ describe("compute 路由 — cxmt fail-closed 边界（422）", () => {
     expect(res.status).toBe(200);
     const json = (await res.json()) as { result: { outputs: { per_share: number } } };
     expect(json.result.outputs.per_share).toBeCloseTo(57.212, 3);
+  });
+});
+
+function postRaw(modelId: string, body: Record<string, unknown>) {
+  const req = new Request(`http://x/api/models/${modelId}/compute`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return POST(req as never, { params: Promise.resolve({ modelId }) });
+}
+
+describe("compute 路由 — legacy envelope 兼容（Blocker 6）", () => {
+  beforeEach(() => delete process.env.RUN_PERSISTENCE_ENABLED);
+  afterEach(() => delete process.env.RUN_PERSISTENCE_ENABLED);
+
+  it("BLTH 平铺 payload + idempotencyKey/dataSnapshots → 剥离 envelope 后正常计算", async () => {
+    const res = await postRaw("blth-dcf", {
+      wacc: 0.1, g: 0.03, shares: 4.13,
+      idempotencyKey: "legacy-flat-0001", dataSnapshots: [],
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result: { outputs: { per_share: number } } };
+    expect(json.result.outputs.per_share).toBeCloseTo(57.212, 3);
+  });
+
+  it("Core 平铺 payload + idempotencyKey/dataSnapshots/context/parentRunId → 正常计算", async () => {
+    const res = await postRaw("valuation-model-core", {
+      idempotencyKey: "legacy-flat-0002", dataSnapshots: [],
+      context: { entityId: "valuation-model-core" }, parentRunId: null,
+      wacc: 0.1,
+    });
+    expect(res.status).toBe(200);
+  });
+
+  it("嵌套 payload.inputs → 只校验该对象（envelope key 不进入模型输入）", async () => {
+    const res = await postRaw("blth-dcf", {
+      inputs: { wacc: 0.1, g: 0.03, shares: 4.13 },
+      idempotencyKey: "legacy-nested-0003",
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result: { outputs: { per_share: number } } };
+    expect(json.result.outputs.per_share).toBeCloseTo(57.212, 3);
+  });
+
+  it("真正未知的模型 key 仍然 422（envelope 剥离不放松 fail-closed）", async () => {
+    const res = await postRaw("blth-dcf", {
+      wacc: 0.1, g: 0.03, shares: 4.13,
+      idempotencyKey: "legacy-flat-0004", mystery_key: 1,
+    });
+    expect(res.status).toBe(422);
+    const json = (await res.json()) as { code?: string; details?: string[] };
+    expect(json.code).toBe("INPUT_INVALID");
+    expect(json.details?.join("; ")).toContain("mystery_key: 未知字段");
+  });
+
+  it("cxmt 平铺 payload + envelope key → 预发布模型同样兼容（锚点不变）", async () => {
+    const res = await postRaw("cxmt-double-band", {
+      ...cxmtDefaults(), idempotencyKey: "legacy-flat-0005", dataSnapshots: [],
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result: { outputs: { cyclePerShare: number } } };
+    expect(json.result.outputs.cyclePerShare).toBeCloseTo(18.8925200630516, 12);
   });
 });
