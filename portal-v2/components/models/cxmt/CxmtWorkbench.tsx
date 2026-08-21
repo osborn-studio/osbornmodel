@@ -74,18 +74,18 @@ function PathCard({
   );
 }
 
-/** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示。 */
-function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
+/** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示（表头单位串来自 display 投影）。 */
+export function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
   return (
     <div className="overflow-x-auto" aria-label="双路径 FCFF 与 PV 序列">
       <table className="w-full min-w-[560px] text-left text-[11px]">
         <thead>
           <tr className="border-b" style={{ borderColor: "var(--border)" }}>
-            <th className="py-2 pr-3 font-semibold">期间</th>
-            <th className="py-2 pr-3 font-semibold">周期路径 FCFF（亿元）</th>
-            <th className="py-2 pr-3 font-semibold">周期路径 PV（亿元）</th>
-            <th className="py-2 pr-3 font-semibold">范式路径 FCFF（亿元）</th>
-            <th className="py-2 font-semibold">范式路径 PV（亿元）</th>
+            <th className="py-2 pr-3 font-semibold">{result.workbenchDisplay.series.periodHeader}</th>
+            <th className="py-2 pr-3 font-semibold">{result.workbenchDisplay.series.cycleFcffHeader}</th>
+            <th className="py-2 pr-3 font-semibold">{result.workbenchDisplay.series.cyclePvHeader}</th>
+            <th className="py-2 pr-3 font-semibold">{result.workbenchDisplay.series.paradigmFcffHeader}</th>
+            <th className="py-2 font-semibold">{result.workbenchDisplay.series.paradigmPvHeader}</th>
           </tr>
         </thead>
         <tbody className="num">
@@ -104,16 +104,20 @@ function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
   );
 }
 
-/** provenance / 资本结构 → EvidenceRecord（认识状态固定，UI 不得改标）。 */
+/**
+ * provenance / 资本结构 → EvidenceRecord（认识状态固定，UI 不得改标）。
+ * 单位/币种/期间全部读取 workbenchContext 回显（copy-safe），不自嵌常量。
+ */
 export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
+  const ctx = result.workbenchContext;
   return [
     {
       id: "cxmt-band-lower",
-      claim: `ordered-envelope-v1 区间下限 = ${fmt3(result.confirmedBand.lower)} 元/股（两条路径每股价值的排序小值）`,
-      value: `${fmt3(result.confirmedBand.lower)} 元/股`,
-      unit: "CNY/share",
-      currency: "CNY",
-      period: "FY2026E–FY2035E",
+      claim: `ordered-envelope-v1 区间下限 = ${fmt3(result.confirmedBand.lower)} ${ctx.unitPerShare}（两条路径每股价值的排序小值）`,
+      value: `${fmt3(result.confirmedBand.lower)} ${ctx.unitPerShare}`,
+      unit: ctx.unitPerShareEvidence,
+      currency: ctx.currency,
+      period: ctx.periodLabel,
       entityScope: "cxmt",
       epistemicStatus: "assumption" as const,
       sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
@@ -121,11 +125,11 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
     },
     {
       id: "cxmt-band-upper",
-      claim: `ordered-envelope-v1 区间上限 = ${fmt3(result.confirmedBand.upper)} 元/股（两条路径每股价值的排序大值）`,
-      value: `${fmt3(result.confirmedBand.upper)} 元/股`,
-      unit: "CNY/share",
-      currency: "CNY",
-      period: "FY2026E–FY2035E",
+      claim: `ordered-envelope-v1 区间上限 = ${fmt3(result.confirmedBand.upper)} ${ctx.unitPerShare}（两条路径每股价值的排序大值）`,
+      value: `${fmt3(result.confirmedBand.upper)} ${ctx.unitPerShare}`,
+      unit: ctx.unitPerShareEvidence,
+      currency: ctx.currency,
+      period: ctx.periodLabel,
       entityScope: "cxmt",
       epistemicStatus: "assumption" as const,
       sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
@@ -135,12 +139,18 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
 }
 
 export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenchResult; model: ModelMeta; version: VersionTuple }) {
+  // 审计上下文的币种/单位同样读取 workbenchContext 回显，不自嵌常量。
+  const auditContext = {
+    entityId: "cxmt-double-band",
+    currency: result.workbenchContext.currency,
+    unit: result.workbenchContext.unitPerShareEvidence,
+  };
   const envelope = toValuationRunResult({
     runId: "workbench-preview",
     model: model as Parameters<typeof toValuationRunResult>[0]["model"],
     result,
     version,
-    context: { entityId: "cxmt-double-band", currency: model.currency, unit: `${model.currency}/share` },
+    context: auditContext,
     extraChecks: result.checks,
     // 共享推导（WP-27 复审修复）：envelope 直接消费适配器 result.sources（由
     // 不可变 provenance 派生，深冻结；envelope 仅读取），durable 持久化的

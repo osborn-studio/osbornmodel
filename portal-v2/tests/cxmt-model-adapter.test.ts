@@ -171,8 +171,11 @@ describe("cxmt-double-band 适配器 — workbenchContext / sources / 安全限�
       for (const s of r.sources) {
         expect(s.accessScope).toBe("private-release");
         expect(s.locator).toContain("sha256 ");
-        expect(s.extractionScript).toBe("scripts/characterize-cxmt.mjs");
-        expect(s.extractionVersion).toBe("1.0.0");
+        expect(s.extraction.script).toBe("scripts/characterize-cxmt.mjs");
+        expect(s.extraction.version).toBe("1.0.0");
+        expect(s.canonical.location).toBe("skills/equity/auditable-valuation-workbench/assets/source/");
+        expect(s.canonical.fixtureKind).toBe("source-workbook-golden");
+        expect(s.canonical.schema).toBe("osborn.cxmt-double-band.characterization.v1");
       }
     }
     // fresh：两次运行返回独立数组/对象副本。
@@ -268,11 +271,13 @@ describe("WP-27 final — Blocker 3：显式 undefined 与键缺席的区分（h
 });
 
 describe("WP-27 final — Blocker 5：sources 每次运行 fresh 且深冻结", () => {
-  it("数组与每个 source 对象（含嵌套元数据字段所在对象）均 Object.isFrozen", () => {
+  it("数组与每个 source 对象（含嵌套 extraction/canonical 元数据对象）均 Object.isFrozen", () => {
     const r = defaultResult();
     expect(Object.isFrozen(r.sources)).toBe(true);
     for (const s of r.sources) {
       expect(Object.isFrozen(s)).toBe(true);
+      expect(Object.isFrozen(s.extraction)).toBe(true);
+      expect(Object.isFrozen(s.canonical)).toBe(true);
     }
   });
 
@@ -283,6 +288,25 @@ describe("WP-27 final — Blocker 5：sources 每次运行 fresh 且深冻结", 
     };
     expect(attempt).toThrowError(TypeError); // 深冻结 → 严格模式赋值被拒
     expect(r.sources[0].checksum).toBe("sha256:56077620224279fb9e398368f5253401cc02de07e866ec259a9603317230968f");
+  });
+
+  it("尝试改动嵌套元数据（extraction.script / canonical.location）同样被冻结拒绝", () => {
+    const r = defaultResult();
+    expect(() => {
+      (r.sources[0].extraction as unknown as { script: string }).script = "tampered.mjs";
+    }).toThrowError(TypeError);
+    expect(() => {
+      (r.sources[0].canonical as unknown as { location: string }).location = "tampered/";
+    }).toThrowError(TypeError);
+    expect(r.sources[0].extraction.script).toBe("scripts/characterize-cxmt.mjs");
+    expect(r.sources[0].canonical.location).toBe("skills/equity/auditable-valuation-workbench/assets/source/");
+  });
+
+  it("嵌套元数据对象跨运行 fresh（两次运行不共享同一嵌套对象身份）", () => {
+    const a = defaultResult();
+    const b = defaultResult();
+    expect(a.sources[0].extraction).not.toBe(b.sources[0].extraction);
+    expect(a.sources[0].canonical).not.toBe(b.sources[0].canonical);
   });
 
   it("改动尝试之后的运行仍返回 pristine sources（跨运行无污染、fresh 副本）", () => {
@@ -369,5 +393,56 @@ describe("WP-27 final — Blocker 2：durable prepareRun 的稳定 SHARES_NOT_PO
       rawInputs: { ...defaults(), cycle_wacc: 0.05, cycle_g: 0.05 },
       idempotencyKey: "cxmt-shares-0004",
     })).rejects.toMatchObject({ code: "WACC_NOT_GREATER_THAN_G" });
+  });
+});
+
+describe("WP-27 acceptance — context/display 全字段严格回显（UI/证据/审计唯一数据源）", () => {
+  it("workbenchContext 逐字段等于 canonical 常量/生效输入（含路径本地 WACC/g 原值）", () => {
+    const r = defaultResult();
+    const ctx = r.workbenchContext;
+    expect(ctx.cycleWacc).toBe(CXMT_DEFAULT_INPUTS.cycle.wacc);
+    expect(ctx.cycleG).toBe(CXMT_DEFAULT_INPUTS.cycle.g);
+    expect(ctx.paradigmWacc).toBe(CXMT_DEFAULT_INPUTS.paradigm.wacc);
+    expect(ctx.paradigmG).toBe(CXMT_DEFAULT_INPUTS.paradigm.g);
+    expect(ctx.currency).toBe(CXMT_DEFAULT_INPUTS.currency);
+    expect(ctx.unitFlow).toBe(CXMT_DEFAULT_INPUTS.unit_flow);
+    expect(ctx.unitShares).toBe(CXMT_DEFAULT_INPUTS.unit_shares);
+    expect(ctx.unitPerShare).toBe(CXMT_DEFAULT_INPUTS.unit_per_share);
+    expect(ctx.unitPerShareEvidence).toBe(`${CXMT_DEFAULT_INPUTS.currency}/share`);
+    expect([...ctx.periods]).toEqual([...CXMT_DEFAULT_INPUTS.periods]);
+    expect(ctx.periodLabel).toBe(`${CXMT_DEFAULT_INPUTS.periods[0]}–${CXMT_DEFAULT_INPUTS.periods[CXMT_DEFAULT_INPUTS.periods.length - 1]}`);
+    expect(ctx.discountConvention).toBe(CXMT_DEFAULT_INPUTS.discount_convention);
+  });
+
+  it("context 回显随编辑值变化（cycle_wacc / paradigm_g 编辑反映到 context 原值）", () => {
+    const r = computeCxmtWorkbench({ ...defaults(), cycle_wacc: 0.19, paradigm_g: 0.03 });
+    expect(r.workbenchContext.cycleWacc).toBe(0.19);
+    expect(r.workbenchContext.paradigmG).toBe(0.03);
+    expect(r.workbenchContext.paradigmWacc).toBe(CXMT_DEFAULT_INPUTS.paradigm.wacc);
+    // display 的路径 WACC/g 展示串与 context 原值同源（×100 换算在适配器完成）。
+    expect(r.workbenchDisplay.cycle.wacc).toBe(`${(0.19 * 100).toFixed(2)}%`);
+    expect(r.workbenchDisplay.paradigm.g).toBe(`${(0.03 * 100).toFixed(2)}%`);
+  });
+
+  it("display.series 表头单位串完全来自 context.unitFlow（FCFF/PV 单位不自嵌）", () => {
+    const r = defaultResult();
+    const s = r.workbenchDisplay.series;
+    expect(s.cycleFcffHeader).toBe(`周期路径 FCFF（${CXMT_DEFAULT_INPUTS.unit_flow}）`);
+    expect(s.cyclePvHeader).toBe(`周期路径 PV（${CXMT_DEFAULT_INPUTS.unit_flow}）`);
+    expect(s.paradigmFcffHeader).toBe(`范式路径 FCFF（${CXMT_DEFAULT_INPUTS.unit_flow}）`);
+    expect(s.paradigmPvHeader).toBe(`范式路径 PV（${CXMT_DEFAULT_INPUTS.unit_flow}）`);
+    expect(Object.isFrozen(s)).toBe(true);
+  });
+
+  it("display.capitalStructure 的币种/单位/期间/折现惯例展示串来自 context 字段", () => {
+    const r = defaultResult();
+    const ctx = r.workbenchContext;
+    const c = r.workbenchDisplay.capitalStructure;
+    expect(c.currencyAndUnits).toBe(`${ctx.currency} · ${ctx.unitFlow} / ${ctx.unitPerShare}`);
+    expect(c.periods).toBe(ctx.periods.join("、"));
+    expect(c.discountConvention).toContain(ctx.discountConvention);
+    expect(c.netDebt).toContain(ctx.unitFlow);
+    expect(c.shares).toContain(ctx.unitShares);
+    expect(c.currentPrice).toContain(ctx.unitPerShare);
   });
 });

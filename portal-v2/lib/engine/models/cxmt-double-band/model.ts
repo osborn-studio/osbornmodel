@@ -50,18 +50,30 @@ export class CxmtAdapterError extends Error {
   }
 }
 
-/** workbench 渲染上下文回显：UI 只渲染，不推导（frozen / copy-safe）。 */
+/**
+ * workbench 渲染上下文回显：UI 只渲染，不推导（frozen / copy-safe）。
+ * WP-27 acceptance：所有单位/币种/期间/折现惯例与路径本地 WACC/g 原值
+ * 都以直接字段提供——UI / 证据 / 审计助手只能从这里读取，不得自嵌常量。
+ */
 export interface CxmtWorkbenchContext {
   effectiveInput: {
     netDebt: number;
     shares: number;
     currentPrice: number;
   };
+  cycleWacc: number;
+  cycleG: number;
+  paradigmWacc: number;
+  paradigmG: number;
   currency: string;
   unitFlow: string;
   unitShares: string;
   unitPerShare: string;
+  /** 证据记录用的每股单位（如 "CNY/share"），适配器拼接，组件零拼装。 */
+  unitPerShareEvidence: string;
   periods: readonly string[];
+  /** 全部 canonical 期间的首尾标签（如 "FY2026E–FY2035E"）。 */
+  periodLabel: string;
   discountConvention: string;
 }
 
@@ -78,6 +90,14 @@ export interface CxmtWorkbenchDisplay {
     currencyAndUnits: string;
     discountConvention: string;
     periods: string;
+  };
+  /** 逐期间 FCFF/PV 表头（单位串来自 context，组件不自嵌单位常量）。 */
+  series: {
+    periodHeader: string;
+    cycleFcffHeader: string;
+    cyclePvHeader: string;
+    paradigmFcffHeader: string;
+    paradigmPvHeader: string;
   };
   cycle: CxmtPathDisplay;
   paradigm: CxmtPathDisplay;
@@ -100,8 +120,17 @@ export interface CxmtSourceReference {
   locator: string;
   checksum: string;
   accessScope: "private-release";
-  extractionScript: string;
-  extractionVersion: string;
+  /** 提取脚本元数据（嵌套，直接转录 provenance，不重算）。 */
+  extraction: {
+    script: string;
+    version: string;
+  };
+  /** canonical 位置与 fixture schema（嵌套，直接转录 provenance）。 */
+  canonical: {
+    location: string;
+    fixtureKind: string;
+    schema: string;
+  };
 }
 
 /** 引擎结果 + 适配器加性扩展（引擎字段逐字节不变）。 */
@@ -143,8 +172,15 @@ export function cxmtSourceReferences(): readonly CxmtSourceReference[] {
         locator: `${CXMT_PROVENANCE.canonicalLocation}${f.file} (sha256 ${f.sha256.slice(0, 16)}…)`,
         checksum: `sha256:${f.sha256}`,
         accessScope: "private-release" as const,
-        extractionScript: CXMT_PROVENANCE.extractionScript,
-        extractionVersion: CXMT_PROVENANCE.extractionVersion,
+        extraction: Object.freeze({
+          script: CXMT_PROVENANCE.extractionScript,
+          version: CXMT_PROVENANCE.extractionVersion,
+        }),
+        canonical: Object.freeze({
+          location: CXMT_PROVENANCE.canonicalLocation,
+          fixtureKind: CXMT_PROVENANCE.fixture_kind,
+          schema: CXMT_PROVENANCE.schema,
+        }),
       }),
     ),
   );
@@ -160,11 +196,17 @@ export function cxmtWorkbenchContext(
       shares: nested.shared.shares,
       currentPrice: nested.shared.currentPrice ?? 0,
     }),
+    cycleWacc: nested.cycle.wacc,
+    cycleG: nested.cycle.g,
+    paradigmWacc: nested.paradigm.wacc,
+    paradigmG: nested.paradigm.g,
     currency: CXMT_CANONICAL_UNITS.currency,
     unitFlow: CXMT_CANONICAL_UNITS.unit_flow,
     unitShares: CXMT_CANONICAL_UNITS.unit_shares,
     unitPerShare: CXMT_CANONICAL_UNITS.unit_per_share,
+    unitPerShareEvidence: `${CXMT_CANONICAL_UNITS.currency}/share`,
     periods: Object.freeze([...nested.periods]),
+    periodLabel: `${nested.periods[0]}–${nested.periods[nested.periods.length - 1]}`,
     discountConvention: nested.discount_convention,
   });
 }
@@ -197,6 +239,13 @@ export function cxmtWorkbenchDisplay(
       currencyAndUnits: `${context.currency} · ${context.unitFlow} / ${context.unitPerShare}`,
       discountConvention: `${context.discountConvention}（终值按第 n 期）`,
       periods: context.periods.join("、"),
+    }),
+    series: Object.freeze({
+      periodHeader: "期间",
+      cycleFcffHeader: `周期路径 FCFF（${context.unitFlow}）`,
+      cyclePvHeader: `周期路径 PV（${context.unitFlow}）`,
+      paradigmFcffHeader: `范式路径 FCFF（${context.unitFlow}）`,
+      paradigmPvHeader: `范式路径 PV（${context.unitFlow}）`,
     }),
     cycle: Object.freeze(path(
       result.outputs.cyclePerShare, result.outputs.cycleEnterpriseValue,
@@ -329,19 +378,19 @@ export function crossValidateCxmtInputs(inputs: Inputs): CxmtCrossFieldViolation
 }
 
 const inputs: InputField[] = [
-  // 共享资本结构（两条路径共用）
-  { key: "shared_netDebt", label: "净负债", type: "number", unit: "亿元", default: d.shared.netDebt, group: "共享资本结构", help: "EV→股权价值的净负债扣减（两条路径共用）", min: -100000, max: 100000 },
+  // 共享资本结构（两条路径共用）；单位串一律取 canonical 常量，不自嵌字面量。
+  { key: "shared_netDebt", label: "净负债", type: "number", unit: CXMT_CANONICAL_UNITS.unit_flow, default: d.shared.netDebt, group: "共享资本结构", help: "EV→股权价值的净负债扣减（两条路径共用）", min: -100000, max: 100000 },
   // WP-27 final（Blocker 2）：不设单字段 min——shared_shares ≤ 0 必须穿过
   // 单字段 schema，由跨字段分发（crossValidateCxmtInputs）统一返回稳定
   // code SHARES_NOT_POSITIVE（legacy compute 与 durable prepareRun 同一语义）。
-  { key: "shared_shares", label: "总股本", type: "number", unit: "亿股", default: d.shared.shares, group: "共享资本结构", max: 100000 },
-  { key: "shared_currentPrice", label: "现价", type: "number", unit: "元/股", default: d.shared.currentPrice ?? 0, group: "共享资本结构", min: 0, max: 1000000 },
+  { key: "shared_shares", label: "总股本", type: "number", unit: CXMT_CANONICAL_UNITS.unit_shares, default: d.shared.shares, group: "共享资本结构", max: 100000 },
+  { key: "shared_currentPrice", label: "现价", type: "number", unit: CXMT_CANONICAL_UNITS.unit_per_share, default: d.shared.currentPrice ?? 0, group: "共享资本结构", min: 0, max: 1000000 },
 
   // 周期路径（DCF_Valuation 行系）
   { key: "cycle_wacc", label: "周期路径 WACC", type: "percent", default: d.cycle.wacc, group: "周期路径（DCF_Valuation）", help: "本路径必填折现率；路径本地，无跨路径回落", min: 0.001, max: 0.5 },
   { key: "cycle_g", label: "周期路径永续增长 g", type: "percent", default: d.cycle.g, group: "周期路径（DCF_Valuation）", min: 0, max: 0.45 },
   { key: "cycle_fcffScale", label: "周期 FCFF 缩放", type: "number", unit: "x", default: d.cycle.fcffScale ?? 1, group: "周期路径（DCF_Valuation）", help: "同时缩放显式 FCFF 序列与归一化终值 FCFF", min: 0, max: 10 },
-  { key: "cycle_terminalNormalizedFcff", label: "归一化终值 FCFF", type: "number", unit: "亿元", default: d.cycle.terminalNormalizedFcff, group: "周期路径（DCF_Valuation）", min: -100000, max: 1000000 },
+  { key: "cycle_terminalNormalizedFcff", label: "归一化终值 FCFF", type: "number", unit: CXMT_CANONICAL_UNITS.unit_flow, default: d.cycle.terminalNormalizedFcff, group: "周期路径（DCF_Valuation）", min: -100000, max: 1000000 },
 
   // 范式路径（Paradigm_Band 行系）
   { key: "paradigm_wacc", label: "范式路径 WACC", type: "percent", default: d.paradigm.wacc, group: "范式路径（Paradigm_Band）", help: "本路径必填折现率；路径本地，无跨路径回落", min: 0.001, max: 0.5 },
@@ -381,9 +430,9 @@ export function computeCxmtWorkbench(inputs: Inputs): CxmtWorkbenchResult {
 export const cxmtDoubleBand: ModelDefinition = {
   id: "cxmt-double-band",
   name: "长鑫存储 双区间估值（CXMT V7.4）",
-  currency: "CNY",
+  currency: CXMT_CANONICAL_UNITS.currency,
   description:
-    "cxmt-double-band 双路径 DCF：周期路径（DCF_Valuation 显式 FCFF + Gordon 终值）与范式路径（Paradigm_Band 收入驱动自建 FCFF + 终值毛利率调整 + 少数股东扣减）严格独立，各自持有路径本地 WACC/g；汇总层只做 ordered-envelope-v1 排序包络，禁止隐藏加权平均。金额单位：亿元（CNY），每股价值：元/股。",
+    `cxmt-double-band 双路径 DCF：周期路径（DCF_Valuation 显式 FCFF + Gordon 终值）与范式路径（Paradigm_Band 收入驱动自建 FCFF + 终值毛利率调整 + 少数股东扣减）严格独立，各自持有路径本地 WACC/g；汇总层只做 ordered-envelope-v1 排序包络，禁止隐藏加权平均。金额单位：${CXMT_CANONICAL_UNITS.unit_flow}（${CXMT_CANONICAL_UNITS.currency}），每股价值：${CXMT_CANONICAL_UNITS.unit_per_share}。`,
   inputs,
   outputs,
   compute: computeCxmtWorkbench,

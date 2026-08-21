@@ -1,9 +1,12 @@
-// WP-27 final（Blocker 1）：全局 flag 打开时预发布模型的 compute 行为。
+// WP-27 final（Blocker 1）+ acceptance：全局 flag 打开时预发布模型的 compute 行为。
 //  - RUN_PERSISTENCE_ENABLED=true 且 cxmt-double-band 无活动发布行 → 走已验证
-//    非 durable 计算路径成功：黄金锚点逐位返回、无 runId、绝不调用 durable
-//    store/service（executeDurableRun 一次都不被调）；
+//    非 durable 计算路径成功：整个 route result 与
+//    computeCxmtWorkbench(default flat inputs) 深度相等（全 IEEE-754 位隐式
+//    断言，不用 toBeCloseTo/取整 fixture）、无 runId、不声称发布版本、
+//    durable 依赖（consumeRunRateLimit / serverRunStore / executeDurableRun）
+//    一次都不被调用；
 //  - 已发布模型（valuation-model-core / blth-dcf）在 flag 打开时保留 durable
-//    升级行为（executeDurableRun 被调用，响应携带 runId）。
+//    升级行为（三项 durable 依赖全部被调用，响应携带 runId）。
 
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
@@ -21,10 +24,12 @@ vi.mock("@/lib/runs/service", async (o) => {
 });
 
 import { executeDurableRun } from "@/lib/runs/service";
+import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
 import { POST } from "@/app/api/models/[modelId]/compute/route";
 import { initialValues } from "@/lib/models/workbench/logic";
 import { getModel } from "@/lib/engine/registry";
 import { getActiveRelease } from "@/lib/engine/versions";
+import { computeCxmtWorkbench } from "@/lib/engine/models/cxmt-double-band/model";
 
 function post(modelId: string, inputs: Record<string, unknown>) {
   const req = new Request(`http://x/api/models/${modelId}/compute`, {
@@ -46,25 +51,37 @@ describe("compute 路由 — 全局 flag 打开时的预发布 durable 门控", 
     expect(getModel("cxmt-double-band")!.version).toBeUndefined();
   });
 
-  it("cxmt：黄金锚点逐位返回、无 runId、durable service 零调用", async () => {
-    const res = await post("cxmt-double-band", initialValues(getModel("cxmt-double-band")!.inputs));
+  it("cxmt：route result 与 computeCxmtWorkbench(default flat inputs) 深度相等（全 IEEE-754 位）", async () => {
+    const flatDefaults = initialValues(getModel("cxmt-double-band")!.inputs);
+    const expected = computeCxmtWorkbench(flatDefaults);
+    const res = await post("cxmt-double-band", flatDefaults);
     expect(res.status).toBe(200);
     const json = (await res.json()) as {
-      result: { outputs: { cyclePerShare: number; paradigmPerShare: number } };
+      result: Record<string, unknown>;
       modelVersion: unknown;
       runId?: unknown;
       createdAt?: unknown;
       provenanceStatus?: unknown;
     };
-    expect(json.result.outputs.cyclePerShare).toBeCloseTo(18.8925200630516, 12);
-    expect(json.result.outputs.paradigmPerShare).toBeCloseTo(24.2112032700109, 12);
+    // 深度相等：整个 result（含全部嵌套 outputs/cashflow/checks/audit 回显）
+    // 逐字段、逐 IEEE-754 位与直接引擎调用一致——不使用容差比较。
+    expect(json.result).toEqual(expected);
+    // 预发布不声称 durable 运行或发布版本。
     expect(json.runId).toBeUndefined();
     expect(json.createdAt).toBeUndefined();
     expect(json.provenanceStatus).toBeUndefined();
+    expect(json.modelVersion).toBeNull(); // registry 未登记发布行 → version 缺席
+  });
+
+  it("cxmt：三项 durable 依赖零调用（rate limit / run store / durable service）", async () => {
+    const flatDefaults = initialValues(getModel("cxmt-double-band")!.inputs);
+    await post("cxmt-double-band", flatDefaults);
+    expect(consumeRunRateLimit).not.toHaveBeenCalled();
+    expect(serverRunStore).not.toHaveBeenCalled();
     expect(executeDurableRun).not.toHaveBeenCalled();
   });
 
-  it("已发布 core：flag=true 保留 durable 升级（executeDurableRun 被调用且返回 runId）", async () => {
+  it("已发布 core：flag=true 保留 durable 升级（全部 durable 依赖被调用且返回 runId）", async () => {
     const core = getModel("valuation-model-core")!;
     const release = getActiveRelease("valuation-model-core");
     expect(release).toBeDefined();
@@ -78,10 +95,12 @@ describe("compute 路由 — 全局 flag 打开时的预发布 durable 门控", 
     expect(res.status).toBe(200);
     const json = (await res.json()) as { runId?: string };
     expect(json.runId).toBe("run-core-1");
+    expect(consumeRunRateLimit).toHaveBeenCalledTimes(1);
+    expect(serverRunStore).toHaveBeenCalledTimes(1);
     expect(executeDurableRun).toHaveBeenCalledTimes(1);
   });
 
-  it("已发布 blth：flag=true 保留 durable 升级", async () => {
+  it("已发布 blth：flag=true 保留 durable 升级（全部 durable 依赖被调用）", async () => {
     const blth = getModel("blth-dcf")!;
     const release = getActiveRelease("blth-dcf");
     expect(blth.version).toBe(release!.version);
@@ -94,6 +113,8 @@ describe("compute 路由 — 全局 flag 打开时的预发布 durable 门控", 
     expect(res.status).toBe(200);
     const json = (await res.json()) as { runId?: string };
     expect(json.runId).toBe("run-blth-1");
+    expect(consumeRunRateLimit).toHaveBeenCalledTimes(1);
+    expect(serverRunStore).toHaveBeenCalledTimes(1);
     expect(executeDurableRun).toHaveBeenCalledTimes(1);
   });
 });

@@ -47,8 +47,9 @@ export async function POST(
 
   // WP-27 final（Blocker 6）：legacy envelope 兼容——平铺 body 中受支持的
   // envelope key（幂等键 / 数据快照 / skill 运行元数据字段，与 durable 路由
-  // /runs 的 payload 语义一致）在未知 key 检查与校验之前剥离；未知 key 拒绝
-  // 只针对模型真实输入字段。payload.inputs 存在时校验该对象本身。
+  // /runs 的 payload 语义一致，即 SkillRunMetadata 已支持的全部 key）在未知
+  // key 检查与校验之前剥离；未知 key 拒绝只针对模型真实输入字段。
+  // payload.inputs 存在时校验该对象本身（envelope key 不允许出现在嵌套 inputs 内）。
   const ENVELOPE_KEYS = new Set([
     "idempotencyKey",
     "dataSnapshots",
@@ -58,6 +59,9 @@ export async function POST(
     "runtimeKind",
     "versionTuple",
     "workflowRevision",
+    "checks",
+    "warnings",
+    "sourceReferences",
   ]);
   const nestedInputs = payload.inputs;
   const inputs: Record<string, unknown> = nestedInputs !== undefined

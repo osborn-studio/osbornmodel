@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement } from "react";
 
-import { CxmtAuditView } from "@/components/models/cxmt/CxmtWorkbench";
+import { CxmtAuditView, cxmtEvidence, SeriesTable } from "@/components/models/cxmt/CxmtWorkbench";
 import { computeCxmtWorkbench } from "@/lib/engine/models/cxmt-double-band/model";
 import { cxmtDoubleBand } from "@/lib/engine/models/cxmt-double-band/model";
 import { initialValues } from "@/lib/models/workbench/logic";
@@ -52,6 +52,12 @@ describe("CxmtWorkbench — 零算术源扫描", () => {
   it("模板插值内部（${...}）不包含任何算术运算符", () => {
     for (const m of SOURCE.matchAll(/\$\{([^}]*)\}/g)) {
       expect(m[1], `插值 \${${m[1]}} 不得含算术`).not.toMatch(/\d\s*[-+*/%]|[*%]/);
+    }
+  });
+
+  it("源码不自嵌任何单位/币种/期间/折现惯例数据值（全部来自 context/display 回显）", () => {
+    for (const banned of ["CNY", "亿元", "亿股", "元/股", "FY20", "mid-year", "CNY/share"]) {
+      expect(SOURCE, `CxmtWorkbench.tsx 不得包含数据值字面量 ${banned}`).not.toContain(banned);
     }
   });
 });
@@ -97,5 +103,28 @@ describe("CxmtWorkbench — 渲染上下文断言（全部来自 echo/display �
     );
     expect(adapterSource).toContain("n * 100");
     expect(SOURCE).not.toContain("n * 100");
+  });
+
+  it("FCFF/PV 序列表头从 display.series 渲染（单位串不自嵌）", () => {
+    const result = computeCxmtWorkbench(initialValues(cxmtDoubleBand.inputs));
+    // 序列表在非活动 tab 内，直接渲染 SeriesTable 验证表头来自 display 投影。
+    const html = renderToStaticMarkup(<SeriesTable result={result} />);
+    expect(html).toContain(result.workbenchDisplay.series.cycleFcffHeader);
+    expect(html).toContain(result.workbenchDisplay.series.cyclePvHeader);
+    expect(html).toContain(result.workbenchDisplay.series.paradigmFcffHeader);
+    expect(html).toContain(result.workbenchDisplay.series.paradigmPvHeader);
+    expect(html).toContain(result.workbenchDisplay.series.periodHeader);
+  });
+
+  it("EvidenceRecord 的 unit/currency/period 来自 workbenchContext 回显", () => {
+    const result = computeCxmtWorkbench(initialValues(cxmtDoubleBand.inputs));
+    const evidence = cxmtEvidence(result);
+    expect(evidence).toHaveLength(2);
+    for (const e of evidence) {
+      expect(e.unit).toBe(result.workbenchContext.unitPerShareEvidence);
+      expect(e.currency).toBe(result.workbenchContext.currency);
+      expect(e.period).toBe(result.workbenchContext.periodLabel);
+      expect(e.claim).toContain(result.workbenchContext.unitPerShare);
+    }
   });
 });
