@@ -93,6 +93,10 @@ class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
   async applyTransition(): Promise<never> {
     throw new Error("not used in create integration test");
   }
+
+  async listRuns(): Promise<never[]> {
+    throw new Error("not used in create integration test");
+  }
 }
 
 function twoUuidGenerator(): () => string {

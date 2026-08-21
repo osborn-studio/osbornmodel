@@ -25,6 +25,28 @@ export interface StoredBuffettWorkflowRun {
   updatedAt: string;
 }
 
+/**
+ * WP-30/31/33：owner 列表摘要 DTO（安全投影，绝不包含 request hash /
+ * idempotency key / 私有证据正文）。仅服务端从已解码 state 提炼展示字段。
+ */
+export interface BuffettRunSummary {
+  runId: string;
+  skillId: string;
+  phase: BuffettRunState["phase"];
+  revision: number;
+  reportStatus: BuffettRunState["reportStatus"];
+  entityId: string | null;
+  entityName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BuffettRunListQuery {
+  ownerId: string;
+  /** 1-25 的严格整数（HTTP 层 fail-closed）。 */
+  limit: number;
+}
+
 export interface CreateBuffettRunCommand {
   ownerId: string;
   /** 服务端生成的 runId（UUID）；与 state.runId 一致（RPC postcondition）。 */
@@ -74,6 +96,8 @@ export interface BuffettWorkflowStore {
   getRun(ownerId: string, runId: string): Promise<StoredBuffettWorkflowRun | null>;
   createRun(command: CreateBuffettRunCommand): Promise<StoredBuffettWorkflowRun>;
   applyTransition(command: TransitionBuffettCommand): Promise<BuffettTransitionCommit>;
+  /** owner-scoped 列表：按 updatedAt/id 稳定倒序返回安全摘要（WP-30/31/33）。 */
+  listRuns(query: BuffettRunListQuery): Promise<BuffettRunSummary[]>;
 }
 
 export type BuffettStoreErrorKind =
@@ -90,6 +114,32 @@ export class BuffettStoreError extends Error {
     super(message);
     this.name = "BuffettStoreError";
   }
+}
+
+// ─── 列表摘要投影（fail-closed；生产适配器与测试共用） ────────────────────────
+
+/**
+ * 存储行 → 安全摘要 DTO：state 必须通过完整内核契约（fail-closed，畸形行
+ * 绝不进入列表）；只输出展示字段，剥离 request hash / idempotency / 证据正文。
+ */
+export function toBuffettRunSummary(run: StoredBuffettWorkflowRun): BuffettRunSummary {
+  if (!isValidBuffettRunStateShape(run.state)) {
+    throw new BuffettStoreError("DATABASE", "workflow run 行 state 非法（listRuns fail-closed）");
+  }
+  if (run.id !== run.state.runId || run.revision !== run.state.revision) {
+    throw new BuffettStoreError("DATABASE", "workflow run 行身份/revision 与 state 不一致（listRuns fail-closed）");
+  }
+  return {
+    runId: run.id,
+    skillId: run.skillId,
+    phase: run.state.phase,
+    revision: run.revision,
+    reportStatus: run.state.reportStatus,
+    entityId: run.state.subject?.entityId ?? null,
+    entityName: run.state.subject?.entityName ?? null,
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+  };
 }
 
 // ─── 转移 RPC 结果的 fail-closed 校验（生产适配器与测试共用） ────────────────

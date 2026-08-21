@@ -26,6 +26,8 @@ const BUFFETT_RATE_LIMITS = {
   create: { action: "submit", limit: 10, windowSeconds: 60 },
   detail: { action: "detail", limit: 120, windowSeconds: 60 },
   transition: { action: "replay", limit: 30, windowSeconds: 60 },
+  // WP-30/31/33：owner 列表专用原子限流（独立阈值，action 白名单内的 "list"）。
+  list: { action: "list", limit: 30, windowSeconds: 60 },
 } as const;
 
 export type BuffettRateAction = keyof typeof BUFFETT_RATE_LIMITS;

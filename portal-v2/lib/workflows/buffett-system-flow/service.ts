@@ -27,6 +27,7 @@ import {
 import { applyBuffettTransition, createBuffettRun } from "./reducer";
 import {
   BuffettStoreError,
+  type BuffettRunSummary,
   type BuffettTransitionCommit,
   type BuffettWorkflowStore,
   type StoredBuffettWorkflowRun,
@@ -513,8 +514,7 @@ export async function createBuffettWorkflowRun(input: {
   };
 }
 
-/** owner-scoped 读取：跨 owner 与不存在不可区分（RUN_NOT_FOUND）。 */
-export async function getBuffettWorkflowRun(input: {
+/** owner-scoped 读取：跨 owner 与不存在不可区分（RUN_NOT_FOUND）。 */export async function getBuffettWorkflowRun(input: {
   store: BuffettWorkflowStore;
   ownerId: string;
   runId: string;
@@ -638,4 +638,27 @@ export async function transitionBuffettWorkflowRun(input: {
     revision: commit.revision,
     deduplicated: commit.deduplicated,
   };
+}
+
+/**
+ * WP-30/31/33：owner-scoped 列表（安全摘要 DTO）。limit 在 HTTP 层之外再次
+ * fail-closed 校验（1-25 整数）；存储错误统一映射 STORE_UNAVAILABLE（503）。
+ * 绝不返回 request hash / idempotency key / 私有证据正文。
+ */
+export async function listBuffettWorkflowRuns(input: {
+  store: BuffettWorkflowStore;
+  ownerId: string;
+  limit: number;
+}): Promise<BuffettRunSummary[]> {
+  if (typeof input.ownerId !== "string" || input.ownerId.trim() === "") {
+    throw new BuffettServiceError("INVALID_REQUEST", "ownerId 必须由服务端会话派生");
+  }
+  if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 25) {
+    throw new BuffettServiceError("INVALID_REQUEST", "limit 必须为 1-25 的整数");
+  }
+  try {
+    return await input.store.listRuns({ ownerId: input.ownerId, limit: input.limit });
+  } catch (error) {
+    wrapStoreError(error);
+  }
 }

@@ -1,6 +1,10 @@
 // Maps an OSBORN Studio Skill Hub skill id to its live tool route inside this portal.
 export const HUB_ROUTE: Record<string, string> = {
   "equity.auditable-valuation-workbench": "/valuation-workbench",
+  // WP-30/31/33：补齐四个原子估值 Skill 的 Hub 深链映射（与 playground registry
+  // 的 route 单一来源一致）。
+  "investment.buffett-system-flow": "/playground/buffett-system-flow",
+  "equity.cxmt-double-band": "/models/cxmt-double-band",
   "re.mixeduse-dev-underwriting": "/models/msm",
   "re.income-hold-underwriting": "/models/income-hold",
   "re.logistics-dev-underwriting": "/models/logistics-dev-core",

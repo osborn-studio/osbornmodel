@@ -20,6 +20,9 @@ import {
 } from "@/lib/workflows/buffett-system-flow/service";
 import {
   BuffettStoreError,
+  toBuffettRunSummary,
+  type BuffettRunListQuery,
+  type BuffettRunSummary,
   type BuffettTransitionCommit,
   type BuffettWorkflowStore,
   type CreateBuffettRunCommand,
@@ -163,6 +166,15 @@ class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
     this.runs.set(row.id, row);
     this.byIdempotency.set(scoped, row.id);
     return this.clone(row);
+  }
+
+  async listRuns(query: BuffettRunListQuery): Promise<BuffettRunSummary[]> {
+    this.track("listRuns");
+    return [...this.runs.values()]
+      .filter((run) => run.ownerId === query.ownerId && run.workflowId === "buffett-system-flow")
+      .sort((a, b) => (a.updatedAt === b.updatedAt ? (a.id < b.id ? 1 : -1) : a.updatedAt < b.updatedAt ? 1 : -1))
+      .slice(0, query.limit)
+      .map((run) => toBuffettRunSummary(this.clone(run)));
   }
 
   /**

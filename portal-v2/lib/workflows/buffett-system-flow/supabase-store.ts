@@ -8,6 +8,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BuffettStoreError,
   parseBuffettTransitionCommit,
+  toBuffettRunSummary,
+  type BuffettRunSummary,
+  type BuffettRunListQuery,
   type BuffettTransitionCommit,
   type BuffettWorkflowStore,
   type StoredBuffettWorkflowRun,
@@ -137,5 +140,44 @@ export class SupabaseBuffettWorkflowStore implements BuffettWorkflowStore {
       .maybeSingle();
     if (error || !data) throw storeError("reRead", error);
     return toStored(data as unknown as WorkflowRunRow);
+  }
+
+
+  /**
+   * WP-30/31/33：owner-scoped 列表。查询先以 user_id + workflow_id 过滤，再
+   * order(updated_at desc, id desc) + limit；每行 state 经完整内核契约解码，
+   * 畸形行 fail-closed 抛 DATABASE（整批拒绝，绝不返回部分/改写数据）。
+   */
+  async listRuns(query: BuffettRunListQuery): Promise<BuffettRunSummary[]> {
+    const { data, error } = await this.client
+      .from("workflow_runs")
+      .select("id,user_id,workflow_id,skill_id,state,revision,created_at,updated_at")
+      .eq("user_id", query.ownerId)
+      .eq("workflow_id", "buffett-system-flow")
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(query.limit);
+    if (error) throw storeError("listRuns", error);
+    if (!Array.isArray(data)) {
+      throw storeError("listRuns", { message: "non-array result set" });
+    }
+    return data.map((row) => {
+      const raw = row as unknown as Omit<WorkflowRunRow,
+        "version_tuple" | "input_schema_version" | "idempotency_key" | "request_hash">;
+      return toBuffettRunSummary({
+        id: raw.id,
+        ownerId: raw.user_id,
+        workflowId: raw.workflow_id,
+        skillId: raw.skill_id,
+        versionTuple: {} as VersionTuple,
+        inputSchemaVersion: "",
+        idempotencyKey: "",
+        requestHash: "",
+        state: raw.state,
+        revision: Number(raw.revision),
+        createdAt: raw.created_at,
+        updatedAt: raw.updated_at,
+      });
+    });
   }
 }
