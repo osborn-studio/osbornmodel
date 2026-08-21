@@ -74,13 +74,48 @@ function PathCard({
   );
 }
 
+/**
+ * 审计上下文构建（pure helper）：toValuationRunResult 消费的 context 只能
+ * 由此函数从适配器回显的 workbenchContext 派生；组件不得内联拼装，杜绝
+ * 硬编码实体身份/币种/单位。
+ */
+export function buildCxmtAuditContext(result: CxmtWorkbenchResult): {
+  entityId: string;
+  currency: string;
+  unit: string;
+} {
+  return {
+    entityId: result.workbenchContext.entityId,
+    currency: result.workbenchContext.currency,
+    unit: result.workbenchContext.unitPerShareEvidence,
+  };
+}
+
 /** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示（表头单位串来自 display 投影）。 */
 export function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
   // 期间标签唯一来源：workbenchContext.periods（copy-safe），按行位索引；
-  // 永不回退 row.label；长度不匹配时显式占位（fail-closed 可见，不隐藏）。
+  // 永不回退 row.label。periods 与 cashflow 行数必须严格相等：任一方向
+  // （更短或更长）的不匹配都 fail-closed——渲染显式可访问告警并抑制表格，
+  // 绝不忽略多余期间、绝不回退引擎行标签。
   const periodLabels: readonly string[] = result.workbenchContext.periods;
-  const periodAt = (index: number): string =>
-    index >= 0 && index < periodLabels.length ? periodLabels[index] : "—（workbenchContext.periods 缺失该行期间）";
+  if (periodLabels.length !== result.cashflow.length) {
+    return (
+      <div
+        role="alert"
+        aria-label="workbenchContext.periods 与 cashflow 行数不一致"
+        className="rounded-2xl p-4"
+        style={{ border: "1px solid #d33", background: "#fdf0f0" }}
+        data-periods-length={periodLabels.length}
+        data-cashflow-length={result.cashflow.length}
+      >
+        <p className="text-[12px] font-semibold">期间序列不匹配（fail-closed，表格已抑制）</p>
+        <p className="mt-1 text-[12px] leading-5">
+          workbenchContext.periods 长度（{periodLabels.length}）与 cashflow 行数（{result.cashflow.length}）不一致；
+          序列表已抑制渲染，不回退引擎行标签，也不忽略任何期间。
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="overflow-x-auto" aria-label="双路径 FCFF 与 PV 序列">
       <table className="w-full min-w-[560px] text-left text-[11px]">
@@ -96,7 +131,7 @@ export function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
         <tbody className="num">
           {result.cashflow.map((row, index) => (
             <tr key={String(row.date)} className="border-b" style={{ borderColor: "var(--border)" }}>
-              <td className="py-1.5 pr-3">{periodAt(index)}</td>
+              <td className="py-1.5 pr-3">{periodLabels[index]}</td>
               <td className="py-1.5 pr-3">{fmt2(row.cycleFcff)}</td>
               <td className="py-1.5 pr-3">{fmt2(row.cyclePv)}</td>
               <td className="py-1.5 pr-3">{fmt2(row.paradigmFcff)}</td>
@@ -144,12 +179,9 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
 }
 
 export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenchResult; model: ModelMeta; version: VersionTuple }) {
-  // 审计上下文的实体身份/币种/单位同样读取 workbenchContext 回显，不自嵌常量。
-  const auditContext = {
-    entityId: result.workbenchContext.entityId,
-    currency: result.workbenchContext.currency,
-    unit: result.workbenchContext.unitPerShareEvidence,
-  };
+  // 审计上下文唯一来源：buildCxmtAuditContext（pure helper，读取回显的
+  // workbenchContext），不自嵌常量。
+  const auditContext = buildCxmtAuditContext(result);
   const envelope = toValuationRunResult({
     runId: "workbench-preview",
     model: model as Parameters<typeof toValuationRunResult>[0]["model"],
