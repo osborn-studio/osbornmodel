@@ -57,11 +57,28 @@ function coalesceFalse(b: boolean | null): boolean {
   return b === true;
 }
 
-/** `c ->> 'key'`：元素必须是 object 且该键是非空 JSON string，否则 SQL NULL。 */
+/** `c -> 'key'`：元素必须是 object，否则 SQL NULL（键缺失 → SQL NULL）。 */
+function jsonbGet(el: Json, key: string): Json | undefined {
+  if (typeof el !== "object" || el === null || Array.isArray(el)) return undefined;
+  const v = (el as JsonObject)[key];
+  return v === undefined ? undefined : v;
+}
+
+/**
+ * `c ->> 'key'`：忠实镜像 PostgreSQL 的文本强转 —— object/array 值与
+ * 元素非 object 时为 SQL NULL；string 原样；boolean → 'true'/'false'；
+ * number → 其 JSON 数字文本（1 → '1'，1.5 → '1.5'）。正是这个强转使得
+ * JSON boolean skillId true 会与 skill_id = 'true' 比较相等，因此 SQL 在
+ * 任何文本比较前都用 jsonb_typeof(...) = 'string' 守卫（见下方元素级守卫）。
+ */
 function jsonbText(el: Json, key: string): string | null {
   if (typeof el !== "object" || el === null || Array.isArray(el)) return null;
   const v = (el as JsonObject)[key];
-  return typeof v === "string" ? v : null;
+  if (v === undefined || v === null) return null;
+  if (typeof v === "string") return v;
+  if (typeof v === "boolean") return v ? "true" : "false";
+  if (typeof v === "number") return String(v);
+  return null; // object / array
 }
 
 /** 模拟 model_runs 全表（按 id），供 replay 继承查询。 */
@@ -197,6 +214,21 @@ export function simulateHandoffTrigger(
   if (!coalesceFalse((selectedRaw as Json[]).includes(v_skill_id as Json))) return reject();
 
   const children = childRunsRaw as Json[];
+  // 元素级类型守卫（镜像 SQL `jsonb_typeof(c) is distinct from 'object'` +
+  // 三个字段 `= 'string'`）：`->>` 会把 boolean/number 强转成文本，必须在
+  // 任何文本比较前失闭 —— 标量条目与缺失/null/boolean/number/object/array
+  // 字段一律同一 generic 拒绝，可强转的畸形记录无法进入，exactly-one
+  // 计数只统计结构合法的 string childRunId 匹配。
+  for (const c of children) {
+    if (jsonbTypeof(c) !== "object") return reject();
+    if (
+      jsonbTypeof(jsonbGet(c, "childRunId")) !== "string" ||
+      jsonbTypeof(jsonbGet(c, "skillId")) !== "string" ||
+      jsonbTypeof(jsonbGet(c, "status")) !== "string"
+    ) {
+      return reject();
+    }
+  }
   if (children.filter((c) => jsonbText(c, "childRunId") === v_child_id).length !== 1) return reject();
   // 精确非空字符串匹配 + 显式状态枚举：missing/null/unknown/failed 全拒绝。
   if (
@@ -470,6 +502,122 @@ describe("handoff 触发器谓词矩阵（镜像 0016 SQL 分支）", () => {
     expectReject(simulateHandoffTrigger(nullChildId, "INSERT", baseRun({ context: linkedContext() }), null));
   });
 
+  it("`->>` 文本强转对照矩阵：boolean/number 字段在旧语义下本会匹配，现被元素级守卫拒绝", () => {
+    // skillId 为 JSON boolean true，模型 run 的 skill_id = 'true'：
+    // PostgreSQL `c ->> 'skillId'` 强转成 'true'，旧 SQL（无类型守卫）会
+    // 比较相等并接受 —— 本 harness 的 jsonbText 现在忠实复现该强转
+    // （返回 'true'），但元素级 jsonb_typeof 守卫在其之前失闭拒绝。
+    const coercedSkill = makeWorld(
+      new Map([
+        [
+          WF_A,
+          buffettWorkflow({
+            state: {
+              selectedSkillIds: ["true"],
+              childRuns: [{ childRunId: CHILD_A, skillId: true, status: "succeeded" } as unknown as Json],
+            },
+          }),
+        ],
+      ]),
+    );
+    expectReject(
+      simulateHandoffTrigger(coercedSkill, "INSERT", baseRun({ context: linkedContext(), skill_id: "true" }), null),
+    );
+    // 证明强转确实存在：若无守卫，jsonbText 会把 true 变成 'true' 与 skill_id 相等。
+    expect(jsonbText({ childRunId: CHILD_A, skillId: true } as unknown as Json, "skillId")).toBe("true");
+    expect(jsonbText({ n: 1 } as Json, "n")).toBe("1");
+
+    // number skillId（1 与 skill_id='1'）同样强转匹配过，现拒绝。
+    const numericSkill = makeWorld(
+      new Map([
+        [
+          WF_A,
+          buffettWorkflow({
+            state: {
+              selectedSkillIds: ["1"],
+              childRuns: [{ childRunId: CHILD_A, skillId: 1, status: "succeeded" } as unknown as Json],
+            },
+          }),
+        ],
+      ]),
+    );
+    expectReject(
+      simulateHandoffTrigger(numericSkill, "INSERT", baseRun({ context: linkedContext(), skill_id: "1" }), null),
+    );
+
+    // boolean status（强转成 'true'，不在允许枚举内）→ 拒绝。
+    const booleanStatus = makeWorld(
+      new Map([
+        [
+          WF_A,
+          buffettWorkflow({
+            state: {
+              selectedSkillIds: [RUN_MODEL],
+              childRuns: [{ childRunId: CHILD_A, skillId: RUN_MODEL, status: true } as unknown as Json],
+            },
+          }),
+        ],
+      ]),
+    );
+    expectReject(simulateHandoffTrigger(booleanStatus, "INSERT", baseRun({ context: linkedContext() }), null));
+
+    // boolean childRunId：元素级守卫直接拒绝（exactly-one 计数也数不中）。
+    const coercedChildId = makeWorld(
+      new Map([
+        [
+          WF_A,
+          buffettWorkflow({
+            state: {
+              selectedSkillIds: [RUN_MODEL],
+              childRuns: [{ childRunId: true, skillId: RUN_MODEL, status: "succeeded" } as unknown as Json],
+            },
+          }),
+        ],
+      ]),
+    );
+    expectReject(simulateHandoffTrigger(coercedChildId, "INSERT", baseRun({ context: linkedContext() }), null));
+  });
+
+  it("childRuns 标量条目（string/number/boolean/null 元素）：同一 generic 拒绝（不泄漏非 generic 错误）", () => {
+    for (const scalar of ["x", 1, true, null] as Json[]) {
+      const world = makeWorld(
+        new Map([
+          [
+            WF_A,
+            buffettWorkflow({
+              state: {
+                selectedSkillIds: [RUN_MODEL],
+                childRuns: [
+                  { childRunId: CHILD_A, skillId: RUN_MODEL, status: "succeeded" },
+                  scalar,
+                ],
+              },
+            }),
+          ],
+        ]),
+      );
+      expectReject(simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext() }), null));
+    }
+  });
+
+  it("合法 string 字段（含布尔形字符串 skill_id='true'）：守卫后照常通过", () => {
+    const world = makeWorld(
+      new Map([
+        [
+          WF_A,
+          buffettWorkflow({
+            state: {
+              selectedSkillIds: ["true"],
+              childRuns: [{ childRunId: CHILD_A, skillId: "true", status: "succeeded" }],
+            },
+          }),
+        ],
+      ]),
+    );
+    const out = simulateHandoffTrigger(world, "INSERT", baseRun({ context: linkedContext(), skill_id: "true" }), null);
+    expect(out).toEqual({ ok: true, parent_workflow_run_id: WF_A, workflow_child_run_id: CHILD_A });
+  });
+
   it("三种允许状态 created / running / succeeded：全部通过", () => {
     for (const status of ["created", "running", "succeeded"]) {
       const world = makeWorld(
@@ -585,6 +733,10 @@ describe("谓词 harness 与 0016 SQL 分支静态绑定", () => {
       [
         /if not coalesce\(\(v_state -> 'selectedSkillIds'\) \? v_skill_id, false\) then/i,
         /coalesceFalse\(\(selectedRaw as Json\[\]\)\.includes\(v_skill_id as Json\)\)/,
+      ],
+      [
+        /where jsonb_typeof\(c\) is distinct from 'object'\s+or jsonb_typeof\(c -> 'childRunId'\) is distinct from 'string'\s+or jsonb_typeof\(c -> 'skillId'\) is distinct from 'string'\s+or jsonb_typeof\(c -> 'status'\) is distinct from 'string'/i,
+        /jsonbTypeof\(c\) !== "object"[\s\S]*?jsonbTypeof\(jsonbGet\(c, "childRunId"\)\) !== "string" \|\|[\s\S]*?jsonbTypeof\(jsonbGet\(c, "skillId"\)\) !== "string" \|\|[\s\S]*?jsonbTypeof\(jsonbGet\(c, "status"\)\) !== "string"/,
       ],
       [
         /and c ->> 'status' in \('created','running','succeeded'\)/i,

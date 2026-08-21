@@ -183,6 +183,24 @@ begin
   if not coalesce((v_state -> 'selectedSkillIds') ? v_skill_id, false) then
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
+  -- Per-element JSON type guards BEFORE any textual `->>` comparison:
+  -- PostgreSQL `->>` silently coerces JSON booleans/numbers to text, so a
+  -- child object with a JSON boolean skillId true would compare equal to
+  -- skill_id = 'true' and be accepted. Every childRuns element must be a
+  -- JSON object whose childRunId / skillId / status are all JSON strings;
+  -- scalar entries and missing/null/boolean/number/object/array fields fail
+  -- closed with the same generic rejection (never a non-generic error from
+  -- field access on a scalar), so no coercible malformed record can enter
+  -- and exactly-one counting only sees structurally valid string matches.
+  if exists (
+      select 1
+      from jsonb_array_elements(v_state -> 'childRuns') c
+      where jsonb_typeof(c) is distinct from 'object'
+         or jsonb_typeof(c -> 'childRunId') is distinct from 'string'
+         or jsonb_typeof(c -> 'skillId') is distinct from 'string'
+         or jsonb_typeof(c -> 'status') is distinct from 'string') then
+    raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+  end if;
   if (select count(*)
       from jsonb_array_elements(v_state -> 'childRuns') c
       where c ->> 'childRunId' = v_child_id::text) <> 1 then

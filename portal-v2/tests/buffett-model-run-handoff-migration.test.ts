@@ -88,6 +88,19 @@ describe("0016_buffett_model_run_handoff.sql", () => {
     expect(sql).toMatch(/jsonb_array_elements\(v_state -> 'childRuns'\) c/);
     expect(sql).not.toMatch(/coalesce\(v_state -> 'childRuns', '\[\]'::jsonb\)/i);
     expect(sql).not.toMatch(/coalesce\(v_state -> 'selectedSkillIds'/i);
+    // 元素级 `->>` 强转守卫：任何文本比较前，childRuns 每个元素必须是
+    // JSON object 且 childRunId/skillId/status 均为 JSON string ——
+    // PostgreSQL `->>` 会把 boolean/number 强转成文本（skillId true 与
+    // skill_id='true' 相等），缺失/null/boolean/number/object/array 与
+    // 标量条目一律同一 generic 拒绝，可强转的畸形记录不得进入。
+    expect(sql).toMatch(
+      /where jsonb_typeof\(c\) is distinct from 'object'\s+or jsonb_typeof\(c -> 'childRunId'\) is distinct from 'string'\s+or jsonb_typeof\(c -> 'skillId'\) is distinct from 'string'\s+or jsonb_typeof\(c -> 'status'\) is distinct from 'string'/i,
+    );
+    // 该守卫必须先于 exactly-one 计数与精确匹配查询出现。
+    const guardIdx = sql.indexOf("jsonb_typeof(c -> 'childRunId')");
+    const countIdx = sql.indexOf("where c ->> 'childRunId' = v_child_id::text) <> 1 then");
+    expect(guardIdx).toBeGreaterThanOrEqual(0);
+    expect(countIdx).toBeGreaterThan(guardIdx);
     // 恰好一条 childRunId 匹配 + 精确非空 skillId 字符串匹配 + 显式状态枚举
     // （`is distinct from 'failed'` 会放过 missing/null/unknown，已禁止）。
     expect(sql).toMatch(/where c ->> 'childRunId' = v_child_id::text\) <> 1 then/i);
@@ -98,7 +111,7 @@ describe("0016_buffett_model_run_handoff.sql", () => {
 
   it("所有失败路径是同一 generic 错误（单一 errcode/message，不暴露存在性）", () => {
     const failures = sql.match(/raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';/g) ?? [];
-    expect(failures.length).toBeGreaterThanOrEqual(13);
+    expect(failures.length).toBeGreaterThanOrEqual(14);
     expect(sql).not.toMatch(/raise exception '(?!RUN_HANDOFF_INVALID)/i);
   });
 
