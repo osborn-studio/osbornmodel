@@ -1,6 +1,8 @@
 // WP-2E 迁移 0016 契约：Buffett 工作流 → 模型子运行 handoff 的静态/安全断言。
 // 读取 SQL 文本做结构断言（与 buffett-persistence-migration.test.ts 同一模式）：
 // 派生列、owner-scoped 校验触发器、fail-closed 语义、无新增浏览器写路径。
+// 行为矩阵（no-key / direct-write / update / replay）由
+// buffett-model-run-handoff-predicate.test.ts 的纯谓词 harness 逐分支镜像执行。
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -10,6 +12,8 @@ const sql = readFileSync(
   resolve(__dirname, "../supabase/migrations/0016_buffett_model_run_handoff.sql"),
   "utf8",
 );
+
+const GENERIC = "raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';";
 
 describe("0016_buffett_model_run_handoff.sql", () => {
   it("是 additive：不改写 0001-0015（无 drop table/alter 既有列、无 create or replace 既有 RPC）", () => {
@@ -27,10 +31,11 @@ describe("0016_buffett_model_run_handoff.sql", () => {
     expect(sql).toMatch(/add column if not exists workflow_child_run_id uuid/i);
     expect(sql).toMatch(/create index if not exists model_runs_parent_workflow_run_id_idx/i);
     expect(sql).toMatch(/create index if not exists model_runs_workflow_child_run_id_idx/i);
-    // 列注释存在且描述准确（派生、legacy null、与 parent_run_id 区分）。
+    // 列注释存在且描述准确（派生、legacy null、与 parent_run_id 区分、insert 后不可变）。
     expect(sql).toMatch(/comment on column public\.model_runs\.parent_workflow_run_id/i);
     expect(sql).toMatch(/comment on column public\.model_runs\.workflow_child_run_id/i);
     expect(sql).toMatch(/Distinct from parent_run_id/i);
+    expect(sql).toMatch(/immutable after INSERT/i);
   });
 
   it("触发器：security invoker + 空 search_path + revoke，不新增提权面", () => {
@@ -40,16 +45,23 @@ describe("0016_buffett_model_run_handoff.sql", () => {
     expect(sql).not.toMatch(/grant\s+(all|execute|insert|update|delete)/i);
   });
 
-  it("触发器挂在 BEFORE INSERT OR UPDATE OF context, skill_id, user_id（RPC 与 replay 插入都覆盖）", () => {
-    expect(sql).toMatch(/before insert or update of context, skill_id, user_id on public\.model_runs/i);
+  it("触发器挂在 BEFORE INSERT OR UPDATE OF 全部七个推导输入/派生列上（无关列更新不触发）", () => {
+    expect(sql).toMatch(
+      /before insert or update of context, skill_id, user_id, runtime_kind, parent_run_id, parent_workflow_run_id, workflow_child_run_id on public\.model_runs/i,
+    );
     expect(sql).toMatch(/create trigger model_run_workflow_handoff_trg/i);
   });
 
-  it("派生来源仅是保留 context 键，双缺失即双 null（legacy/replay 行为不变）", () => {
+  it("派生来源仅是保留 context 键；无键 INSERT 显式拒绝非空派生列（伪造直写不再被静默抹除）", () => {
     expect(sql).toMatch(/NEW\.context ->> 'parentWorkflowRunId'/);
     expect(sql).toMatch(/NEW\.context ->> 'workflowChildRunId'/);
     expect(sql).toMatch(/if v_parent_key is null and v_child_key is null then/i);
-    expect(sql).toMatch(/NEW\.parent_workflow_run_id := null;[\s\S]*?NEW\.workflow_child_run_id := null;/);
+    // 无键分支：任何非空 caller 供给的派生列 → 通用拒绝。
+    expect(sql).toMatch(
+      /if NEW\.parent_workflow_run_id is not null\s+or NEW\.workflow_child_run_id is not null then/i,
+    );
+    // 无键 legacy 插入（双 null）通过 early return，不落到无条件置 null。
+    expect(sql).not.toMatch(/NEW\.parent_workflow_run_id := null;/);
   });
 
   it("任一存在即要求成对 canonical UUID + runtime_kind='model' + skill_id + parent_run_id 为空", () => {
@@ -72,19 +84,44 @@ describe("0016_buffett_model_run_handoff.sql", () => {
 
   it("所有失败路径是同一 generic 错误（单一 errcode/message，不暴露存在性）", () => {
     const failures = sql.match(/raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';/g) ?? [];
-    expect(failures.length).toBeGreaterThanOrEqual(10);
+    expect(failures.length).toBeGreaterThanOrEqual(13);
     expect(sql).not.toMatch(/raise exception '(?!RUN_HANDOFF_INVALID)/i);
   });
 
-  it("直接写派生列与派生结果不一致时拒绝（is distinct from 守卫）", () => {
+  it("INSERT 带键：派生列 caller 值仅在与派生完全一致时被接受（is distinct from 守卫）", () => {
     expect(sql).toMatch(/if NEW\.parent_workflow_run_id is not null\s+and NEW\.parent_workflow_run_id is distinct from v_parent_id then/i);
     expect(sql).toMatch(/if NEW\.workflow_child_run_id is not null\s+and NEW\.workflow_child_run_id is distinct from v_child_id then/i);
   });
 
+  it("UPDATE：派生列对 caller 不可变 — 直接改列（含清空两列）在派生前即拒绝", () => {
+    expect(sql).toMatch(
+      /if tg_op = 'UPDATE' then[\s\S]*?if NEW\.parent_workflow_run_id is distinct from OLD\.parent_workflow_run_id\s+or NEW\.workflow_child_run_id is distinct from OLD\.workflow_child_run_id then/i,
+    );
+  });
+
+  it("UPDATE：重派生必须精确复现存量链路 — unlink/reparent/child-swap 全部拒绝（v1 无内部迁移路径）", () => {
+    expect(sql).toMatch(
+      /if v_parent_id is distinct from OLD\.parent_workflow_run_id\s+or v_child_id is distinct from OLD\.workflow_child_run_id then/i,
+    );
+  });
+
+  it("UPDATE 无键：未链路行保持双 null；已链路行丢了键（unlink 尝试）直接拒绝", () => {
+    expect(sql).toMatch(
+      /if OLD\.parent_workflow_run_id is null and OLD\.workflow_child_run_id is null then\s+return NEW;\s+end if;\s+raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';/i,
+    );
+  });
+
   it("replay 保留：无保留键的 replay 插入从原 run 继承派生列并重新校验（owner 同域）", () => {
-    expect(sql).toMatch(/tg_op = 'INSERT' and NEW\.replay_of_run_id is not null/i);
-    expect(sql).toMatch(/where r\.id = NEW\.replay_of_run_id[\s\S]*?and r\.user_id = NEW\.user_id/);
+    expect(sql).toMatch(/if NEW\.replay_of_run_id is not null then/i);
+    expect(sql).toMatch(/where r\.id = NEW\.replay_of_run_id\s+and r\.user_id = NEW\.user_id/i);
     expect(sql).toMatch(/into v_parent_id, v_child_id, v_skill_id/);
+  });
+
+  it("PL/pgSQL 变量全部显式初始化（不依赖隐式 NULL，无跨行残留）", () => {
+    const decl = sql.match(/declare([\s\S]*?)begin/)?.[1] ?? "";
+    for (const name of ["v_parent_key", "v_child_key", "v_parent_id", "v_child_id", "v_skill_id", "v_state"]) {
+      expect(decl).toMatch(new RegExp(`${name}\\s+\\w+\\s*:=\\s*null;`));
+    }
   });
 
   it("不触碰 workflow 核心持久化 SQL 与无关对象", () => {
@@ -92,5 +129,12 @@ describe("0016_buffett_model_run_handoff.sql", () => {
     expect(sql).not.toMatch(/create buffett|transition_buffett/i);
     expect(sql).not.toMatch(/model_versions/i);
     expect(sql).not.toMatch(/catalog|hub|release/i);
+  });
+
+  it("generic 错误字面量与谓词 harness 断言的常量一致", () => {
+    // 谓词 harness（buffett-model-run-handoff-predicate.test.ts）必须拒绝
+    // 同一个 message/errcode，二者不可漂移。
+    expect(GENERIC).toContain("RUN_HANDOFF_INVALID: linkage rejected");
+    expect(GENERIC).toContain("errcode = '42501'");
   });
 });

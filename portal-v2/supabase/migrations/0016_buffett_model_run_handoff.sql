@@ -13,6 +13,18 @@
 -- by a security-invoker trigger. Rows whose context carries neither key keep
 -- both columns NULL — legacy runs and replays behave exactly as before.
 --
+-- Invariants (fail-closed, one generic error for every violation):
+--   * The derived columns are never caller-controlled. On INSERT they are
+--     only accepted when they exactly equal the derivation (with reserved
+--     keys) — any nonnull value without keys, or a mismatching value, is a
+--     forged write and is rejected, not silently erased.
+--   * On UPDATE the existing link is immutable: no direct change to the
+--     derived columns (including clearing both), no unlink, no reparent, no
+--     child-swap. v1 has no internal migration path that legitimately
+--     rewrites a link; re-derivation must reproduce the exact stored link.
+--     Updates of columns outside the trigger's column list do not fire the
+--     trigger at all and cannot touch the link.
+--
 -- model_runs.parent_run_id (0010, model-to-model nesting) semantics are
 -- untouched: a handoff-linked row must have parent_run_id NULL, and workflow
 -- linkage lives only in the two new columns.
@@ -30,9 +42,9 @@ alter table public.model_runs
   add column if not exists workflow_child_run_id uuid;
 
 comment on column public.model_runs.parent_workflow_run_id is
-  'Derived by trigger model_run_workflow_handoff_trg from context->>''parentWorkflowRunId''; owner-scoped FK to the Buffett workflow run that spawned this model run; NULL for legacy/unlinked rows; set NULL when the workflow run is deleted. Distinct from parent_run_id (0010 model-to-model nesting).';
+  'Derived by trigger model_run_workflow_handoff_trg from context->>''parentWorkflowRunId''; owner-scoped FK to the Buffett workflow run that spawned this model run; NULL for legacy/unlinked rows; set NULL when the workflow run is deleted. Distinct from parent_run_id (0010 model-to-model nesting). Caller writes are rejected unless they exactly equal the derivation; immutable after INSERT.';
 comment on column public.model_runs.workflow_child_run_id is
-  'Derived by trigger model_run_workflow_handoff_trg from context->>''workflowChildRunId''; must match a childRuns[] entry of the linked workflow run with the same skill_id and a non-failed status; NULL for legacy/unlinked rows.';
+  'Derived by trigger model_run_workflow_handoff_trg from context->>''workflowChildRunId''; must match a childRuns[] entry of the linked workflow run with the same skill_id and a non-failed status; NULL for legacy/unlinked rows. Caller writes are rejected unless they exactly equal the derivation; immutable after INSERT.';
 
 create index if not exists model_runs_parent_workflow_run_id_idx
   on public.model_runs (parent_workflow_run_id)
@@ -50,7 +62,8 @@ create index if not exists model_runs_workflow_child_run_id_idx
 --    only ever runs as the role performing the INSERT/UPDATE on model_runs,
 --    which is service-role-only). All failure paths raise the SAME generic
 --    message/errcode — cross-owner probing, missing workflow runs, mismatched
---    workflow/child/skill and malformed values are indistinguishable.
+--    workflow/child/skill, forged derived-column writes and unlink/reparent
+--    attempts are indistinguishable.
 -- ─────────────────────────────────────────────────────────────────────────────
 create or replace function public.model_run_workflow_handoff_derive()
 returns trigger
@@ -59,32 +72,63 @@ security invoker
 set search_path = ''
 as $$
 declare
-  v_parent_key text;
-  v_child_key  text;
-  v_parent_id  uuid;
-  v_child_id   uuid;
-  v_skill_id   text;
-  v_state      jsonb;
+  -- Every variable is explicitly initialized: no code path may depend on
+  -- PL/pgSQL's implicit NULL initialization, and no branch can observe a
+  -- value left over from a previous row's firing.
+  v_parent_key text    := null;
+  v_child_key  text    := null;
+  v_parent_id  uuid    := null;
+  v_child_id   uuid    := null;
+  v_skill_id   text    := null;
+  v_state      jsonb   := null;
 begin
   v_parent_key := nullif(NEW.context ->> 'parentWorkflowRunId', '');
   v_child_key  := nullif(NEW.context ->> 'workflowChildRunId', '');
 
-  if v_parent_key is null and v_child_key is null then
-    -- No reserved keys: legacy path. Replays inherit the linkage of the run
-    -- they replay (and re-validate it below); everything else stays NULL.
-    NEW.parent_workflow_run_id := null;
-    NEW.workflow_child_run_id := null;
-    if tg_op = 'INSERT' and NEW.replay_of_run_id is not null then
-      -- record_model_replay (0009) does not carry the 0010 skill columns, so
-      -- the inherited path validates against the original run's skill_id.
-      select r.parent_workflow_run_id, r.workflow_child_run_id, r.skill_id
-        into v_parent_id, v_child_id, v_skill_id
-      from public.model_runs r
-      where r.id = NEW.replay_of_run_id
-        and r.user_id = NEW.user_id;
+  if tg_op = 'UPDATE' then
+    -- The derived columns are immutable to callers. Any direct change —
+    -- reparent, child-swap, or clearing both — is rejected before any
+    -- derivation runs, so an UPDATE can never forge or erase a link.
+    if NEW.parent_workflow_run_id is distinct from OLD.parent_workflow_run_id
+       or NEW.workflow_child_run_id is distinct from OLD.workflow_child_run_id then
+      raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
     end if;
-    if v_parent_id is null and v_child_id is null then
-      return NEW;
+  end if;
+
+  if v_parent_key is null and v_child_key is null then
+    if tg_op = 'INSERT' then
+      -- No reserved keys: without a derivation there is nothing a caller
+      -- may legitimately supply. A nonnull derived column here is a forged
+      -- write and is rejected (never silently nulled).
+      if NEW.parent_workflow_run_id is not null
+         or NEW.workflow_child_run_id is not null then
+        raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+      end if;
+      -- Replays inherit the linkage of the run they replay (and re-validate
+      -- it below); everything else stays NULL — the legacy path.
+      if NEW.replay_of_run_id is not null then
+        -- record_model_replay (0009) does not carry the 0010 skill columns,
+        -- so the inherited path validates against the original run's skill_id.
+        -- Owner-scoped: a replay of another user's run inherits nothing.
+        select r.parent_workflow_run_id, r.workflow_child_run_id, r.skill_id
+          into v_parent_id, v_child_id, v_skill_id
+        from public.model_runs r
+        where r.id = NEW.replay_of_run_id
+          and r.user_id = NEW.user_id;
+      end if;
+      if v_parent_id is null and v_child_id is null then
+        return NEW;
+      end if;
+    else
+      -- UPDATE without reserved keys: there is no derivation input. An
+      -- unlinked row stays unlinked. A linked row whose keys were removed
+      -- can no longer re-derive its stored immutable link — that is an
+      -- unlink attempt and is rejected (v1 has no migration path that would
+      -- legitimately clear or rewrite a link).
+      if OLD.parent_workflow_run_id is null and OLD.workflow_child_run_id is null then
+        return NEW;
+      end if;
+      raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
     end if;
   else
     -- All-or-nothing pair of canonical (lowercase) UUID strings.
@@ -98,7 +142,7 @@ begin
     v_skill_id  := NEW.skill_id;
   end if;
 
-  -- Shared validation for both the context-derived and replay-inherited path.
+  -- Shared validation for the context-derived and replay-inherited paths.
   if NEW.runtime_kind is distinct from 'model' then
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
@@ -142,15 +186,25 @@ begin
     raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
   end if;
 
-  -- Direct writes of the derived columns are only accepted when they agree
-  -- with the derivation; any other value is rejected.
-  if NEW.parent_workflow_run_id is not null
-     and NEW.parent_workflow_run_id is distinct from v_parent_id then
-    raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
-  end if;
-  if NEW.workflow_child_run_id is not null
-     and NEW.workflow_child_run_id is distinct from v_child_id then
-    raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+  if tg_op = 'INSERT' then
+    -- Direct writes of the derived columns are only accepted when they agree
+    -- with the derivation; any other value is rejected.
+    if NEW.parent_workflow_run_id is not null
+       and NEW.parent_workflow_run_id is distinct from v_parent_id then
+      raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+    end if;
+    if NEW.workflow_child_run_id is not null
+       and NEW.workflow_child_run_id is distinct from v_child_id then
+      raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+    end if;
+  else
+    -- UPDATE: the validated derivation must reproduce the stored immutable
+    -- link exactly — a re-derivation that unlinks, reparents or swaps the
+    -- child is rejected (no internal migration path exists in v1).
+    if v_parent_id is distinct from OLD.parent_workflow_run_id
+       or v_child_id is distinct from OLD.workflow_child_run_id then
+      raise exception 'RUN_HANDOFF_INVALID: linkage rejected' using errcode = '42501';
+    end if;
   end if;
 
   NEW.parent_workflow_run_id := v_parent_id;
@@ -163,10 +217,12 @@ revoke all on function public.model_run_workflow_handoff_derive()
   from public, anon, authenticated;
 
 -- Fires for service-role RPC inserts (record_model_run / record_model_replay)
--- and for any guarded UPDATE touching the inputs of the derivation. Replay
+-- and for any guarded UPDATE touching the inputs of the derivation or the
+-- derived columns themselves. Columns outside this list (status, outputs,
+-- timings, …) do not fire the trigger and cannot change the link. Replay
 -- inserts re-derive (context keys) or inherit (no keys) the linkage, so
 -- replayed model runs preserve a validated context-derived link.
 drop trigger if exists model_run_workflow_handoff_trg on public.model_runs;
 create trigger model_run_workflow_handoff_trg
-  before insert or update of context, skill_id, user_id on public.model_runs
+  before insert or update of context, skill_id, user_id, runtime_kind, parent_run_id, parent_workflow_run_id, workflow_child_run_id on public.model_runs
   for each row execute function public.model_run_workflow_handoff_derive();

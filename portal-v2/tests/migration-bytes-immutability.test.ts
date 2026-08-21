@@ -27,9 +27,11 @@ const FROZEN_HASHES: Record<string, string> = {
   "0013_valuation_model_core_0_10_0.sql": "60c2c8b62af3f2be7ffc7e39dbe5e5f214c8a5d9d57792b34abb8418e49ba6ba",
   // WP-2B persistence：0014 已定稿（与 aad31b1 定稿字节一致的原始字节哈希）。
   "0014_cxmt_double_band_1_0_0.sql": "9f8adc36126b09665dc514b0153cee0d57dbdc35c2f64fd655962d0f09bfc058",
-  // WP-2C/0015 已定稿（e5fc191 提交基线）；WP-2E 0016 已定稿（本任务基线）。
+  // WP-2C/0015 已定稿（e5fc191 提交基线）。0016 尚未发布：WP-2E handoff-trigger
+  // 修复（forged derived-column write / unlink-by-update 矩阵）重定基线；
+  // 0001-0015 基线不受影响。
   "0015_buffett_workflow_runs.sql": "cc3304fc468dc8c8ad5aaa78626bebfccaca68289b09defd2d4f5bcdf3aedb23",
-  "0016_buffett_model_run_handoff.sql": "38d5a28ae885c625b3aa5477beca1765094031603bb14dbc5f7f9430ced5f300",
+  "0016_buffett_model_run_handoff.sql": "49567f17a76626a66bd9d4653f19448103d96fad6831ff30961266301da69ab6",
 };
 
 function sha256RawBytes(path: string): string {
