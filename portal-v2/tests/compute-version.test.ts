@@ -6,6 +6,7 @@ vi.mock("@/lib/auth-server", async (o) => {
   return {
     ...a,
     assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
+    assertModelAccess: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
   };
 });
 vi.mock("@/lib/runs/server", () => ({

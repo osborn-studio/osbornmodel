@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getModel } from "@/lib/engine/registry";
-import { pageAccess } from "@/lib/access/page-guard";
+import { pageModelAccess } from "@/lib/access/page-guard";
 import { Upsell } from "@/components/Upsell";
 import type { ModelMeta } from "@/lib/engine/types";
 import { ModelShell } from "@/components/shell/ModelShell";
@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
  * （服务端注入版本元组，engine/registry 不进浏览器 bundle）。
  */
 export default async function ValuationModelCorePage() {
-  // 页面级权限校验：未登录跳登录；登录但无权限渲染 upsell。
-  const access = await pageAccess("model", "valuation-model-core");
+  // 页面级权限校验（WP-23 复审修复：Skill-first，兼容遗留 model/dcf）：
+  // 未登录跳登录；登录但无权限渲染 upsell。
+  const access = await pageModelAccess("valuation-model-core");
   if (!access.ok) return <Upsell tier={access.tier} />;
   const model = getModel("valuation-model-core");
   if (!model) notFound();

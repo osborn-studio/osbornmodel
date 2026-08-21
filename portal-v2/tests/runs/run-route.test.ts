@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth-server", async (original) => {
   const actual = await original<typeof import("@/lib/auth-server")>();
-  return { ...actual, assertEntitled: vi.fn() };
+  return { ...actual, assertModelAccess: vi.fn() };
 });
 vi.mock("@/lib/runs/server", () => ({
   consumeRunRateLimit: vi.fn(async () => true),
@@ -13,7 +13,7 @@ vi.mock("@/lib/runs/service", async (original) => {
   return { ...actual, executeDurableRun: vi.fn() };
 });
 
-import { AccessError, assertEntitled } from "@/lib/auth-server";
+import { AccessError, assertModelAccess } from "@/lib/auth-server";
 import { executeDurableRun, RunServiceError } from "@/lib/runs/service";
 import { consumeRunRateLimit } from "@/lib/runs/server";
 import { POST } from "@/app/api/models/[modelId]/runs/route";
@@ -30,7 +30,7 @@ describe("POST /api/models/[modelId]/runs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.RUN_PERSISTENCE_ENABLED = "true";
-    (assertEntitled as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "u1", status: "active", role: "owner", tier: "free" });
+    (assertModelAccess as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "u1", status: "active", role: "owner", tier: "free" });
     (consumeRunRateLimit as ReturnType<typeof vi.fn>).mockResolvedValue(true);
   });
   afterEach(() => { delete process.env.RUN_PERSISTENCE_ENABLED; });
@@ -46,7 +46,7 @@ describe("POST /api/models/[modelId]/runs", () => {
   });
 
   it("enforces model entitlement before accepting payloads", async () => {
-    (assertEntitled as ReturnType<typeof vi.fn>).mockRejectedValue(new AccessError(403, "denied"));
+    (assertModelAccess as ReturnType<typeof vi.fn>).mockRejectedValue(new AccessError(403, "denied"));
     const res = await POST(request({ idempotencyKey: "acceptance-run-0001", inputs: {} }) as never, {
       params: Promise.resolve({ modelId: "income-hold" }),
     });

@@ -2,10 +2,10 @@ import { NextRequest } from "next/server";
 import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
 import { crossValidateModel } from "@/lib/engine/cross-field";
-import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
+import { assertModelAccess, accessErrorResponse } from "@/lib/auth-server";
 import { executeDurableRun, type SkillRunMetadata } from "@/lib/runs/service";
 import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
-import { skillIdForModel } from "@/lib/playground/registry";
+import { modelSkillMetadata } from "@/lib/runs/model-skill";
 import {
   correlationId,
   privateHeaders,
@@ -27,9 +27,9 @@ export async function POST(
 ) {
   const { modelId } = await params;
   // 黑匣子防线：必须是有效登录会话且对该模型有权限才能调用计算。
-  let user: Awaited<ReturnType<typeof assertEntitled>>;
+  let user: Awaited<ReturnType<typeof assertModelAccess>>;
   try {
-    user = await assertEntitled("model", modelId);
+    user = await assertModelAccess(modelId);
   } catch (e) {
     const r = accessErrorResponse(e);
     if (r) return r;
@@ -67,10 +67,9 @@ export async function POST(
       Object.entries(payload).filter(([key]) => key !== "idempotencyKey" && key !== "dataSnapshots"),
     );
     try {
-      const skillId = skillIdForModel(modelId);
-      const skill: SkillRunMetadata | undefined = skillId
-        ? { skillId, runtimeKind: "model" }
-        : undefined;
+      // WP-23 复审修复：与 /runs 路由同一 skill 身份组装（含默认 context 与
+      // 完整版本元组 sourceModelVersion），legacy 客户端提交同样持久化审计上下文。
+      const skill: SkillRunMetadata | undefined = modelSkillMetadata(model, payload);
       const durable = await executeDurableRun({
         model,
         rawInputs: durableInputs,

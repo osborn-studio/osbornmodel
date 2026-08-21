@@ -8,6 +8,7 @@ import type { ReactElement } from "react";
 
 vi.mock("@/lib/access/page-guard", () => ({
   pageAccess: vi.fn(async () => ({ ok: true, tier: "pro" })),
+  pageModelAccess: vi.fn(async () => ({ ok: true, tier: "pro" })),
 }));
 vi.mock("next/navigation", () => ({ notFound: vi.fn(() => { throw new Error("notFound"); }) }));
 // ModelShell 是 async server component（内部 await currentUser），静态渲染改为同步透传，
@@ -40,6 +41,13 @@ describe("/models/valuation-model-core 页面", () => {
     // 通用 workbench 输入分组仍在（assumption / statement 两种模式的输入面）
     expect(html).toContain("估值假设");
     expect(html).toContain("报表输入");
+  });
+
+  it("Skill-first 授权失败时渲染 Upsell（pageModelAccess）", async () => {
+    const { pageModelAccess } = await import("@/lib/access/page-guard");
+    (pageModelAccess as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: false, tier: "free" });
+    const html = await renderPage();
+    expect(html).toContain("该模型需要更高套餐");
   });
 
   it("服务端不向浏览器 bundle 泄漏 compute 函数（仅元数据）", async () => {

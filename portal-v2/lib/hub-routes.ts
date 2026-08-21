@@ -6,6 +6,7 @@ export const HUB_ROUTE: Record<string, string> = {
   "re.logistics-dev-underwriting": "/models/logistics-dev-core",
   "re.datacenter-idc-underwriting": "/models/dc-idc",
   "equity.blth-dcf": "/models/blth-dcf",
+  "equity.valuation-model-core": "/models/valuation-model-core",
   "equity.generic-dcf": "/dcf",
   "research.company-diligence": "/diligence",
   "research.ic-memo": "/research/ic-memo",

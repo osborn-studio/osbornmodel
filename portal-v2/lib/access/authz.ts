@@ -97,3 +97,50 @@ export function hasSkill(
 ): boolean {
   return resolveEffectiveAccess(grants, subject, "skill", capability, categoryMemberships, now);
 }
+
+// ── WP-23 复审修复：模型资源 Skill-first 授权 ──────────────────────────────
+// 模型页/compute/runs 的授权顺序：先 Skill grant（skill/equity.*），再兼容
+// 直接 model grant（本模型 id）与遗留 model grant（模型抽象前的旧资源 id，
+// 如 valuation-model-core 前身的 model/dcf）。deny 优先与默认拒绝地板在
+// 全部候选资源上统一判定：任一候选命中 deny 即拒绝，不因 skill 放行而豁免。
+
+export interface ModelResourceAuthz {
+  skillId?: string;
+  /** 遗留兼容的 model 资源 id（不包含本模型 id 本身）。 */
+  legacyModelIds?: string[];
+}
+
+export const MODEL_AUTHZ: Record<string, ModelResourceAuthz> = {
+  // valuation-model-core 从 valuation-workbench generic-dcf（/dcf）抽象而来，
+  // 已持有遗留 model/dcf grant 的用户保持可用。
+  "valuation-model-core": {
+    skillId: "equity.valuation-model-core",
+    legacyModelIds: ["dcf"],
+  },
+};
+
+/** Skill-first 模型授权：deny 优先 → allow → 默认拒绝（与单资源语义一致）。 */
+export function resolveModelAccess(
+  grants: AccessGrant[],
+  subject: AccessSubject,
+  modelId: string,
+  categoryMemberships: CategoryMembership[] = [],
+  now: Date = new Date(),
+): boolean {
+  if (subject.status !== "active") return false;
+  const authz = MODEL_AUTHZ[modelId] ?? {};
+  const candidates: { kind: string; id: string }[] = [
+    ...(authz.skillId ? [{ kind: "skill", id: authz.skillId }] : []),
+    { kind: "model", id: modelId },
+    ...(authz.legacyModelIds ?? []).map((id) => ({ kind: "model", id })),
+  ];
+  const matched = grants.filter(
+    (g) =>
+      (g.subjectUserId == null || g.subjectUserId === subject.userId) &&
+      notExpired(g, now) &&
+      candidates.some((c) => matchesResource(g, c.kind, c.id, categoryMemberships)),
+  );
+  if (matched.some((g) => g.effect === "deny")) return false;
+  if (matched.some((g) => g.effect === "allow")) return true;
+  return false;
+}

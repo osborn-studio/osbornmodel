@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth-server", async (original) => {
   const actual = await original<typeof import("@/lib/auth-server")>();
-  return { ...actual, assertEntitled: vi.fn() };
+  return { ...actual, assertModelAccess: vi.fn() };
 });
 
 const recordedRows: unknown[] = [];
@@ -41,7 +41,7 @@ vi.mock("@/lib/runs/server", () => ({
   })),
 }));
 
-import { assertEntitled } from "@/lib/auth-server";
+import { assertModelAccess } from "@/lib/auth-server";
 import { POST } from "@/app/api/models/[modelId]/runs/route";
 import { getActiveRelease } from "@/lib/engine/versions";
 import { replayRun, type RunDetail } from "@/lib/runs/history";
@@ -69,7 +69,7 @@ describe("POST /api/models/blth-dcf/runs — 审计 envelope 持久化（Fix-2�
   beforeEach(() => {
     recordedRows.length = 0;
     process.env.RUN_PERSISTENCE_ENABLED = "true";
-    (assertEntitled as ReturnType<typeof vi.fn>).mockResolvedValue({ id: USER_ID, status: "active", role: "owner", tier: "pro" });
+    (assertModelAccess as ReturnType<typeof vi.fn>).mockResolvedValue({ id: USER_ID, status: "active", role: "owner", tier: "pro" });
   });
   afterEach(() => {
     delete process.env.RUN_PERSISTENCE_ENABLED;

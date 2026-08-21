@@ -11,7 +11,7 @@ import { WorkbenchForm } from "./WorkbenchForm";
 import { WorkbenchViz } from "./WorkbenchViz";
 import Link from "next/link";
 
-export default function ModelWorkbench({ model, durableRunsEnabled = false, renderAudit }: { model: ModelMeta; durableRunsEnabled?: boolean; renderAudit?: (result: ComputeResult | null) => ReactNode }) {
+export default function ModelWorkbench({ model, durableRunsEnabled = false, renderAudit, onResult }: { model: ModelMeta; durableRunsEnabled?: boolean; renderAudit?: (result: ComputeResult | null) => ReactNode; onResult?: (result: ComputeResult | null) => void }) {
   const [vals, setVals] = useState<Vals>(() => initialValues(model.inputs));
   const [result, setResult] = useState<ComputeResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -42,7 +42,12 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           inputs: current,
-          ...(durableRunsEnabled ? { idempotencyKey: `run:${crypto.randomUUID()}` } : {}),
+          // WP-23 复审修复：workbench 发起的 durable run 显式提交运行上下文
+          // （entityId/currency/unit），服务端同时兜底补齐（lib/runs/model-skill）。
+          ...(durableRunsEnabled ? {
+            idempotencyKey: `run:${crypto.randomUUID()}`,
+            context: { entityId: model.id, currency: model.currency, unit: `${model.currency}/share` },
+          } : {}),
         }),
       });
       const data = await res.json();
@@ -51,6 +56,9 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
         return;
       }
       setResult(data.result as ComputeResult);
+      // 稳定初始化模式：结果回调在异步事件处理器中触发（不在 effect/render 中 setState），
+      // 供外壳头部（runStatus）跟踪运行状态（WP-23 复审修复）。
+      onResult?.(data.result as ComputeResult);
       setSavedRun(data.runId ? { id: data.runId as string, version: data.modelVersion as string } : null);
       if (!series && data.result.cashflowSeries?.length) {
         setSeries(data.result.cashflowSeries[data.result.cashflowSeries.length - 1].key);

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
+import { assertModelAccess, accessErrorResponse } from "@/lib/auth-server";
 import { getModel } from "@/lib/engine/registry";
 import { executeDurableRun } from "@/lib/runs/service";
 import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
@@ -10,7 +10,8 @@ import {
   runPersistenceEnabled,
   runRateLimitUnavailableResponse,
 } from "@/lib/runs/http";
-import { skillIdForModel } from "@/lib/playground/registry";
+import { modelSkillMetadata } from "@/lib/runs/model-skill";
+import type { ModelDefinition } from "@/lib/engine/types";
 import type { SkillRunMetadata } from "@/lib/runs/service";
 
 export const runtime = "edge";
@@ -21,23 +22,15 @@ export const dynamic = "force-dynamic";
  * 把请求级 skill 身份（context / parentRunId）随 run 提交；executeDurableRun 会在
  * 计算成功后从结果携带的 BLTH 审计 envelope 派生 checks / warnings /
  * sourceReferences / versionTuple 一并持久化（migration 0010 列）。
+ *
+ * WP-23 复审修复：改用 lib/runs/model-skill 共享组装——真实 workbench 提交
+ * （不带 context）也持久化默认 context 与完整版本元组（含 sourceModelVersion）。
  */
 function requestSkillMetadata(
-  modelId: string,
+  model: ModelDefinition,
   payload: Record<string, unknown>,
 ): SkillRunMetadata | undefined {
-  const skillId = skillIdForModel(modelId);
-  if (!skillId) return undefined;
-  const context =
-    payload.context !== null && typeof payload.context === "object" && !Array.isArray(payload.context)
-      ? (payload.context as Record<string, unknown>)
-      : undefined;
-  return {
-    skillId,
-    runtimeKind: "model",
-    parentRunId: typeof payload.parentRunId === "string" ? payload.parentRunId : undefined,
-    context,
-  };
+  return modelSkillMetadata(model, payload);
 }
 
 function accessResponse(error: unknown, id: string): Response | null {
@@ -55,9 +48,9 @@ export async function POST(
 ) {
   const id = correlationId(request);
   const { modelId } = await params;
-  let user: Awaited<ReturnType<typeof assertEntitled>>;
+  let user: Awaited<ReturnType<typeof assertModelAccess>>;
   try {
-    user = await assertEntitled("model", modelId);
+    user = await assertModelAccess(modelId);
   } catch (error) {
     const response = accessResponse(error, id);
     if (response) return response;
@@ -112,7 +105,7 @@ export async function POST(
       idempotencyKey: payload.idempotencyKey,
       correlationId: id,
       store: serverRunStore(),
-      skill: requestSkillMetadata(modelId, payload),
+      skill: requestSkillMetadata(model, payload),
       telemetry: (event) => console.info(JSON.stringify(event)),
     });
     return Response.json(result, {

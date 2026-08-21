@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth-server", async (original) => {
   const actual = await original<typeof import("@/lib/auth-server")>();
-  return { ...actual, assertEntitled: vi.fn() };
+  return { ...actual, assertModelAccess: vi.fn() };
 });
 
 const recordedRows: unknown[] = [];
@@ -42,7 +42,7 @@ vi.mock("@/lib/runs/server", () => ({
   })),
 }));
 
-import { assertEntitled } from "@/lib/auth-server";
+import { assertModelAccess } from "@/lib/auth-server";
 import { POST } from "@/app/api/models/[modelId]/runs/route";
 import { getActiveRelease } from "@/lib/engine/versions";
 import { replayRun, type RunDetail } from "@/lib/runs/history";
@@ -69,7 +69,7 @@ describe("POST /api/models/valuation-model-core/runs — 审计 envelope 持久�
   beforeEach(() => {
     recordedRows.length = 0;
     process.env.RUN_PERSISTENCE_ENABLED = "true";
-    (assertEntitled as ReturnType<typeof vi.fn>).mockResolvedValue({ id: USER_ID, status: "active", role: "owner", tier: "pro" });
+    (assertModelAccess as ReturnType<typeof vi.fn>).mockResolvedValue({ id: USER_ID, status: "active", role: "owner", tier: "pro" });
   });
   afterEach(() => {
     delete process.env.RUN_PERSISTENCE_ENABLED;
@@ -104,6 +104,28 @@ describe("POST /api/models/valuation-model-core/runs — 审计 envelope 持久�
     expect(row.result!.outputs.perShare).toBe(
       getModel("valuation-model-core")!.compute({ ...VALUATION_MODEL_CORE_DEFAULTS }).outputs.perShare,
     );
+  });
+
+  it("真实 workbench 形状的提交（仅 inputs + idempotencyKey）也持久化默认 context 与完整版本元组（含 sourceModelVersion）", async () => {
+    // WP-23 复审修复：不依赖测试 payload 显式携带 context/versionTuple——
+    // 浏览器 workbench 的最小提交（ModelWorkbench 发送的形状）必须由路由补齐。
+    const res = await POST(request({
+      idempotencyKey: "core-workbench-minimal-0001",
+      inputs: { mode: "statement", statementFcff: "100; 150; 200" },
+    }) as never, { params: Promise.resolve({ modelId: "valuation-model-core" }) });
+    expect(res.status).toBe(201);
+    const row = lastRow();
+    expect(row.context).toMatchObject({ entityId: "valuation-model-core", currency: "CNY", unit: "CNY/share" });
+    // 完整身份/版本元组与 playground registry 单一来源一致（含 sourceModelVersion）。
+    const release = getActiveRelease("valuation-model-core")!;
+    expect(row.versionTuple).toMatchObject({
+      skillVersion: "0.1.0",
+      engineVersion: release.version,
+      inputSchemaVersion: release.inputSchemaVersion,
+      outputSchemaVersion: release.outputSchemaVersion,
+      sourceModelVersion: "valuation_model.xlsx",
+      releaseDigest: release.engineArtifactDigest,
+    });
   });
 
   it("statement 模式同样持久化审计 envelope（含口径限制告警）", async () => {

@@ -28,9 +28,32 @@ insert into public.model_versions (
      'verificationMaturity', jsonb_build_object('excel_verified', 0, 'characterization', 11, 'invariant_only', 0, 'uncovered', 0),
      'schema', 'osbornmodel.releases.v1'
    ))
-on conflict (model_id, version) do update
-  set status = 'active',
-      engine_artifact_digest = excluded.engine_artifact_digest,
-      shared_engine_digest = excluded.shared_engine_digest,
-      changelog = excluded.changelog,
-      definition_manifest = excluded.definition_manifest;
+-- Immutability (WP-23 review fix): an existing (model_id, version) row is NEVER
+-- rewritten. First run inserts; re-runs are no-ops (do nothing). If a row already
+-- exists but differs from the immutable 0.9.0 identity below, the equality guard
+-- fails the migration closed instead of silently keeping or overwriting it.
+on conflict (model_id, version) do nothing;
+
+do $$
+declare
+  existing record;
+begin
+  select * into existing
+  from public.model_versions
+  where model_id = 'valuation-model-core' and version = '0.9.0';
+
+  if not found then
+    raise exception '0012 invariant violated: valuation-model-core@0.9.0 row missing after insert';
+  end if;
+
+  if existing.environment <> 'production'
+     or existing.status <> 'active'
+     or existing.input_schema_version <> '1.0.0'
+     or existing.output_schema_version <> '1.0.0'
+     or existing.engine_artifact_digest <> 'sha256:aec892a2c5fb22b621e455d2578d5bd7f72be7b1a4175133db2589003256545b'
+     or existing.shared_engine_digest <> 'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d'
+     or existing.source_commit_sha <> '8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f'
+  then
+    raise exception '0012 immutability guard: existing model_versions row (valuation-model-core, 0.9.0) differs from the immutable 0.9.0 release identity; refusing to proceed (rows are never rewritten — publish a new version instead)';
+  end if;
+end $$;

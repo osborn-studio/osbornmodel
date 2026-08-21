@@ -50,6 +50,10 @@ export interface CoreComputeResult extends ComputeResult {
   checks: CoreAuditCheck[];
   structuredWarnings: CoreWarning[];
   sources: CoreSourceLimitation[];
+  /** WP-23 复审修复：三表/DCF 展示日程（全部由引擎输出加总/引用，零公式重算）。 */
+  schedules: CoreSchedules;
+  /** WP-23 复审修复：WACC × 永续增长敏感性矩阵（每格 = 冻结引擎重执行结果）。 */
+  sensitivityGrid: CoreSensitivityGrid;
 }
 
 export const CORE_SOURCE_ID = "valuation-workbench-seven-sheet";
@@ -316,7 +320,170 @@ export function attachCoreAudit(def: ModelDefinition): ModelDefinition {
     compute: (inputs: Inputs): CoreComputeResult => {
       const result = def.compute(inputs);
       const audit = buildCoreAudit(inputs, result);
-      return { ...result, ...audit };
+      return {
+        ...result,
+        ...audit,
+        schedules: buildCoreSchedules(inputs, result),
+        sensitivityGrid: buildCoreSensitivity(def.compute, inputs),
+      };
     },
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// WP-23 复审修复：三表 / DCF / 敏感性展示日程（仍在 0.9.0 发布闭包之外）。
+//
+// 口径约束（与模块头一致）：
+//  - schedules 只做引擎输出值的引用与加总（累计 FCFF 为逐行 fcff 求和），
+//    不重算收入/折现/终值；资产负债表为引擎的构造性轧差口径，必须按
+//    「派生日程」标注，不得冒充完整三表。
+//  - sensitivityGrid 的每个格点都是对冻结引擎 def.compute 的完整重执行
+//    （同一实现，非公式复制）；WACC ≤ g 的格点为 null（Gordon 分母非正，
+//    无有效值——不编造数字）。
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 预测损益表行（数值取自引擎 cashflow 行；statement 模式经营科目不可得）。 */
+export interface CoreIncomeRow {
+  year: string;
+  revenue?: number;
+  ebit?: number;
+  nopat?: number;
+  da?: number;
+  capex?: number;
+  deltaWc?: number;
+}
+
+/**
+ * 构造性资产负债表行（派生日程）：资产 = 净债务（负债侧 plug）+ 累计 FCFF
+ * （权益侧轧差）。引擎不含债务/权益明细表，残差按定义为 0（引擎输出
+ * balanceSheetDelta）；不得解读为完整预测资产负债表。
+ */
+export interface CoreBalanceRow {
+  year: string;
+  netDebt: number;
+  cumulativeFcff: number;
+  assets: number;
+  liabilitiesAndEquity: number;
+  delta: number;
+}
+
+/** DCF 输出明细（全部为引擎 outputs 的逐字引用，零换算）。 */
+export interface CoreDcfDetail {
+  pvExplicitFcff: number;
+  pvTerminal: number;
+  terminalPctEv: number;
+  enterpriseValue: number;
+  equityValue: number;
+  perShare: number;
+  wacc: number;
+  terminalGrowth: number;
+  forecastYears: number;
+  discountConvention: "mid-year";
+  terminalMethod: "gordon";
+}
+
+export interface CoreSchedules {
+  income: CoreIncomeRow[];
+  balance: CoreBalanceRow[];
+  dcf: CoreDcfDetail;
+  /** schedule 口径限制（statement 模式经营科目不可得等），UI 必须披露。 */
+  limitations: string[];
+}
+
+export interface CoreSensitivityGrid {
+  rowLabel: string;
+  colLabel: string;
+  /** 行 = WACC，列 = 永续增长 g（小数，非百分数）。 */
+  rows: number[];
+  cols: number[];
+  /** 每股价值（¥/股）；WACC ≤ g 的格点为 null（无有效解）。 */
+  values: (number | null)[][];
+  valueLabel: string;
+  /** 基准格（本次运行提交的 wacc/g）在矩阵中的位置。 */
+  baseRowIndex: number;
+  baseColIndex: number;
+}
+
+const SENSITIVITY_WACC_OFFSETS = [-0.04, -0.02, 0, 0.02, 0.04];
+const SENSITIVITY_G_OFFSETS = [-0.02, -0.01, 0, 0.01, 0.02];
+
+export function buildCoreSchedules(inputs: Inputs, result: ComputeResult): CoreSchedules {
+  const out = result.outputs;
+  const netDebt = num(inputs, "netDebt");
+  const mode = str(inputs, "mode");
+  const income: CoreIncomeRow[] = result.cashflow.map((row) => ({
+    year: row.label ?? row.date,
+    ...(mode === "assumption"
+      ? {
+          revenue: row.revenue as number | undefined,
+          ebit: row.ebit as number | undefined,
+          nopat: row.nopat as number | undefined,
+          da: row.da as number | undefined,
+          capex: row.capex as number | undefined,
+          deltaWc: row.deltaWc as number | undefined,
+        }
+      : {}),
+  }));
+  let cumulative = 0;
+  const balance: CoreBalanceRow[] = result.cashflow.map((row) => {
+    cumulative += typeof row.fcff === "number" ? row.fcff : 0;
+    const rounded = (v: number) => Math.round((v + Number.EPSILON) * 1e6) / 1e6;
+    const assets = rounded(netDebt + cumulative);
+    return {
+      year: row.label ?? row.date,
+      netDebt,
+      cumulativeFcff: rounded(cumulative),
+      assets,
+      liabilitiesAndEquity: assets,
+      delta: out.balanceSheetDelta,
+    };
+  });
+  const dcf: CoreDcfDetail = {
+    pvExplicitFcff: out.pvExplicitFcff,
+    pvTerminal: out.pvTerminal,
+    terminalPctEv: out.terminalPctEv,
+    enterpriseValue: out.enterpriseValue,
+    equityValue: out.equityValue,
+    perShare: out.perShare,
+    wacc: out.wacc,
+    terminalGrowth: out.terminalGrowth,
+    forecastYears: out.forecastYears,
+    discountConvention: "mid-year",
+    terminalMethod: "gordon",
+  };
+  const limitations = [
+    "资产负债表为构造性轧差口径（净债务 plug + 累计 FCFF 权益侧轧差），引擎不含债务/权益明细表，不得解读为完整预测资产负债表。",
+    "来源工作簿的预测期资产负债表校验未通过（非阻断披露）。",
+  ];
+  if (mode === "statement") {
+    limitations.push("statement 模式下经营科目（收入/EBIT/再投资）不可得，预测损益表不展示，口径限制必须披露。");
+  }
+  return { income, balance, dcf, limitations };
+}
+
+export function buildCoreSensitivity(
+  compute: (inputs: Inputs) => ComputeResult,
+  rawInputs: Inputs,
+): CoreSensitivityGrid {
+  const effective: Inputs = { ...VALUATION_MODEL_CORE_DEFAULTS, ...rawInputs };
+  const baseWacc = num(effective, "wacc");
+  const baseG = num(effective, "terminalGrowth");
+  const rows = SENSITIVITY_WACC_OFFSETS.map((d) => Math.round((baseWacc + d) * 1e6) / 1e6);
+  const cols = SENSITIVITY_G_OFFSETS.map((d) => Math.round((baseG + d) * 1e6) / 1e6);
+  const values = rows.map((wacc) =>
+    cols.map((g) => {
+      if (!(wacc > g)) return null; // Gordon 分母非正：无有效值，不编造。
+      return compute({ ...effective, wacc, terminalGrowth: g }).outputs.perShare;
+    }),
+  );
+  return {
+    rowLabel: "WACC",
+    colLabel: "永续增长 g",
+    rows,
+    cols,
+    values,
+    valueLabel: "每股价值（¥/股）",
+    baseRowIndex: SENSITIVITY_WACC_OFFSETS.indexOf(0),
+    baseColIndex: SENSITIVITY_G_OFFSETS.indexOf(0),
   };
 }

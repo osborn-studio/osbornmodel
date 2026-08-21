@@ -5,7 +5,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/auth-server", async (o) => {
   const a = await o<any>();
-  return { ...a, assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })) };
+  return { ...a, assertModelAccess: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })) };
 });
 
 import { POST } from "@/app/api/models/[modelId]/compute/route";

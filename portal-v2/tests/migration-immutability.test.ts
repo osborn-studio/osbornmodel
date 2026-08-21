@@ -67,4 +67,29 @@ describe("migration immutability", () => {
       expect(migration(name)).not.toMatch(/valuation-model-core/, );
     }
   });
+
+  it("0012 不可变（WP-23 复审修复）：已存在的 (model_id,version) 行绝不改写 —— do nothing + 相等性守卫 fail-closed", () => {
+    const m12 = migration("0012_valuation_model_core_0_9_0.sql");
+    // 任何 on conflict 目标都不允许 update/rewrite 既有行。
+    expect(m12).not.toMatch(/on conflict[\s\S]*?do update/i);
+    expect(m12).toMatch(/on conflict \(model_id, version\) do nothing/i);
+    // 相等性守卫：存在但身份不符（环境/digest/schema/commit）必须 raise，fail closed。
+    expect(m12).toMatch(/raise exception '0012 immutability guard/i);
+    for (const column of [
+      "existing.environment",
+      "existing.status",
+      "existing.engine_artifact_digest",
+      "existing.shared_engine_digest",
+      "existing.input_schema_version",
+      "existing.output_schema_version",
+      "existing.source_commit_sha",
+    ]) {
+      expect(m12).toContain(column);
+    }
+    // 守卫引用的 digest 与清单 active release 一致（跨文件单一来源）。
+    expect(m12).toContain(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
+    expect(m12).toContain(getActiveRelease("valuation-model-core")!.sharedEngineDigest);
+    // 行缺失（插入未生效）同样 fail closed。
+    expect(m12).toMatch(/row missing after insert/i);
+  });
 });
