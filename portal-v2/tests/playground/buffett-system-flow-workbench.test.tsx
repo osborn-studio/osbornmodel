@@ -268,11 +268,13 @@ describe("错误显示与 409 安全刷新", () => {
     const alert = host.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("WORKFLOW_REVISION_CONFLICT");
     expect(alert?.textContent).toContain("修订版本冲突");
-    // 3) 安全刷新：GET，返回新 state（revision 9），不产生新的 POST
+    // 3) 安全刷新：GET，返回真实 envelope { state, runId, revision }（revision 9），不产生新的 POST。
+    //    旧实现把整个 envelope 当 state 用，会显示 revision 9 之外的错误数据 / 直接渲染 envelope；
+    //    现在只有解码后 state.revision=9 才会显示为 9。
     fetchMock.mockImplementation(async (url: string | URL, init?: RequestInit) => {
       calls.push({ url: String(url), init: init ?? {} });
       expect(String(url).endsWith("/transitions")).toBe(false);
-      return jsonResponse({ ...makeState(), revision: 9 });
+      return jsonResponse({ state: { ...makeState(), revision: 9 }, runId: RUN_ID, revision: 9 });
     });
     clickButton(host, "安全刷新状态");
     await act(async () => {});
@@ -280,6 +282,136 @@ describe("错误显示与 409 安全刷新", () => {
     expect(calls[2].init.method ?? "GET").toBe("GET");
     expect(calls[2].url).toBe(`/api/workflows/buffett-system-flow/runs/${RUN_ID}`);
     expect(host.querySelector('[data-testid="revision"]')?.textContent).toBe("9");
+  });
+});
+
+describe("ATTACH_CHILD_RUN checks 编辑器", () => {
+  function setValue(host: HTMLDivElement, id: string, value: string): void {
+    const control = host.querySelector(`#${id}`) as HTMLInputElement | HTMLSelectElement | null;
+    expect(control, `#${id}`).not.toBeNull();
+    const el: HTMLInputElement | HTMLSelectElement = control!;
+    act(() => {
+      if (el instanceof HTMLSelectElement) {
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+        setter.call(el, value);
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (el.type === "checkbox") {
+        if ((value === "true") !== el.checked) el.click();
+      } else {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+  }
+
+  async function addCheckRow(host: HTMLDivElement): Promise<void> {
+    clickButton(host, "添加检查行");
+    await act(async () => {});
+  }
+
+  it("录入一条真实检查：提交精确 ATTACH 载荷（checks/expectedRevision/幂等键）", async () => {
+    const host = await mount();
+    await submitCreate(host);
+    setValue(host, "attach-child", CHILD_B);
+    setValue(host, "attach-status", "succeeded");
+    setValue(host, "attach-terminal-share", "0.75");
+    await addCheckRow(host);
+    setValue(host, "check-0-id", "chk-engine-1");
+    setValue(host, "check-0-scope", "engine");
+    setValue(host, "check-0-severity", "warning");
+    setValue(host, "check-0-status", "fail");
+    setValue(host, "check-0-message", "引擎输出超出容差");
+    setValue(host, "check-0-blocking", "true");
+    setValue(host, "check-0-observed", "1.25");
+    setValue(host, "check-0-expected", "1.5");
+    setValue(host, "check-0-tolerance", "0.2");
+    clickButton(host, "回填子运行");
+    await act(async () => {});
+    expect(calls).toHaveLength(2);
+    const { url, init } = calls[1];
+    expect(url).toBe(`/api/workflows/buffett-system-flow/runs/${RUN_ID}/transitions`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({
+      idempotencyKey: expect.any(String),
+      expectedRevision: 5,
+      action: "ATTACH_CHILD_RUN",
+      childRunId: CHILD_B,
+      status: "succeeded",
+      checks: [
+        {
+          id: "chk-engine-1",
+          scope: "engine",
+          severity: "warning",
+          status: "fail",
+          observed: 1.25,
+          expected: 1.5,
+          tolerance: 0.2,
+          message: "引擎输出超出容差",
+          blocking: true,
+        },
+      ],
+      terminalShare: 0.75,
+    });
+    expect(String(init.body)).toMatch(/"idempotencyKey":"ui-/);
+  });
+
+  it("零条检查：省略 checks 字段（不代填、不提交空数组）", async () => {
+    const host = await mount();
+    await submitCreate(host);
+    setValue(host, "attach-child", CHILD_A);
+    clickButton(host, "回填子运行");
+    await act(async () => {});
+    expect(calls).toHaveLength(2);
+    const body = JSON.parse(String(calls[1].init.body));
+    expect(body).toEqual({
+      idempotencyKey: expect.any(String),
+      expectedRevision: 5,
+      action: "ATTACH_CHILD_RUN",
+      childRunId: CHILD_A,
+      status: "succeeded",
+      terminalShare: 0.8,
+    });
+    expect(body).not.toHaveProperty("checks");
+  });
+
+  it("非法检查输入：显示实时错误且不发起任何 fetch", async () => {
+    const host = await mount();
+    await submitCreate(host);
+    setValue(host, "attach-child", CHILD_B);
+    await addCheckRow(host);
+    setValue(host, "check-0-id", "chk-bad");
+    // message 留空 → 非法
+    clickButton(host, "回填子运行");
+    await act(async () => {});
+    const error = host.querySelector('[data-testid="attach-checks-error"]');
+    expect(error?.textContent).toContain("message 不能为空");
+    expect(calls).toHaveLength(1); // 仅创建，无 ATTACH fetch
+    setValue(host, "check-0-message", "有效消息");
+    setValue(host, "check-0-tolerance", "abc"); // tolerance 非数字 → 非法
+    clickButton(host, "回填子运行");
+    await act(async () => {});
+    expect(host.querySelector('[data-testid="attach-checks-error"]')?.textContent).toContain("tolerance");
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("GET envelope fail-closed", () => {
+  it("安全刷新收到非 envelope（裸 state）响应：拒绝采用并显示 INVALID_RESPONSE，不重放动作", async () => {
+    const host = await mount();
+    await submitCreate(host);
+    fetchMock.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init: init ?? {} });
+      // 旧 bug 的形状：整个响应被当作 state —— 现在必须 fail closed
+      return jsonResponse({ ...makeState(), revision: 9 });
+    });
+    clickButton(host, "刷新状态（GET）");
+    await act(async () => {});
+    expect(calls).toHaveLength(2);
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("INVALID_RESPONSE");
+    // 本地 revision 保持 5（未采用畸形响应）
+    expect(host.querySelector('[data-testid="revision"]')?.textContent).toBe("5");
   });
 });
 

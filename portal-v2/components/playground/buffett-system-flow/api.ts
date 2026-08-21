@@ -24,6 +24,51 @@ export interface BuffettTransitionResponse {
   deduplicated: boolean;
 }
 
+/** GET /runs/[runId] 的已验收 envelope：state 为精确服务端状态视图。 */
+export interface BuffettGetResponse {
+  state: BuffettRunView;
+  runId: string;
+  revision: number;
+}
+
+/**
+ * GET envelope 严格解码：fail closed —— 顶层必须是对象，且
+ *   * state 为对象；
+ *   * 顶层 runId 与请求 runId、state.runId 三者一致；
+ *   * 顶层 revision 为安全整数且与 state.revision 逐字相等。
+ * 任何不满足都抛不可自动重试的 INVALID_RESPONSE，绝不把 envelope 当 state 用。
+ */
+export function decodeBuffettGetResponse(requestedRunId: string, body: unknown): BuffettRunView {
+  const fail = (message: string): BuffettErrorView => ({
+    status: 0,
+    code: "INVALID_RESPONSE",
+    message,
+    retriable: false,
+  });
+  if (body === null || typeof body !== "object") {
+    throw fail("GET 响应不是 JSON 对象");
+  }
+  const record = body as Record<string, unknown>;
+  const { state } = record;
+  if (state === null || typeof state !== "object") {
+    throw fail("GET 响应缺少 state 对象");
+  }
+  const stateRecord = state as Record<string, unknown>;
+  if (typeof record.runId !== "string" || record.runId !== requestedRunId) {
+    throw fail("GET 响应顶层 runId 缺失或与请求不一致");
+  }
+  if (stateRecord.runId !== requestedRunId) {
+    throw fail("GET 响应 state.runId 与请求不一致");
+  }
+  if (!Number.isSafeInteger(record.revision)) {
+    throw fail("GET 响应顶层 revision 不是安全整数");
+  }
+  if (stateRecord.revision !== record.revision) {
+    throw fail("GET 响应 state.revision 与顶层 revision 不一致");
+  }
+  return state as BuffettRunView;
+}
+
 const JSON_HEADERS = { "content-type": "application/json" };
 
 function requestInit(body?: unknown): RequestInit {
@@ -69,7 +114,7 @@ export async function createBuffettRun(
   return (await response.json()) as BuffettCreateResponse;
 }
 
-export async function fetchBuffettRun(runId: string): Promise<BuffettRunView & { revision: number }> {
+export async function fetchBuffettRun(runId: string): Promise<BuffettRunView> {
   let response: Response;
   try {
     response = await fetch(
@@ -80,7 +125,7 @@ export async function fetchBuffettRun(runId: string): Promise<BuffettRunView & {
     throw { status: 0, code: "NETWORK_ERROR", message: "网络错误，请稍后重试", retriable: true } satisfies BuffettErrorView;
   }
   if (!response.ok) throw await parseError(response);
-  return (await response.json()) as BuffettRunView & { revision: number };
+  return decodeBuffettGetResponse(runId, await response.json());
 }
 
 export async function transitionBuffettRun(

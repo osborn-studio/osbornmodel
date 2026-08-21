@@ -31,6 +31,11 @@ import {
   type ChildRunModeUi,
   type ChildRunStatusUi,
   type DownstreamSkillLink,
+  type AuditCheckDraft,
+} from "./contract";
+import {
+  EMPTY_AUDIT_CHECK_DRAFT,
+  buildAuditChecks,
 } from "./contract";
 import { createBuffettRun, fetchBuffettRun, transitionBuffettRun } from "./api";
 
@@ -371,6 +376,7 @@ export function BuffettFlowWorkbench({ version, downstream }: BuffettFlowWorkben
   const [attachChildId, setAttachChildId] = useState("");
   const [attachStatus, setAttachStatus] = useState<ChildRunStatusUi>("succeeded");
   const [attachTerminalShare, setAttachTerminalShare] = useState("0.8");
+  const [attachChecks, setAttachChecks] = useState<AuditCheckDraft[]>([]);
   const [breakerStatus, setBreakerStatus] = useState<"pass" | "fail">("pass");
   const [breakerNote, setBreakerNote] = useState("");
   const [limitationText, setLimitationText] = useState("");
@@ -385,6 +391,15 @@ export function BuffettFlowWorkbench({ version, downstream }: BuffettFlowWorkben
     if (state.reportStatus === "blocked" || state.blockers.length > 0) return "blocked";
     return "idle";
   }, [state, pending]);
+
+  /** ATTACH checks 行编辑：零行 → 合法空数组；任一行非法 → 实时错误并阻止提交。 */
+  const attachChecksParse = useMemo(
+    () =>
+      attachChecks.length === 0
+        ? ({ ok: true, checks: [] } as const)
+        : buildAuditChecks(attachChecks),
+    [attachChecks],
+  );
 
   const safeRefresh = useCallback(async () => {
     if (!state) return;
@@ -671,17 +686,102 @@ export function BuffettFlowWorkbench({ version, downstream }: BuffettFlowWorkben
                   <input id="attach-terminal-share" className={INPUT_CLASS} style={INPUT_STYLE} value={attachTerminalShare} disabled={pending !== null} onChange={(e) => setAttachTerminalShare(e.target.value)} inputMode="decimal" />
                 </div>
                 <button type="button" className={BUTTON_CLASS} style={BUTTON_GHOST}
-                  disabled={pending !== null || attachChildId === ""}
+                  disabled={pending !== null || attachChildId === "" || !attachChecksParse.ok}
                   onClick={() => {
+                    if (!attachChecksParse.ok) return;
                     const share = attachTerminalShare.trim();
                     void runTransition("ATTACH_CHILD_RUN", {
                       childRunId: attachChildId,
                       status: attachStatus,
+                      // 用户提供了至少一条检查时才提交 checks；零行则整体省略（不代填 pass）。
+                      ...(attachChecks.length === 0 ? {} : { checks: attachChecksParse.checks }),
                       ...(share === "" ? {} : { terminalShare: Number(share) }),
                     });
                   }}>
                   回填子运行（ATTACH_CHILD_RUN）
                 </button>
+              </div>
+
+              <div className="mt-4">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <h4 className="text-[12px] font-semibold">检查项（checks，可选 0 条或多条）</h4>
+                  <button
+                    type="button"
+                    className={BUTTON_CLASS}
+                    style={BUTTON_GHOST}
+                    disabled={pending !== null}
+                    onClick={() => setAttachChecks([...attachChecks, { ...EMPTY_AUDIT_CHECK_DRAFT }])}
+                  >
+                    添加检查行
+                  </button>
+                </div>
+                {attachChecks.length === 0 ? (
+                  <p className="text-[11px]" style={{ color: "var(--muted)" }} data-testid="attach-checks-empty">
+                    未提供检查项：提交时省略 checks 字段，服务端不做任何代填。
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {attachChecks.map((row, index) => {
+                      const setCheckRow = (patch: Partial<AuditCheckDraft>) =>
+                        setAttachChecks(attachChecks.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+                      return (
+                        <fieldset key={index} className="rounded-xl p-3" style={{ border: "1px solid var(--border-soft)" }}>
+                          <legend className="px-1 text-[11px]" style={{ color: "var(--soft)" }}>检查 {index + 1}</legend>
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-id`}>id</label>
+                              <input id={`check-${index}-id`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.id} disabled={pending !== null} onChange={(e) => setCheckRow({ id: e.target.value })} /></div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-scope`}>scope</label>
+                              <select id={`check-${index}-scope`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.scope} disabled={pending !== null} onChange={(e) => setCheckRow({ scope: e.target.value as AuditCheckDraft["scope"] })}>
+                                <option value="source">source</option><option value="engine">engine</option><option value="run">run</option>
+                              </select></div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-severity`}>severity</label>
+                              <select id={`check-${index}-severity`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.severity} disabled={pending !== null} onChange={(e) => setCheckRow({ severity: e.target.value as AuditCheckDraft["severity"] })}>
+                                <option value="info">info</option><option value="warning">warning</option><option value="error">error</option>
+                              </select></div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-status`}>status</label>
+                              <select id={`check-${index}-status`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.status} disabled={pending !== null} onChange={(e) => setCheckRow({ status: e.target.value as AuditCheckDraft["status"] })}>
+                                <option value="pass">pass</option><option value="fail">fail</option><option value="not-run">not-run</option>
+                              </select></div>
+                            <div className="lg:col-span-2"><label className={LABEL_CLASS} htmlFor={`check-${index}-message`}>message</label>
+                              <input id={`check-${index}-message`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.message} disabled={pending !== null} onChange={(e) => setCheckRow({ message: e.target.value })} /></div>
+                            <div className="flex items-end">
+                              <label className="flex items-center gap-2 text-[12px]">
+                                <input
+                                  type="checkbox"
+                                  id={`check-${index}-blocking`}
+                                  checked={row.blocking}
+                                  disabled={pending !== null}
+                                  onChange={(e) => setCheckRow({ blocking: e.target.checked })}
+                                />
+                                blocking
+                              </label>
+                            </div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-observed`}>observed（可选）</label>
+                              <input id={`check-${index}-observed`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.observed} disabled={pending !== null} onChange={(e) => setCheckRow({ observed: e.target.value })} /></div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-expected`}>expected（可选）</label>
+                              <input id={`check-${index}-expected`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.expected} disabled={pending !== null} onChange={(e) => setCheckRow({ expected: e.target.value })} /></div>
+                            <div><label className={LABEL_CLASS} htmlFor={`check-${index}-tolerance`}>tolerance（非负数字，可选）</label>
+                              <input id={`check-${index}-tolerance`} className={INPUT_CLASS} style={INPUT_STYLE} value={row.tolerance} disabled={pending !== null} onChange={(e) => setCheckRow({ tolerance: e.target.value })} inputMode="decimal" /></div>
+                          </div>
+                          <button
+                            type="button"
+                            className={`${BUTTON_CLASS} mt-3`}
+                            style={BUTTON_GHOST}
+                            disabled={pending !== null}
+                            onClick={() => setAttachChecks(attachChecks.filter((_, i) => i !== index))}
+                          >
+                            删除检查行 {index + 1}
+                          </button>
+                        </fieldset>
+                      );
+                    })}
+                  </div>
+                )}
+                {!attachChecksParse.ok ? (
+                  <p role="alert" className="mt-2 text-[11px]" style={{ color: "var(--negative)" }} data-testid="attach-checks-error">
+                    {attachChecksParse.error}
+                  </p>
+                ) : null}
               </div>
             </fieldset>
 

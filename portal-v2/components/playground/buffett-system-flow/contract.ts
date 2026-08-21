@@ -219,6 +219,97 @@ export function buildTransitionPayload(input: TransitionPayloadInput): Record<st
   return payload;
 }
 
+// ─── ATTACH_CHILD_RUN checks 行编辑（严格公共 schema；绝不代填 pass） ────────
+
+export interface AuditCheckDraft {
+  id: string;
+  scope: "source" | "engine" | "run";
+  severity: "info" | "warning" | "error";
+  status: "pass" | "fail" | "not-run";
+  message: string;
+  blocking: boolean;
+  observed: string;
+  expected: string;
+  tolerance: string;
+}
+
+export const EMPTY_AUDIT_CHECK_DRAFT: AuditCheckDraft = {
+  id: "",
+  scope: "run",
+  severity: "info",
+  status: "not-run",
+  message: "",
+  blocking: false,
+  observed: "",
+  expected: "",
+  tolerance: "",
+};
+
+/** observed/expected：空省略；true/false → boolean；纯数字 → number；否则原文。 */
+function parseObservedValue(raw: string): number | string | boolean | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  if (trimmed === "true") return true;
+  if (trimmed === "false") return false;
+  return /^-?\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : trimmed;
+}
+
+export type AuditCheckParseResult =
+  | { ok: true; value: AuditCheck }
+  | { ok: false; error: string };
+
+/**
+ * 单条 checks 行 → AuditCheck（与服务端 AuditCheckSchema.strict() 一致：
+ * id 1-128、scope/severity/status 枚举、message 1-512、blocking 布尔、
+ * tolerance 非负数；observed/expected 为 number|string|boolean）。
+ * 任何字段非法即 fail closed，由调用方阻止提交。
+ */
+export function buildAuditCheck(draft: AuditCheckDraft): AuditCheckParseResult {
+  const id = draft.id.trim();
+  if (id === "") return { ok: false, error: "检查项 id 不能为空" };
+  if (id.length > 128) return { ok: false, error: "检查项 id 超过 128 字符" };
+  const message = draft.message.trim();
+  if (message === "") return { ok: false, error: `检查项 ${id} 的 message 不能为空` };
+  if (message.length > 512) return { ok: false, error: `检查项 ${id} 的 message 超过 512 字符` };
+  const observed = parseObservedValue(draft.observed);
+  const expected = parseObservedValue(draft.expected);
+  let tolerance: number | undefined;
+  if (draft.tolerance.trim() !== "") {
+    const parsed = Number(draft.tolerance.trim());
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return { ok: false, error: `检查项 ${id} 的 tolerance 必须为非负数字` };
+    }
+    tolerance = parsed;
+  }
+  return {
+    ok: true,
+    value: {
+      id,
+      scope: draft.scope,
+      severity: draft.severity,
+      status: draft.status,
+      message,
+      blocking: draft.blocking,
+      ...(observed === undefined ? {} : { observed }),
+      ...(expected === undefined ? {} : { expected }),
+      ...(tolerance === undefined ? {} : { tolerance }),
+    },
+  };
+}
+
+/** 全部行 → checks 数组；任一行非法即整体 fail closed（返回首条错误）。 */
+export function buildAuditChecks(
+  drafts: readonly AuditCheckDraft[],
+): { ok: true; checks: AuditCheck[] } | { ok: false; error: string } {
+  const checks: AuditCheck[] = [];
+  for (const draft of drafts) {
+    const result = buildAuditCheck(draft);
+    if (!result.ok) return result;
+    checks.push(result.value);
+  }
+  return { ok: true, checks };
+}
+
 // ─── 纯展示辅助 ───────────────────────────────────────────────────────────────
 
 /** 顺序录制游标：固定顺序中第一个尚未记录的 breaker（全部已录则 null）。 */
