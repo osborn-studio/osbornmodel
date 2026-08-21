@@ -76,6 +76,11 @@ function PathCard({
 
 /** 逐期间 FCFF/PV 表：两条路径的独立行系并排展示（表头单位串来自 display 投影）。 */
 export function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
+  // 期间标签唯一来源：workbenchContext.periods（copy-safe），按行位索引；
+  // 永不回退 row.label；长度不匹配时显式占位（fail-closed 可见，不隐藏）。
+  const periodLabels: readonly string[] = result.workbenchContext.periods;
+  const periodAt = (index: number): string =>
+    index >= 0 && index < periodLabels.length ? periodLabels[index] : "—（workbenchContext.periods 缺失该行期间）";
   return (
     <div className="overflow-x-auto" aria-label="双路径 FCFF 与 PV 序列">
       <table className="w-full min-w-[560px] text-left text-[11px]">
@@ -89,9 +94,9 @@ export function SeriesTable({ result }: { result: CxmtWorkbenchResult }) {
           </tr>
         </thead>
         <tbody className="num">
-          {result.cashflow.map((row) => (
+          {result.cashflow.map((row, index) => (
             <tr key={String(row.date)} className="border-b" style={{ borderColor: "var(--border)" }}>
-              <td className="py-1.5 pr-3">{row.label}</td>
+              <td className="py-1.5 pr-3">{periodAt(index)}</td>
               <td className="py-1.5 pr-3">{fmt2(row.cycleFcff)}</td>
               <td className="py-1.5 pr-3">{fmt2(row.cyclePv)}</td>
               <td className="py-1.5 pr-3">{fmt2(row.paradigmFcff)}</td>
@@ -118,7 +123,7 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
       unit: ctx.unitPerShareEvidence,
       currency: ctx.currency,
       period: ctx.periodLabel,
-      entityScope: "cxmt",
+      entityScope: ctx.entityScope,
       epistemicStatus: "assumption" as const,
       sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
       confidence: "medium" as const,
@@ -130,7 +135,7 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
       unit: ctx.unitPerShareEvidence,
       currency: ctx.currency,
       period: ctx.periodLabel,
-      entityScope: "cxmt",
+      entityScope: ctx.entityScope,
       epistemicStatus: "assumption" as const,
       sourceId: result.provenance.sourceFiles[0]?.file ?? "cxmt-financial-model-v7.4.xlsx",
       confidence: "medium" as const,
@@ -139,9 +144,9 @@ export function cxmtEvidence(result: CxmtWorkbenchResult): EvidenceRecord[] {
 }
 
 export function CxmtAuditView({ result, model, version }: { result: CxmtWorkbenchResult; model: ModelMeta; version: VersionTuple }) {
-  // 审计上下文的币种/单位同样读取 workbenchContext 回显，不自嵌常量。
+  // 审计上下文的实体身份/币种/单位同样读取 workbenchContext 回显，不自嵌常量。
   const auditContext = {
-    entityId: "cxmt-double-band",
+    entityId: result.workbenchContext.entityId,
     currency: result.workbenchContext.currency,
     unit: result.workbenchContext.unitPerShareEvidence,
   };

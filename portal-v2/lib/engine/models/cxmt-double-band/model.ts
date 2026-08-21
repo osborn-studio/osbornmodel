@@ -75,6 +75,9 @@ export interface CxmtWorkbenchContext {
   /** 全部 canonical 期间的首尾标签（如 "FY2026E–FY2035E"）。 */
   periodLabel: string;
   discountConvention: string;
+  /** canonical 实体身份（EvidenceRecord.entityScope / 审计 context.entityId 唯一来源）。 */
+  entityId: string;
+  entityScope: string;
 }
 
 /**
@@ -208,6 +211,8 @@ export function cxmtWorkbenchContext(
     periods: Object.freeze([...nested.periods]),
     periodLabel: `${nested.periods[0]}–${nested.periods[nested.periods.length - 1]}`,
     discountConvention: nested.discount_convention,
+    entityId: "cxmt-double-band",
+    entityScope: "cxmt",
   });
 }
 
@@ -217,7 +222,6 @@ const dispPct = (n: number): string => (Number.isFinite(n) ? `${(n * 100).toFixe
 
 /** 预格式化展示串（Blocker 4）：换算/拼接只在适配器，组件零算术渲染。 */
 export function cxmtWorkbenchDisplay(
-  nested: ReturnType<typeof cxCopyDefaultInputs>,
   result: CxmtResult,
   context: CxmtWorkbenchContext,
 ): CxmtWorkbenchDisplay {
@@ -250,12 +254,12 @@ export function cxmtWorkbenchDisplay(
     cycle: Object.freeze(path(
       result.outputs.cyclePerShare, result.outputs.cycleEnterpriseValue,
       result.outputs.cycleEquityValue, result.outputs.cycleTerminalShareOfEv,
-      nested.cycle.wacc, nested.cycle.g,
+      context.cycleWacc, context.cycleG,
     )),
     paradigm: Object.freeze(path(
       result.outputs.paradigmPerShare, result.outputs.paradigmEnterpriseValue,
       result.outputs.paradigmEquityValue, result.outputs.paradigmTerminalShareOfEv,
-      nested.paradigm.wacc, nested.paradigm.g,
+      context.paradigmWacc, context.paradigmG,
     )),
     band: Object.freeze({
       lower: `${disp3(result.confirmedBand.lower)} ${context.unitPerShare}`,
@@ -421,7 +425,7 @@ export function computeCxmtWorkbench(inputs: Inputs): CxmtWorkbenchResult {
   const workbenchContext = cxmtWorkbenchContext(nested);
   return Object.assign(result, {
     workbenchContext,
-    workbenchDisplay: cxmtWorkbenchDisplay(nested, result, workbenchContext),
+    workbenchDisplay: cxmtWorkbenchDisplay(result, workbenchContext),
     sources: cxmtSourceReferences(),
     workbenchKnownLimits: cxmtWorkbenchKnownLimits(result.knownLimits),
   });
