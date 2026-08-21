@@ -29,6 +29,9 @@ export function modelFiles(modelId: string): string[] {
   // audit.ts（registry attachCoreAudit 组装进生产 compute 路径，durable 输出携带其
   // checks/warnings/sources——reviewer blocker D：必须参与闭包）与 fields.ts
   //（Core 本地一等文本字段契约，definition 的类型/适配面）。
+  // 另含 lib/engine/text-fields.ts：compute 路由与 durable-run 服务都在 Core 计算
+  // 前生产执行 validateInputsIncludingTextFields（改它即改 request→output 映射），
+  // 故纳入 artifact 闭包（独立复审 blocker：闭包须覆盖全部生产执行模块）。
   if (modelId === "valuation-model-core") {
     return [
       `${base}/definition.ts`,
@@ -38,6 +41,7 @@ export function modelFiles(modelId: string): string[] {
       `${base}/frozen-0.9.0.ts`,
       `${base}/audit.ts`,
       `${base}/fields.ts`,
+      "lib/engine/text-fields.ts",
     ];
   }
   return files;

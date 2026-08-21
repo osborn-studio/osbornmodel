@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { getActiveRelease, getRelease } from "@/lib/engine/versions";
+import { digestModel, modelFiles } from "./support/engineDigest";
 
 const sql = readFileSync(resolve(__dirname, "../supabase/migrations/0013_valuation_model_core_0_10_0.sql"), "utf8");
 
@@ -212,6 +213,18 @@ describe("migration 0013 — 0.10.0 新行常量与 releases.json / 活文件摘
       expect(lit.slice(1, -1).replaceAll("''", "'")).toBe(active.changelog);
     }
     expect(sql).toContain("'characterization', 9, 'invariant_only', 4, 'uncovered', 0");
+  });
+
+  it("0.10.0 digest 常量 = 活文件全闭包重算（含 text-fields.ts，独立复审 blocker）且 SQL 中无旧值残留", async () => {
+    const active = getActiveRelease("valuation-model-core")!;
+    // 闭包成员资格在迁移测试中也成立：生产执行的 text-fields.ts 参与摘要。
+    expect(modelFiles("valuation-model-core")).toContain("lib/engine/text-fields.ts");
+    // releases.json 的 digest 与活文件重算一致（同一来源驱动 SQL 常量）。
+    expect(await digestModel("valuation-model-core")).toBe(active.engineArtifactDigest);
+    // SQL 两处 digest 常量（种子 + postcondition）与该值逐字一致。
+    expect((sql.match(new RegExp(active.engineArtifactDigest.replace(/[.:]/g, "\\$&"), "g")) ?? []).length).toBe(2);
+    // 旧 digest（未含 text-fields.ts 的闭包）不得残留在迁移或清单中。
+    expect(sql).not.toContain("247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6");
   });
 
   it("postcondition 对新行全部不可变字段做 null-safe 比对（含 source_commit_sha / released_at / changelog / definition_manifest）", () => {

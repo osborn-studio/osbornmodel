@@ -14,6 +14,8 @@
  *  - replayRun：存储 0.9.0 的 durable run 重放 identical（旧实现路径）。
  */
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { canonicalDigest } from "@/lib/engine/digest";
 import {
   VALUATION_MODEL_CORE_DEFAULTS,
@@ -26,7 +28,10 @@ import { computeBlthDcf } from "@/lib/engine/models/blth-dcf/compute";
 import { BLTH_DEFAULTS } from "@/lib/engine/models/blth-dcf/defaults";
 import { toLegacyBlth100Result } from "@/lib/engine/models/blth-dcf/legacy-1.0.0";
 import { replayRun, type RunDetail } from "@/lib/runs/history";
-import { digestModel, digestShared } from "./support/engineDigest";
+import { digestFiles, digestModel, digestShared, modelFiles } from "./support/engineDigest";
+
+/** portal-v2 根目录（本文件位于 tests/）。 */
+const PORTAL_ROOT = resolve(__dirname, "..");
 
 /** 0.9.0 发布时（d0ce623 基线）实测的审计结果黄金哈希（无 schedules/sensitivityGrid 形状）。 */
 const GOLDEN_HASH_090_ASSUMPTION = "sha256:b304aa70ae9d393c23ee9685a91dd14eba961c5178b614a3da5c86ae3d161e19";
@@ -119,6 +124,32 @@ describe("版本路由（version-aware compute / durable replay）", () => {
       rel.endsWith("/frozen-0.9.0.ts") ? content.replace("0.9.0", "0.9.0 ") : content,
     );
     expect(tamperedFrozen).not.toBe(active.engineArtifactDigest);
+  });
+
+  it("闭包成员资格（独立复审 blocker）：text-fields.ts 与 audit.ts 均在 modelFiles 列表中，且被生产路径执行", async () => {
+    // 静态断言：两个生产执行的模块都在闭包成员列表内（防止未来从列表中被移除）。
+    const files = modelFiles("valuation-model-core");
+    expect(files).toContain("lib/engine/text-fields.ts");
+    expect(files.find((f) => f.endsWith("/audit.ts"))).toBeDefined();
+    // 生产执行事实：compute 路由与 durable-run 服务都在 Core 计算前 import text-fields。
+    const computeRoute = readFileSync(resolve(PORTAL_ROOT, "app/api/models/[modelId]/compute/route.ts"), "utf8");
+    const runsService = readFileSync(resolve(PORTAL_ROOT, "lib/runs/service.ts"), "utf8");
+    for (const src of [computeRoute, runsService]) {
+      expect(src).toContain('from "@/lib/engine/text-fields"');
+    }
+    // 从闭包中剔除任一文件即改变摘要（成员资格与摘要强绑定，而非仅列表条目）。
+    const withoutTextFields = files.filter((f) => f !== "lib/engine/text-fields.ts");
+    expect(await digestFiles(withoutTextFields)).not.toBe((await digestModel("valuation-model-core")));
+    const withoutAudit = files.filter((f) => !f.endsWith("/audit.ts"));
+    expect(await digestFiles(withoutAudit)).not.toBe((await digestModel("valuation-model-core")));
+  });
+
+  it("AC-02（独立复审 blocker）：text-fields.ts 一字节篡改即改变 0.10.0 engineArtifactDigest", async () => {
+    const active = getActiveRelease("valuation-model-core")!;
+    const tampered = await digestModel("valuation-model-core", (rel, content) =>
+      rel === "lib/engine/text-fields.ts" ? content.replace("text", "text ") : content,
+    );
+    expect(tampered).not.toBe(active.engineArtifactDigest);
   });
 });
 

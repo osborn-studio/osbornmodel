@@ -62,7 +62,7 @@ insert into public.model_versions (
 ) values
   ('valuation-model-core', '0.10.0', 'production', 'active',
    '1.1.0', '1.1.0',
-   'sha256:247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6',
+   'sha256:42a5cc184a1694b017fb5726791b9dda38d3919839a84aa465ecacee3b264a39',
    'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d',
    '4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9',
    '2026-08-20T00:00:00Z',
@@ -94,7 +94,7 @@ begin
      or v010.status is distinct from 'active'
      or v010.input_schema_version is distinct from '1.1.0'
      or v010.output_schema_version is distinct from '1.1.0'
-     or v010.engine_artifact_digest is distinct from 'sha256:247d9caf75c3d183c9dc9fc7bf362fc12e9aaf4eea631d52461d72dce01fe6a6'
+     or v010.engine_artifact_digest is distinct from 'sha256:42a5cc184a1694b017fb5726791b9dda38d3919839a84aa465ecacee3b264a39'
      or v010.shared_engine_digest is distinct from 'sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d'
      or v010.source_commit_sha is distinct from '4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9'
      or v010.released_at is distinct from '2026-08-20T00:00:00Z'::timestamptz
