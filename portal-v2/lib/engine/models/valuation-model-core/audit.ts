@@ -1,23 +1,19 @@
 import type { ComputeResult, Inputs, ModelDefinition } from "../../types";
-import { parseFcffSeries } from "./validation";
-import { VALUATION_MODEL_CORE_DEFAULTS } from "./compute";
+import type { SensitivityGrid } from "../../types";
+import { parseNumericSeries } from "./validation";
+import {
+  VALUATION_MODEL_CORE_DEFAULTS,
+  type CoreSchedulesV2,
+  type ValuationModelCoreResult,
+} from "./compute";
 
 /**
- * WP-23：valuation-model-core 审计层（规格 §5.5/§5.6，ADR-VS-004）。
+ * WP-23：valuation-model-core 审计层（0.10.0，规格 §5.5/§5.6，ADR-VS-004）。
  *
- * 只读校验与证据组装，不含任何估值公式：数值全部取自冻结的 compute.ts 输出
- * （0.9.0 release，engineArtifactDigest 不变），本模块不得重算收入/折现/终值，
- * 保证 characterization 数值零漂移。
- *
- * 与 blth-dcf/audit.ts（随 blth artifact 摘要发布）不同：core 0.9.0 已按冻结
- * 文件闭包（definition/compute/validation/index）发布，本文件不进入该闭包——
- * 它对 request→数值输出的映射零影响（只 additive 追加展示/审计字段，见
- * attachCoreAudit），因此 0.9.0 的 digest 与 replay 语义保持不变。此边界与
- * lib/engine/cross-field.ts（同为闭包外的 additive 校验分发）一致。
- *
- * 结构化 AuditCheck / Warning 与 lib/playground/types.ts 的同名契约结构兼容
- * （playground adapter 直接按结构接纳）；为保持 engine 闭包不反向依赖 UI 层，
- * 这里以本地等价接口声明。
+ * 只读校验与证据组装，不含任何估值公式：数值与三表日程全部取自 compute.ts
+ * （0.10.0 版本化输出，进入 engineArtifactDigest 闭包），本模块不重算收入/
+ * 折现/终值/roll-forward。审计层仍在发布闭包之外（与 0.9.0 相同的边界），
+ * 但 0.10.0 的 schedules / sensitivity 已内置于 compute 结果（版本化、被哈希）。
  */
 
 export interface CoreAuditCheck {
@@ -45,15 +41,15 @@ export interface CoreSourceLimitation {
   note: string;
 }
 
-/** 引擎结果附加审计元数据（对 ComputeResult 做 additive 扩展，数值不变）。 */
+/** 引擎结果附加审计元数据（对 0.10.0 版本化 ComputeResult 做 additive 扩展）。 */
 export interface CoreComputeResult extends ComputeResult {
   checks: CoreAuditCheck[];
   structuredWarnings: CoreWarning[];
   sources: CoreSourceLimitation[];
-  /** WP-23 复审修复：三表/DCF 展示日程（全部由引擎输出加总/引用，零公式重算）。 */
-  schedules: CoreSchedules;
-  /** WP-23 复审修复：WACC × 永续增长敏感性矩阵（每格 = 冻结引擎重执行结果）。 */
-  sensitivityGrid: CoreSensitivityGrid;
+  /** 三表 / DCF 日程（0.10.0 起为版本化输出，compute 结果引用，零重算）。 */
+  schedules: CoreSchedulesV2;
+  /** WACC × 永续增长敏感性矩阵（0.10.0 起为版本化输出）。 */
+  sensitivityGrid: SensitivityGrid;
 }
 
 export const CORE_SOURCE_ID = "valuation-workbench-seven-sheet";
@@ -72,11 +68,10 @@ export const CORE_SOURCES: CoreSourceLimitation[] = [
 export const TERMINAL_SHARE_WARN_THRESHOLD = 0.85;
 export const TERMINAL_SHARE_CRITICAL_THRESHOLD = 0.95;
 
-/** 配平类校验容差（compute 输出按 1e-9 舍入，构造性配平残差为 0）。 */
+/** 配平类校验容差（compute 输出按 1e-9 舍入）。 */
 const BALANCE_TOLERANCE = 1e-6;
 
-// 未提供的输入回落到 0.9.0 发布默认值（与 compute.ts 的 {...DEFAULTS, ...raw} 同一口径；
-// 非持久化 compute 路由只传显式提交的输入，blth-dcf/audit.ts 同样回落 BLTH_DEFAULTS）。
+// 未提供的输入回落到 0.10.0 发布默认值（与 compute.ts 的 {...DEFAULTS, ...raw} 同一口径）。
 function num(inputs: Inputs, key: string): number {
   const v = inputs[key] ?? VALUATION_MODEL_CORE_DEFAULTS[key];
   return typeof v === "string" ? parseFloat(v) : Number(v);
@@ -92,6 +87,15 @@ export interface CoreCrossFieldViolation {
   code: "WACC_NOT_GREATER_THAN_G" | "SHARES_NOT_POSITIVE" | "INPUT_INVALID";
   message: string;
 }
+
+const STATEMENT_SERIES_KEYS = [
+  "statementFcff",
+  "statementRevenue",
+  "statementEbit",
+  "statementDa",
+  "statementCapex",
+  "statementDeltaWc",
+] as const;
 
 /**
  * 跨字段/模式级校验（compute 前置，durable 与非 durable 边界同一套规则）。
@@ -127,9 +131,42 @@ export function crossValidateCoreInputs(inputs: Inputs): CoreCrossFieldViolation
     });
   }
   if (mode === "statement") {
-    const series = parseFcffSeries(inputs.statementFcff);
-    if (!series.ok) {
-      errors.push({ key: "statementFcff", code: "INPUT_INVALID", message: `statementFcff: ${series.error}` });
+    // 与标量回退同一口径：未显式提交的序列回落发布默认值（compute 路由的
+    // cross-field 校验作用于 raw inputs，默认值合并发生在 compute 内部）。
+    const parsed = Object.fromEntries(
+      STATEMENT_SERIES_KEYS.map((key) => [
+        key,
+        parseNumericSeries(inputs[key] ?? VALUATION_MODEL_CORE_DEFAULTS[key], key, { minLength: 3, maxLength: 15 }),
+      ]),
+    );
+    for (const key of STATEMENT_SERIES_KEYS) {
+      const series = parsed[key] as { ok: boolean; error?: string };
+      if (!series.ok) {
+        errors.push({ key, code: "INPUT_INVALID", message: `${key}: ${series.error}` });
+      }
+    }
+    const allOk = STATEMENT_SERIES_KEYS.every((key) => (parsed[key] as { ok: boolean }).ok);
+    if (allOk) {
+      const fcff = (parsed.statementFcff as { ok: true; values: number[] }).values;
+      const ebit = (parsed.statementEbit as { ok: true; values: number[] }).values;
+      const da = (parsed.statementDa as { ok: true; values: number[] }).values;
+      const capex = (parsed.statementCapex as { ok: true; values: number[] }).values;
+      const deltaWc = (parsed.statementDeltaWc as { ok: true; values: number[] }).values;
+      if (new Set([fcff.length, ebit.length, da.length, capex.length, deltaWc.length]).size !== 1) {
+        errors.push({ key: "statementFcff", code: "INPUT_INVALID", message: "statementFcff: 六个报表序列期数必须一致" });
+      } else {
+        const tax = num(inputs, "taxRate");
+        for (let i = 0; i < fcff.length; i += 1) {
+          const derived = ebit[i] * (1 - tax) + da[i] - capex[i] - deltaWc[i];
+          if (Math.abs(derived - fcff[i]) > 0.05) {
+            errors.push({
+              key: "statementFcff",
+              code: "INPUT_INVALID",
+              message: `statementFcff: 第 ${i + 1} 期勾稽不一致（EBIT×(1−税率)+D&A−CapEx−ΔWC=${derived.toFixed(4)} ≠ FCFF=${fcff[i]}）`,
+            });
+          }
+        }
+      }
     }
   }
   return errors;
@@ -137,7 +174,7 @@ export function crossValidateCoreInputs(inputs: Inputs): CoreCrossFieldViolation
 
 /**
  * 分层 AuditCheck（source/engine/run）+ 结构化 warnings。
- * 全部由冻结 compute 的输出与本次输入推导，不重算任何公式。
+ * 全部由 compute 的版本化输出与本次输入推导，不重算任何公式。
  */
 export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<CoreComputeResult, "checks" | "structuredWarnings" | "sources"> {
   const checks: CoreAuditCheck[] = [];
@@ -148,6 +185,7 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
   const shares = num(inputs, "shares");
   const out = result.outputs;
   const rows = result.cashflow;
+  const schedules = (result as ValuationModelCoreResult).schedules;
 
   // ── run 层：本次输入触发的条件（失败必须 blocking，规格 §5.5）──
   checks.push({
@@ -181,12 +219,12 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
       mode === "assumption"
         ? "假设驱动模式：由收入增速/利润率/再投资比率自建 FCFF（七表模板口径）"
         : mode === "statement"
-          ? "报表模式：预测期 FCFF 序列直接折现，经营科目不可得"
+          ? "报表模式：六个显式报表序列（FCFF/收入/EBIT/D&A/CapEx/ΔWC），勾稽一致后输出三表"
           : "输入模式必须是 assumption 或 statement",
     blocking: false,
   });
 
-  // ── engine 层：冻结引擎自身不变量（失败必须 blocking）──
+  // ── engine 层：引擎自身不变量（失败必须 blocking）──
   const bsDelta = out.balanceSheetDelta;
   checks.push({
     id: "engine.balance_sheet_delta",
@@ -196,7 +234,7 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
     observed: bsDelta,
     expected: 0,
     tolerance: BALANCE_TOLERANCE,
-    message: "三表配平偏差（资产−负债−权益）必须为 0（构造性配平）",
+    message: "三表配平偏差（资产侧 cash+PP&E+营运资本 与 负债权益侧 债务+权益 独立累计后相减）必须为 0",
     blocking: true,
   });
   const cbDelta = out.cashBridgeDelta;
@@ -208,11 +246,22 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
     observed: cbDelta,
     expected: 0,
     tolerance: BALANCE_TOLERANCE,
-    message: "现金桥偏差（期初现金 + ΣFCFF = 期末现金）必须为 0",
+    message: "现金桥偏差（期末现金 −（期初现金 + ΣFCFF + Σ循环贷记 − Σ扫偿））必须为 0",
+    blocking: true,
+  });
+  const openingDelta = out.openingBalanceDelta;
+  checks.push({
+    id: "engine.opening_balance",
+    scope: "engine",
+    severity: "error",
+    status: Number.isFinite(openingDelta) && Math.abs(openingDelta) <= BALANCE_TOLERANCE ? "pass" : "fail",
+    observed: openingDelta,
+    expected: 0,
+    tolerance: BALANCE_TOLERANCE,
+    message: "期初资产负债表必须配平（不配平在 compute 前置校验即拒绝；此处复核观测值）",
     blocking: true,
   });
   const finiteOutputs = Object.values(out).every((v) => typeof v === "number" && Number.isFinite(v));
-  const statementScoped = mode === "statement";
   const finiteRows = rows.every((row) => Number.isFinite(row.fcff) && Number.isFinite(row.discountedFcff));
   checks.push({
     id: "engine.finite_outputs",
@@ -221,29 +270,41 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
     status: finiteOutputs && finiteRows ? "pass" : "fail",
     observed: finiteOutputs && finiteRows ? 0 : 1,
     expected: 0,
-    message: statementScoped
-      ? "全部输出与 FCFF/折现序列必须为有限数（statement 模式仅覆盖 FCFF 汇总口径）"
-      : "全部输出与 FCFF/折现序列必须为有限数",
+    message: "全部输出与 FCFF/折现序列必须为有限数（两种模式均含经营科目）",
     blocking: true,
   });
 
-  // ── run 层：预测形状（assumption 模式必须给出经营科目列）──
+  // ── run 层：预测形状（两种模式都必须给出经营科目列）──
   const expectedRows = out.forecastYears;
   const shapeOk =
     rows.length === expectedRows &&
-    (statementScoped || rows.every((row) => row.revenue !== undefined && row.ebit !== undefined && row.nopat !== undefined));
+    rows.every((row) => row.revenue !== undefined && row.ebit !== undefined && row.nopat !== undefined);
   checks.push({
     id: "run.forecast_shape",
     scope: "run",
     severity: "info",
     status: shapeOk ? "pass" : "fail",
-    observed: `${rows.length} 行 × ${statementScoped ? "FCFF 口径" : "含经营科目"}`,
+    observed: `${rows.length} 行 × 含经营科目`,
     expected: `${expectedRows} 行（mode=${mode}）`,
-    message: statementScoped
-      ? "预测行数必须等于预测年数（statement 模式不含经营科目列）"
-      : "预测行数必须等于预测年数，且假设模式逐行给出收入/EBIT/NOPAT 科目",
+    message: "预测行数必须等于预测年数，且逐行给出收入/EBIT/NOPAT 科目（两种模式）",
     blocking: false,
   });
+
+  // ── statement 模式勾稽（0.10.0：六序列已交付，勾稽残差必须为 0）──
+  if (mode === "statement") {
+    const maxDev = schedules ? schedules.statementFcffMaxDeviation : Number.NaN;
+    checks.push({
+      id: "run.statement_fcff_consistency",
+      scope: "run",
+      severity: "error",
+      status: Number.isFinite(maxDev) && maxDev <= 0.05 ? "pass" : "fail",
+      observed: Number.isFinite(maxDev) ? round(maxDev, 6) : "non-finite",
+      expected: "≤ 0.05",
+      tolerance: 0.05,
+      message: "statement 模式六序列勾稽：EBIT×(1−税率)+D&A−CapEx−ΔWC 与提交 FCFF 的最大偏差",
+      blocking: true,
+    });
+  }
 
   // ── 终值集中度：非阻断 warning（口径与 blth-dcf 一致）──
   const terminalShare = out.terminalPctEv;
@@ -272,24 +333,6 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
     });
   }
 
-  // ── statement 模式口径限制（非阻断，必须披露）──
-  if (statementScoped) {
-    checks.push({
-      id: "run.statement_scope_limited",
-      scope: "run",
-      severity: "warning",
-      status: "fail",
-      observed: "FCFF 序列直输",
-      expected: "经营科目（收入/EBIT/再投资）不可得",
-      message: "statement 模式下三表与现金桥校验仅覆盖 FCFF 汇总口径，无法复核经营科目勾稽",
-      blocking: false,
-    });
-    structuredWarnings.push({
-      code: "STATEMENT_MODE_SCOPE_LIMITED",
-      message: "statement 模式下经营科目不可得，三表与现金桥校验仅覆盖 FCFF 汇总口径。",
-    });
-  }
-
   // ── source 层：源工作簿历史事实（非阻断但必须展示）──
   checks.push({
     id: "source.workbook_balance_check_failed",
@@ -309,181 +352,31 @@ export function buildCoreAudit(inputs: Inputs, result: ComputeResult): Pick<Core
   return { checks, structuredWarnings, sources: CORE_SOURCES };
 }
 
+function round(value: number, digits = 6): number {
+  return Math.round((value + Number.EPSILON) * 10 ** digits) / 10 ** digits;
+}
+
 /**
- * 把审计层 additive 附加到冻结模型定义的 compute 之上（数值逐位不变）。
- * 供 lib/engine/registry.ts 在发布闭包之外组装；不修改 0.9.0 冻结文件，
- * 因此 engineArtifactDigest 与 replay 语义保持不变。
+ * 把审计层 additive 附加到模型定义的 compute 之上（数值与版本化日程逐位不变）。
+ * 供 lib/engine/registry.ts 在发布闭包之外组装。
  */
 export function attachCoreAudit(def: ModelDefinition): ModelDefinition {
   return {
     ...def,
     compute: (inputs: Inputs): CoreComputeResult => {
-      const result = def.compute(inputs);
+      const result = def.compute(inputs) as ValuationModelCoreResult;
       const audit = buildCoreAudit(inputs, result);
       return {
         ...result,
         ...audit,
-        schedules: buildCoreSchedules(inputs, result),
-        sensitivityGrid: buildCoreSensitivity(def.compute, inputs),
+        schedules: result.schedules,
+        sensitivityGrid: result.sensitivity[0],
       };
     },
   };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// WP-23 复审修复：三表 / DCF / 敏感性展示日程（仍在 0.9.0 发布闭包之外）。
-//
-// 口径约束（与模块头一致）：
-//  - schedules 只做引擎输出值的引用与加总（累计 FCFF 为逐行 fcff 求和），
-//    不重算收入/折现/终值；资产负债表为引擎的构造性轧差口径，必须按
-//    「派生日程」标注，不得冒充完整三表。
-//  - sensitivityGrid 的每个格点都是对冻结引擎 def.compute 的完整重执行
-//    （同一实现，非公式复制）；WACC ≤ g 的格点为 null（Gordon 分母非正，
-//    无有效值——不编造数字）。
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 预测损益表行（数值取自引擎 cashflow 行；statement 模式经营科目不可得）。 */
-export interface CoreIncomeRow {
-  year: string;
-  revenue?: number;
-  ebit?: number;
-  nopat?: number;
-  da?: number;
-  capex?: number;
-  deltaWc?: number;
-}
-
-/**
- * 构造性资产负债表行（派生日程）：资产 = 净债务（负债侧 plug）+ 累计 FCFF
- * （权益侧轧差）。引擎不含债务/权益明细表，残差按定义为 0（引擎输出
- * balanceSheetDelta）；不得解读为完整预测资产负债表。
- */
-export interface CoreBalanceRow {
-  year: string;
-  netDebt: number;
-  cumulativeFcff: number;
-  assets: number;
-  liabilitiesAndEquity: number;
-  delta: number;
-}
-
-/** DCF 输出明细（全部为引擎 outputs 的逐字引用，零换算）。 */
-export interface CoreDcfDetail {
-  pvExplicitFcff: number;
-  pvTerminal: number;
-  terminalPctEv: number;
-  enterpriseValue: number;
-  equityValue: number;
-  perShare: number;
-  wacc: number;
-  terminalGrowth: number;
-  forecastYears: number;
-  discountConvention: "mid-year";
-  terminalMethod: "gordon";
-}
-
-export interface CoreSchedules {
-  income: CoreIncomeRow[];
-  balance: CoreBalanceRow[];
-  dcf: CoreDcfDetail;
-  /** schedule 口径限制（statement 模式经营科目不可得等），UI 必须披露。 */
-  limitations: string[];
-}
-
-export interface CoreSensitivityGrid {
-  rowLabel: string;
-  colLabel: string;
-  /** 行 = WACC，列 = 永续增长 g（小数，非百分数）。 */
-  rows: number[];
-  cols: number[];
-  /** 每股价值（¥/股）；WACC ≤ g 的格点为 null（无有效解）。 */
-  values: (number | null)[][];
-  valueLabel: string;
-  /** 基准格（本次运行提交的 wacc/g）在矩阵中的位置。 */
-  baseRowIndex: number;
-  baseColIndex: number;
-}
-
-const SENSITIVITY_WACC_OFFSETS = [-0.04, -0.02, 0, 0.02, 0.04];
-const SENSITIVITY_G_OFFSETS = [-0.02, -0.01, 0, 0.01, 0.02];
-
-export function buildCoreSchedules(inputs: Inputs, result: ComputeResult): CoreSchedules {
-  const out = result.outputs;
-  const netDebt = num(inputs, "netDebt");
-  const mode = str(inputs, "mode");
-  const income: CoreIncomeRow[] = result.cashflow.map((row) => ({
-    year: row.label ?? row.date,
-    ...(mode === "assumption"
-      ? {
-          revenue: row.revenue as number | undefined,
-          ebit: row.ebit as number | undefined,
-          nopat: row.nopat as number | undefined,
-          da: row.da as number | undefined,
-          capex: row.capex as number | undefined,
-          deltaWc: row.deltaWc as number | undefined,
-        }
-      : {}),
-  }));
-  let cumulative = 0;
-  const balance: CoreBalanceRow[] = result.cashflow.map((row) => {
-    cumulative += typeof row.fcff === "number" ? row.fcff : 0;
-    const rounded = (v: number) => Math.round((v + Number.EPSILON) * 1e6) / 1e6;
-    const assets = rounded(netDebt + cumulative);
-    return {
-      year: row.label ?? row.date,
-      netDebt,
-      cumulativeFcff: rounded(cumulative),
-      assets,
-      liabilitiesAndEquity: assets,
-      delta: out.balanceSheetDelta,
-    };
-  });
-  const dcf: CoreDcfDetail = {
-    pvExplicitFcff: out.pvExplicitFcff,
-    pvTerminal: out.pvTerminal,
-    terminalPctEv: out.terminalPctEv,
-    enterpriseValue: out.enterpriseValue,
-    equityValue: out.equityValue,
-    perShare: out.perShare,
-    wacc: out.wacc,
-    terminalGrowth: out.terminalGrowth,
-    forecastYears: out.forecastYears,
-    discountConvention: "mid-year",
-    terminalMethod: "gordon",
-  };
-  const limitations = [
-    "资产负债表为构造性轧差口径（净债务 plug + 累计 FCFF 权益侧轧差），引擎不含债务/权益明细表，不得解读为完整预测资产负债表。",
-    "来源工作簿的预测期资产负债表校验未通过（非阻断披露）。",
-  ];
-  if (mode === "statement") {
-    limitations.push("statement 模式下经营科目（收入/EBIT/再投资）不可得，预测损益表不展示，口径限制必须披露。");
-  }
-  return { income, balance, dcf, limitations };
-}
-
-export function buildCoreSensitivity(
-  compute: (inputs: Inputs) => ComputeResult,
-  rawInputs: Inputs,
-): CoreSensitivityGrid {
-  const effective: Inputs = { ...VALUATION_MODEL_CORE_DEFAULTS, ...rawInputs };
-  const baseWacc = num(effective, "wacc");
-  const baseG = num(effective, "terminalGrowth");
-  const rows = SENSITIVITY_WACC_OFFSETS.map((d) => Math.round((baseWacc + d) * 1e6) / 1e6);
-  const cols = SENSITIVITY_G_OFFSETS.map((d) => Math.round((baseG + d) * 1e6) / 1e6);
-  const values = rows.map((wacc) =>
-    cols.map((g) => {
-      if (!(wacc > g)) return null; // Gordon 分母非正：无有效值，不编造。
-      return compute({ ...effective, wacc, terminalGrowth: g }).outputs.perShare;
-    }),
-  );
-  return {
-    rowLabel: "WACC",
-    colLabel: "永续增长 g",
-    rows,
-    cols,
-    values,
-    valueLabel: "每股价值（¥/股）",
-    baseRowIndex: SENSITIVITY_WACC_OFFSETS.indexOf(0),
-    baseColIndex: SENSITIVITY_G_OFFSETS.indexOf(0),
-  };
-}
+// 重导出（UI/测试契约面）：0.10.0 版本化日程与 0.9.0 冻结重放入口。
+export type { CoreSchedulesV2, ValuationModelCoreResult } from "./compute";
+export { toCore090Result, computeValuationModelCore090 } from "./frozen-0.9.0";
+export { computeValuationModelCore } from "./compute";

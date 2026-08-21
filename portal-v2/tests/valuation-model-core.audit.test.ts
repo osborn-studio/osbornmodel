@@ -1,10 +1,13 @@
-// WP-23：valuation-model-core 审计层测试。
+// WP-23（0.10.0）：valuation-model-core 审计层测试。
 // 核心不变量：
-//  1. 冻结 0.9.0 数值零漂移——registry（带审计层）与直算 compute 的 outputs/
-//     cashflow/sensitivity/warnings 逐位一致，只有 additive 审计字段；
-//  2. engineArtifactDigest 不变（审计层在发布闭包之外，tests/support/engineDigest）；
+//  1. 审计层零重算——registry（带审计层）与直算 compute 的版本化字段
+//     （outputs/cashflow/cashflowSeries/sensitivity/schedules/waterfall/warnings）
+//     逐位一致，只有 additive 审计字段（checks/structuredWarnings/sources）；
+//  2. engineArtifactDigest 与活文件重算一致（0.10.0 active release；审计层在
+//     发布闭包之外，但 schedules/sensitivity 已是 compute 版本化输出）；
 //  3. 审计 envelope 通过 playground 契约 schema（assumption / statement 两种模式）；
-//  4. 分层 checks 覆盖 source/engine/run 三层，来源工作簿告警非阻断。
+//  4. 分层 checks 覆盖 source/engine/run 三层，含三表配平/现金桥/期初配平与
+//     statement 勾稽校验；来源工作簿告警非阻断。
 
 import { describe, expect, it } from "vitest";
 import {
@@ -26,7 +29,6 @@ import { digestModel } from "./support/engineDigest";
 const statementInputs = {
   ...VALUATION_MODEL_CORE_DEFAULTS,
   mode: "statement",
-  statementFcff: "120; 180; 240; 300; 360",
 };
 
 function registryResult(inputs: typeof VALUATION_MODEL_CORE_DEFAULTS): CoreComputeResult {
@@ -34,8 +36,8 @@ function registryResult(inputs: typeof VALUATION_MODEL_CORE_DEFAULTS): CoreCompu
   return model.compute(inputs) as CoreComputeResult;
 }
 
-describe("WP-23 审计层 — 冻结 0.9.0 数值零漂移", () => {
-  it("registry（带审计层）与直算 compute 的全部既有字段逐位一致", () => {
+describe("WP-23 审计层 — 0.10.0 版本化结果零重算", () => {
+  it("registry（带审计层）与直算 compute 的全部版本化字段逐位一致", () => {
     for (const vec of [VALUATION_MODEL_CORE_DEFAULTS, statementInputs]) {
       const direct = computeValuationModelCore({ ...vec });
       const wrapped = registryResult({ ...vec });
@@ -43,8 +45,10 @@ describe("WP-23 审计层 — 冻结 0.9.0 数值零漂移", () => {
       expect(wrapped.cashflow).toEqual(direct.cashflow);
       expect(wrapped.cashflowSeries).toEqual(direct.cashflowSeries);
       expect(wrapped.sensitivity).toEqual(direct.sensitivity);
+      expect(wrapped.schedules).toEqual(direct.schedules);
       expect(wrapped.waterfall).toEqual(direct.waterfall);
       expect(wrapped.warnings).toEqual(direct.warnings);
+      expect(wrapped.sensitivityGrid).toEqual(direct.sensitivity[0]);
       // additive 字段存在且为数组。
       expect(Array.isArray(wrapped.checks)).toBe(true);
       expect(Array.isArray(wrapped.structuredWarnings)).toBe(true);
@@ -52,7 +56,7 @@ describe("WP-23 审计层 — 冻结 0.9.0 数值零漂移", () => {
     }
   });
 
-  it("engineArtifactDigest 保持 0.9.0 发布值（审计层不进入冻结闭包）", async () => {
+  it("engineArtifactDigest 与活文件重算一致（0.10.0 active release；审计层不进入闭包）", async () => {
     const live = await digestModel("valuation-model-core");
     expect(live).toBe(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
   });
@@ -68,12 +72,15 @@ describe("WP-23 审计层 — 分层 checks", () => {
     }
   });
 
-  it("三表配平与现金桥校验观测值为 0（构造性配平）", () => {
+  it("三表配平 / 现金桥 / 期初配平观测值为 0（资产侧与负债权益侧独立累计）", () => {
     const bs = result.checks.find((c) => c.id === "engine.balance_sheet_delta")!;
     const cb = result.checks.find((c) => c.id === "engine.cash_bridge_delta")!;
-    expect(bs.observed).toBe(0);
-    expect(cb.observed).toBe(0);
-    expect(bs.blocking && cb.blocking).toBe(true);
+    const ob = result.checks.find((c) => c.id === "engine.opening_balance")!;
+    // toBe(0) 区分 +0/-0（轧差可能产生 -0），用 === 语义钉住零偏差。
+    expect(bs.observed === 0).toBe(true);
+    expect(cb.observed === 0).toBe(true);
+    expect(ob.observed === 0).toBe(true);
+    expect(bs.blocking && cb.blocking && ob.blocking).toBe(true);
   });
 
   it("来源工作簿资产负债表校验未通过：非阻断 warning，必须披露", () => {
@@ -85,11 +92,17 @@ describe("WP-23 审计层 — 分层 checks", () => {
     expect(result.sources.map((s) => s.id)).toContain("valuation-workbench-seven-sheet");
   });
 
-  it("statement 模式披露口径限制；assumption 模式无该限制", () => {
+  it("statement 模式：六序列勾稽校验通过（三表已交付，无 scope-limited 限制）；assumption 模式无该校验", () => {
     const statement = registryResult({ ...statementInputs });
-    expect(statement.checks.find((c) => c.id === "run.statement_scope_limited")).toBeDefined();
-    expect(statement.structuredWarnings.map((w) => w.code)).toContain("STATEMENT_MODE_SCOPE_LIMITED");
-    expect(result.checks.find((c) => c.id === "run.statement_scope_limited")).toBeUndefined();
+    const consistency = statement.checks.find((c) => c.id === "run.statement_fcff_consistency")!;
+    expect(consistency.status).toBe("pass");
+    expect(consistency.blocking).toBe(true);
+    expect(statement.structuredWarnings.map((w) => w.code)).not.toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    // statement 模式同样交付完整三表（含经营科目）。
+    expect(statement.schedules.income.every((row) => row.revenue !== undefined)).toBe(true);
+    expect(statement.schedules.balance).toHaveLength(5);
+    expect(statement.schedules.cashFlow).toHaveLength(5);
+    expect(result.checks.find((c) => c.id === "run.statement_fcff_consistency")).toBeUndefined();
   });
 
   it("高终值占比触发非阻断集中度告警", () => {
@@ -147,12 +160,17 @@ describe("WP-23 跨字段校验（typed error codes）", () => {
     expect(v.some((x) => x.code === "SHARES_NOT_POSITIVE")).toBe(true);
   });
 
-  it("statement 序列非法 → INPUT_INVALID", () => {
+  it("statement 序列非法 / 勾稽不一致 → INPUT_INVALID", () => {
     const v = crossValidateCoreInputs({ ...statementInputs, statementFcff: "1, 2" });
     expect(v.some((x) => x.key === "statementFcff" && x.code === "INPUT_INVALID")).toBe(true);
+    const inconsistent = crossValidateCoreInputs({
+      ...statementInputs,
+      statementFcff: "164; 179; 194; 209; 999",
+    });
+    expect(inconsistent.some((x) => x.key === "statementFcff" && x.code === "INPUT_INVALID")).toBe(true);
   });
 
-  it("默认向量通过（空违规）", () => {
+  it("默认向量通过（空违规，两种模式）", () => {
     expect(crossValidateCoreInputs({ ...VALUATION_MODEL_CORE_DEFAULTS })).toEqual([]);
     expect(crossValidateCoreInputs({ ...statementInputs })).toEqual([]);
   });
@@ -174,5 +192,6 @@ describe("attachCoreAudit — 组装边界", () => {
     const audit = buildCoreAudit({ ...VALUATION_MODEL_CORE_DEFAULTS }, direct);
     expect(audit.checks.find((c) => c.id === "engine.balance_sheet_delta")!.observed).toBe(direct.outputs.balanceSheetDelta);
     expect(audit.checks.find((c) => c.id === "engine.cash_bridge_delta")!.observed).toBe(direct.outputs.cashBridgeDelta);
+    expect(audit.checks.find((c) => c.id === "engine.opening_balance")!.observed).toBe(direct.outputs.openingBalanceDelta);
   });
 });

@@ -25,8 +25,9 @@ export function modelFiles(modelId: string): string[] {
   if (modelId === "blth-dcf") files.push(`${base}/audit.ts`, `${base}/legacy-1.0.0.ts`);
   // valuation-model-core 无独立 defaults.ts（defaults 内嵌 compute.ts），但有独立的
   // validation.ts（compute 前置校验）与 index.ts（barrel）——均纳入 artifact 摘要闭包。
+  // 0.10.0 起增加 frozen-0.9.0.ts（0.9.0 冻结重放快照，replay 依赖它，参与闭包）。
   if (modelId === "valuation-model-core") {
-    return [`${base}/definition.ts`, `${base}/compute.ts`, `${base}/validation.ts`, `${base}/index.ts`];
+    return [`${base}/definition.ts`, `${base}/compute.ts`, `${base}/validation.ts`, `${base}/index.ts`, `${base}/frozen-0.9.0.ts`];
   }
   return files;
 }

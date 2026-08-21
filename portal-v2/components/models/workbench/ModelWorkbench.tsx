@@ -31,6 +31,10 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
   }, [model.inputs]);
 
   async function run(current: Vals) {
+    // 稳定初始化/事件模式（WP-23 第二轮修复）：先让出 effect/渲染调用栈（微任务），
+    // 再进入 loading 状态——初始挂载路径不在 effect 内同步 setState，
+    // react-hooks/set-state-in-effect 不再触发；用户点击「重算」时无感知差异。
+    await Promise.resolve();
     setLoading(true);
     setError("");
     try {
@@ -70,9 +74,12 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
     }
   }
 
+  // 稳定初始化/事件模式（WP-23 第二轮修复）：初始重算调度到微任务（事件语义），
+  // effect 体内不调用任何 setState（也不调用会同步 setState 的函数），
+  // react-hooks/set-state-in-effect 不再触发；本组件由父级以 key={model.id}
+  // 挂载，模型切换即重挂载，无需在 effect 里 setBaseline 清空（初始 state 本就是 null）。
   useEffect(() => {
-    setBaseline(null);
-    run(initialValues(model.inputs));
+    queueMicrotask(() => { void run(initialValues(model.inputs)); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model.id]);
 
@@ -85,7 +92,7 @@ export default function ModelWorkbench({ model, durableRunsEnabled = false, rend
     setVals((prev) => {
       let val: number | string = raw;
       if (f.type === "percent") val = raw === "" ? 0 : parseFloat(raw) / 100;
-      else if (f.type !== "date" && f.type !== "select") val = raw === "" ? 0 : parseFloat(raw);
+      else if (f.type !== "date" && f.type !== "select" && f.type !== "textarea" && f.type !== "text-series") val = raw === "" ? 0 : parseFloat(raw);
       return { ...prev, [f.key]: val };
     });
   }

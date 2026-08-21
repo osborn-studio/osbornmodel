@@ -15,6 +15,10 @@ export function buildSchema(model: ModelDefinition): z.ZodType<Inputs> {
       shape[f.key] = values.length
         ? z.enum(values as [string, ...string[]]).optional()
         : z.string().optional();
+    } else if (f.type === "textarea" || f.type === "text-series") {
+      // 一等文本字段类型（WP-23 0.10.0）：字符串收窄；空串保留为 ""，
+      // 由模型引擎的前置校验决定是否回落服务端默认值或拒绝。
+      shape[f.key] = z.string().optional();
     } else {
       let num = z.coerce
         .number({ message: `${f.label} 需为数字` })

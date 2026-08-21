@@ -1,4 +1,17 @@
-export type FieldType = "number" | "percent" | "currency" | "date" | "integer" | "select";
+/**
+ * 输入字段类型。`textarea` / `text-series`（WP-23 0.10.0）为一等字段类型：
+ * 自由多行文本 / 数值序列文本，schema 校验按字符串收窄，序列解析与勾稽校验
+ * 由各模型引擎在 compute 前置完成（不再借用「无 options 的 select」退化路径）。
+ */
+export type FieldType =
+  | "number"
+  | "percent"
+  | "currency"
+  | "date"
+  | "integer"
+  | "select"
+  | "textarea"
+  | "text-series";
 
 export interface SelectOption {
   value: string;
@@ -43,10 +56,15 @@ export interface SensitivityGrid {
   colLabel: string;
   rows: number[];
   cols: number[];
-  values: number[][];
-  metric: "irr" | "moic";
+  /** WACC ≤ g 等无有效解的格点为 null（不编造数值）。 */
+  values: (number | null)[][];
+  metric: "irr" | "moic" | "perShare";
   rowFormat?: "pct" | "currency" | "number";
   colFormat?: "pct" | "currency" | "number";
+  /** 0.10.0 起为版本化输出附加的展示元数据（additive，可选）。 */
+  valueLabel?: string;
+  baseRowIndex?: number;
+  baseColIndex?: number;
 }
 
 export interface WaterfallTier {

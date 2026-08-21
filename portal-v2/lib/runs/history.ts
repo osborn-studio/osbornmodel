@@ -247,8 +247,9 @@ export async function replayRun(input: {
     throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
   }
   // Fix-1（复审修复）：replay 按存储版本路由。active 版本 → live 引擎直算；
-  // 冻结版本（如 blth-dcf@1.0.0）→ live 引擎计算后投影回该版本发布时的结果形状
-  // 再比对 outputHash（数值逐位不变，additive 字段不制造假 drift）。
+  // 冻结版本 → 冻结重放器：blth-dcf@1.0.0 为 live 计算 + legacy 形状投影，
+  // valuation-model-core@0.9.0 为自包含冻结快照逐位重算（0.10.0 活引擎的结果
+  // 形状/数值均不同，绝不冒充旧版本）。两种路径都比对 outputHash。
   const frozenAdapter =
     resolution.status === "frozen"
       ? getFrozenResultAdapter(original.modelId, original.modelVersion)
@@ -264,8 +265,9 @@ export async function replayRun(input: {
   try {
     // The registry engines are pure and receive only the retained effective input.
     // No URL, provider, client or fetch capability is passed into this boundary.
-    result = model.compute(original.effectiveInput);
-    if (frozenAdapter) result = frozenAdapter(result);
+    result = frozenAdapter
+      ? frozenAdapter(original.effectiveInput, (i) => model.compute(i))
+      : model.compute(original.effectiveInput);
   } catch {
     throw new HistoryError("RUN_NOT_REPLAYABLE", 500, "重放计算失败", false);
   }

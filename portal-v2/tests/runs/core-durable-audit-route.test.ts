@@ -17,7 +17,7 @@ vi.mock("@/lib/runs/server", () => ({
   consumeRunRateLimit: vi.fn(async () => true),
   serverRunStore: vi.fn(() => ({
     findByIdempotency: async () => null,
-    probeActiveVersion: async (modelId: string) => (modelId === "valuation-model-core" ? "0.9.0" : "0.9.0"),
+    probeActiveVersion: async (modelId: string) => (modelId === "valuation-model-core" ? "0.10.0" : "0.9.0"),
     record: async (row: unknown) => {
       recordedRows.push(row);
       const r = row as {
@@ -111,7 +111,8 @@ describe("POST /api/models/valuation-model-core/runs — 审计 envelope 持久�
     // 浏览器 workbench 的最小提交（ModelWorkbench 发送的形状）必须由路由补齐。
     const res = await POST(request({
       idempotencyKey: "core-workbench-minimal-0001",
-      inputs: { mode: "statement", statementFcff: "100; 150; 200" },
+      // 0.10.0：statement 模式六序列由服务端默认值补齐（内洽向量），最小提交仍可持久化。
+      inputs: { mode: "statement" },
     }) as never, { params: Promise.resolve({ modelId: "valuation-model-core" }) });
     expect(res.status).toBe(201);
     const row = lastRow();
@@ -128,15 +129,19 @@ describe("POST /api/models/valuation-model-core/runs — 审计 envelope 持久�
     });
   });
 
-  it("statement 模式同样持久化审计 envelope（含口径限制告警）", async () => {
+  it("statement 模式同样持久化审计 envelope（勾稽校验通过，三表已交付）", async () => {
     const res = await POST(request({
       idempotencyKey: "core-audit-route-0002",
-      inputs: { mode: "statement", statementFcff: "120; 180; 240; 300; 360" },
+      inputs: { mode: "statement" },
     }) as never, { params: Promise.resolve({ modelId: "valuation-model-core" }) });
     expect(res.status).toBe(201);
     const row = lastRow();
     expect(row.skillId).toBe("equity.valuation-model-core");
-    expect((row.warnings as { code: string }[]).map((w) => w.code)).toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    const checks = row.checks as { id: string; status: string }[];
+    expect(checks.find((c) => c.id === "run.statement_fcff_consistency")!.status).toBe("pass");
+    // 0.10.0：statement 模式交付同一套三表日程，不再有 scope-limited 告警。
+    expect((row.warnings as { code: string }[]).map((w) => w.code)).not.toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    expect(((row.result as unknown) as { schedules: { income: unknown[] } }).schedules.income).toHaveLength(5);
   });
 
   it("带 parentRunId 的请求（Buffett handoff）把父运行关系写入同一记录", async () => {

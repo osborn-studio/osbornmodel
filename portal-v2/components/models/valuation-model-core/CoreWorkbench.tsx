@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * WP-23：valuation-model-core 工作台（公共 URL /models/valuation-model-core）。
+ * WP-23（0.10.0）：valuation-model-core 工作台（公共 URL /models/valuation-model-core）。
  *
  * 复用既有 ModelWorkbench（输入表单 / 结果可视化 / durable run / 历史与重放入口），
  * 并接入 WP-13 共享外壳：PlaygroundShell + AuditTabs + CheckPanel + EvidenceTable。
- * 本组件（及所有 React 组件）不含任何估值公式——审计数据全部来自服务端 compute
- * 结果（WP-23 audit 层）经 WP-11 adapter 组装；版本元组由服务端页面注入，
- * 避免把 engine/registry 代码打进浏览器 bundle（黑匣子约束）。
+ * 本组件（及所有 React 组件）不含任何估值公式——真·三表日程（损益/资产负债/
+ * 现金流量）、DCF 明细与 WACC×g 敏感性矩阵全部来自服务端 compute 的 0.10.0
+ * 版本化输出（进入 outputHash）；版本元组由服务端页面注入，避免把 engine/
+ * registry 代码打进浏览器 bundle（黑匣子约束）。
  */
 import { useState } from "react";
-import type { ComputeResult, ModelMeta } from "@/lib/engine/types";
+import type { ComputeResult, ModelMeta, SensitivityGrid } from "@/lib/engine/types";
 import type { CoreComputeResult } from "@/lib/engine/models/valuation-model-core/audit";
 import { toValuationRunResult } from "@/lib/playground/audit-envelope";
 import type { VersionTuple, EvidenceRecord } from "@/lib/playground/types";
@@ -79,82 +80,39 @@ export function coreEvidence(result: CoreComputeResult): EvidenceRecord[] {
   ];
 }
 
-/** 预测报表/现金流表列（assumption 模式含经营科目；statement 仅 FCFF 口径）。 */
-const STATEMENT_COLUMNS = [
-  { key: "revenue", label: "收入" },
-  { key: "ebit", label: "EBIT" },
-  { key: "nopat", label: "NOPAT" },
-  { key: "da", label: "D&A" },
-  { key: "capex", label: "CapEx" },
-  { key: "deltaWc", label: "ΔWC" },
-] as const;
-const CASH_COLUMNS = [
-  { key: "fcff", label: "FCFF" },
-  { key: "discountedFcff", label: "折现 FCFF" },
-] as const;
+const th = { color: "var(--soft)", borderBottom: "1px solid var(--border)" } as const;
+const td = { borderBottom: "1px solid var(--border-soft)" } as const;
 
-export function StatementTable({ rows }: { rows: CoreComputeResult["cashflow"] }) {  const hasOperating = rows.some((row) => row.revenue !== undefined);
-  const columns = [...(hasOperating ? STATEMENT_COLUMNS : []), ...CASH_COLUMNS];
+/** 预测损益表 + 折现明细（两种模式均含经营科目；数值全部为引擎日程引用）。 */
+export function StatementTable({ rows }: { rows: CoreComputeResult["schedules"]["income"] }) {
+  const columns = [
+    { key: "revenue", label: "收入" },
+    { key: "ebit", label: "EBIT" },
+    { key: "nopat", label: "NOPAT（=净利）" },
+    { key: "da", label: "D&A" },
+    { key: "capex", label: "CapEx" },
+    { key: "deltaWc", label: "ΔWC" },
+    { key: "fcff", label: "FCFF" },
+  ] as const;
   return (
-    <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="预测报表与现金流表">
+    <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="预测损益表与经营科目">
       <table className="w-full min-w-[720px] border-collapse text-[11px]">
-        <caption className="sr-only">预测期报表科目与现金流（金额单位 ¥亿）</caption>
+        <caption className="sr-only">预测期损益表与经营科目（无杠杆口径，金额单位 ¥亿）</caption>
         <thead>
           <tr>
-            <th scope="col" className="py-2 text-left" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>年度</th>
+            <th scope="col" className="py-2 text-left" style={th}>年度</th>
             {columns.map((col) => (
-              <th key={col.key} scope="col" className="py-2 text-right" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>
-                {col.label}
-              </th>
+              <th key={col.key} scope="col" className="py-2 text-right" style={th}>{col.label}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.date}>
-              <td className="num py-2 pr-3 text-left" style={{ borderBottom: "1px solid var(--border-soft)" }}>{row.label ?? row.date}</td>
-              {columns.map((col) => {
-                const value = row[col.key];
-                return (
-                  <td key={col.key} className="num py-2 pr-3 text-right" style={{ borderBottom: "1px solid var(--border-soft)" }}>
-                    {typeof value === "number" ? value.toFixed(2) : "—"}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/**
- * 预测资产负债表（构造性轧差口径 — 派生日程，不得解读为完整三表）。
- * 数值全部来自 result.schedules.balance（audit 层由引擎输出加总而来），组件零重算。
- */
-export function BalanceSheetTable({ rows, delta }: { rows: CoreComputeResult["schedules"]["balance"]; delta: number }) {
-  return (
-    <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="预测资产负债表（构造性轧差口径）">
-      <table className="w-full min-w-[720px] border-collapse text-[11px]">
-        <caption className="sr-only">构造性轧差口径资产负债表（净债务 plug + 累计 FCFF 权益侧轧差；金额单位 ¥亿）</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="py-2 text-left" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>年度</th>
-            {["净债务（负债侧 plug）", "累计 FCFF（权益侧轧差）", "资产合计", "负债 + 权益合计", "配平偏差"].map((label) => (
-              <th key={label} scope="col" className="py-2 text-right" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.year}>
-              <td className="num py-2 pr-3 text-left" style={{ borderBottom: "1px solid var(--border-soft)" }}>{row.year}</td>
-              {[row.netDebt, row.cumulativeFcff, row.assets, row.liabilitiesAndEquity, row.delta].map((value, i) => (
-                <td key={i} className="num py-2 pr-3 text-right" style={{ borderBottom: "1px solid var(--border-soft)" }}>
-                  {typeof value === "number" ? value.toFixed(2) : "—"}
+            <tr key={row.label}>
+              <td className="num py-2 pr-3 text-left" style={td}>{row.label}</td>
+              {columns.map((col) => (
+                <td key={col.key} className="num py-2 pr-3 text-right" style={td}>
+                  {typeof row[col.key] === "number" ? (row[col.key] as number).toFixed(2) : "—"}
                 </td>
               ))}
             </tr>
@@ -162,8 +120,100 @@ export function BalanceSheetTable({ rows, delta }: { rows: CoreComputeResult["sc
         </tbody>
       </table>
       <p className="mt-2 text-[11px]" style={{ color: "var(--soft)" }}>
-        派生日程：资产 = 净债务 + 累计 FCFF，残差按构造为 {delta.toFixed(9)}。引擎不含债务/权益明细表，
-        此表不得解读为完整预测资产负债表；来源工作簿资产负债表校验未通过（见「来源与限制」）。
+        无杠杆口径：NI = NOPAT = EBIT×(1−税率)，不含利息费用与税盾。
+      </p>
+    </div>
+  );
+}
+
+/**
+ * 预测资产负债表（引擎显式 roll-forward：现金 / PP&E / 营运资本资产侧与
+ * 债务 / 留存收益权益侧独立累计后配平）。数值全部来自 result.schedules.balance。
+ */
+export function BalanceSheetTable({ rows, delta }: { rows: CoreComputeResult["schedules"]["balance"]; delta: number }) {
+  const columns = [
+    { key: "cash", label: "现金" },
+    { key: "ppe", label: "PP&E" },
+    { key: "workingCapital", label: "营运资本" },
+    { key: "assets", label: "资产合计" },
+    { key: "debt", label: "债务（含循环贷记）" },
+    { key: "equity", label: "权益（留存收益滚存）" },
+    { key: "liabilitiesAndEquity", label: "负债 + 权益合计" },
+    { key: "delta", label: "配平偏差" },
+  ] as const;
+  return (
+    <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="预测资产负债表（显式 roll-forward）">
+      <table className="w-full min-w-[840px] border-collapse text-[11px]">
+        <caption className="sr-only">预测期资产负债表：现金+PP&E+营运资本 与 债务+权益 独立累计（金额单位 ¥亿）</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="py-2 text-left" style={th}>年度</th>
+            {columns.map((col) => (
+              <th key={col.key} scope="col" className="py-2 text-right" style={th}>{col.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.year}>
+              <td className="num py-2 pr-3 text-left" style={td}>{row.year}</td>
+              {columns.map((col) => (
+                <td key={col.key} className="num py-2 pr-3 text-right" style={td}>
+                  {typeof row[col.key] === "number" ? (row[col.key] as number).toFixed(2) : "—"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11px]" style={{ color: "var(--soft)" }}>
+        逐行配平：PP&E = 上期 + CapEx − D&A；营运资本 = 上期 + ΔWC；权益 = 上期 + NI；现金 = 上期 + FCFF + 循环贷记 − 扫偿；
+        债务 = 上期 + 循环贷记 − 扫偿。期末配平偏差 {delta.toFixed(9)}（引擎独立计算资产侧与负债权益侧后相减）。
+      </p>
+    </div>
+  );
+}
+
+/** 预测现金流量表（引擎 roll-forward 引用：经营/投资/融资三段与现金桥）。 */
+export function CashFlowTable({ rows }: { rows: CoreComputeResult["schedules"]["cashFlow"] }) {
+  const columns = [
+    { key: "netIncome", label: "净利（NOPAT）" },
+    { key: "da", label: "+ D&A" },
+    { key: "deltaWc", label: "− ΔWC" },
+    { key: "capex", label: "− CapEx" },
+    { key: "fcff", label: "= FCFF" },
+    { key: "revolverDraw", label: "循环贷记提取" },
+    { key: "cashSweep", label: "现金扫偿" },
+    { key: "netChangeInCash", label: "现金净变动" },
+    { key: "endingCash", label: "期末现金" },
+  ] as const;
+  return (
+    <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="预测现金流量表">
+      <table className="w-full min-w-[900px] border-collapse text-[11px]">
+        <caption className="sr-only">预测期现金流量表（无杠杆经营现金流 + 显式融资，金额单位 ¥亿）</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="py-2 text-left" style={th}>年度</th>
+            {columns.map((col) => (
+              <th key={col.key} scope="col" className="py-2 text-right" style={th}>{col.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.year}>
+              <td className="num py-2 pr-3 text-left" style={td}>{row.year}</td>
+              {columns.map((col) => (
+                <td key={col.key} className="num py-2 pr-3 text-right" style={td}>
+                  {typeof row[col.key] === "number" ? (row[col.key] as number).toFixed(2) : "—"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11px]" style={{ color: "var(--soft)" }}>
+        现金桥：期末现金 = 期初现金 + ΣFCFF + Σ循环贷记 − Σ扫偿（引擎 cashBridgeDelta 独立复核，残差须为 0）。
       </p>
     </div>
   );
@@ -196,21 +246,23 @@ export function DcfTable({ dcf }: { dcf: CoreComputeResult["schedules"]["dcf"] }
   );
 }
 
-/** WACC × 永续增长敏感性矩阵（每格 = 冻结引擎在该格点的每股价值输出）。 */
-export function SensitivityTable({ grid }: { grid: CoreComputeResult["sensitivityGrid"] }) {
+/** WACC × 永续增长敏感性矩阵（0.10.0 版本化输出；每格 = 引擎 DCF 重算每股价值）。 */
+export function SensitivityTable({ grid }: { grid: SensitivityGrid }) {
   const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
+  const baseRowIndex = grid.baseRowIndex ?? -1;
+  const baseColIndex = grid.baseColIndex ?? -1;
   return (
     <div className="overflow-x-auto thin-scroll" tabIndex={0} aria-label="WACC 与永续增长敏感性矩阵">
       <table className="w-full min-w-[640px] border-collapse text-[11px]">
-        <caption className="sr-only">{grid.valueLabel}：行 = WACC，列 = 永续增长 g；WACC ≤ g 的格点无有效解</caption>
+        <caption className="sr-only">{grid.valueLabel ?? grid.title}：行 = WACC，列 = 永续增长 g；WACC ≤ g 的格点无有效解</caption>
         <thead>
           <tr>
-            <th scope="col" className="py-2 text-left" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>
+            <th scope="col" className="py-2 text-left" style={th}>
               {grid.rowLabel} \ {grid.colLabel}
             </th>
             {grid.cols.map((g, j) => (
-              <th key={j} scope="col" aria-label={`永续增长 ${pct(g)}`} className="py-2 text-right" style={{ color: "var(--soft)", borderBottom: "1px solid var(--border)" }}>
-                {pct(g)}{j === grid.baseColIndex ? "（基准）" : ""}
+              <th key={j} scope="col" aria-label={`永续增长 ${pct(g)}`} className="py-2 text-right" style={th}>
+                {pct(g)}{j === baseColIndex ? "（基准）" : ""}
               </th>
             ))}
           </tr>
@@ -218,16 +270,16 @@ export function SensitivityTable({ grid }: { grid: CoreComputeResult["sensitivit
         <tbody>
           {grid.rows.map((wacc, i) => (
             <tr key={i}>
-              <th scope="row" className="py-2 pr-3 text-left font-semibold" style={{ borderBottom: "1px solid var(--border-soft)", color: "var(--soft)" }}>
-                {pct(wacc)}{i === grid.baseRowIndex ? "（基准）" : ""}
+              <th scope="row" className="py-2 pr-3 text-left font-semibold" style={{ ...td, color: "var(--soft)" }}>
+                {pct(wacc)}{i === baseRowIndex ? "（基准）" : ""}
               </th>
               {grid.values[i].map((value, j) => (
                 <td
                   key={j}
                   className="num py-2 pr-3 text-right"
                   style={{
-                    borderBottom: "1px solid var(--border-soft)",
-                    ...(i === grid.baseRowIndex && j === grid.baseColIndex ? { background: "#f2f6ff", fontWeight: 600 } : {}),
+                    ...td,
+                    ...(i === baseRowIndex && j === baseColIndex ? { background: "#f2f6ff", fontWeight: 600 } : {}),
                   }}
                 >
                   {typeof value === "number" ? value.toFixed(3) : "无效（WACC ≤ g）"}
@@ -238,8 +290,8 @@ export function SensitivityTable({ grid }: { grid: CoreComputeResult["sensitivit
         </tbody>
       </table>
       <p className="mt-2 text-[11px]" style={{ color: "var(--soft)" }}>
-        每格为冻结引擎（0.9.0）在该 WACC/g 组合下的完整重执行结果（{grid.valueLabel}）；
-        WACC ≤ g 时 Gordon 分母非正，无有效解，以「无效」标注而非估算。
+        每格为引擎（0.10.0）在同一 FCFF 序列上以该 WACC/g 组合重算的{grid.valueLabel ?? "结果"}；
+        网格坐标被约束在声明的 WACC/g 输入边界内；WACC ≤ g 时 Gordon 分母非正，无有效解，以「无效」标注而非估算。
       </p>
     </div>
   );
@@ -284,6 +336,9 @@ export function CoreAuditView({ result, model, version }: { result: CoreComputeR
                   ["企业价值 EV", `${envelope.summary.enterpriseValue?.toFixed(2) ?? "—"} ¥亿`],
                   ["股权价值", `${envelope.summary.equityValue?.toFixed(2) ?? "—"} ¥亿`],
                   ["每股价值", `${envelope.summary.valuePerShare?.toFixed(3) ?? "—"} ${envelope.summary.unit}`],
+                  ["期末现金", `${result.outputs.endingCash?.toFixed(2) ?? "—"} ¥亿`],
+                  ["三表配平偏差", `${result.outputs.balanceSheetDelta}`],
+                  ["现金桥偏差", `${result.outputs.cashBridgeDelta}`],
                   ["运行状态", blocked ? "已阻断（存在未通过的阻断校验）" : "已完成（阻断校验全部通过）"],
                 ].map(([term, value]) => (
                   <div key={term} className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
@@ -296,21 +351,12 @@ export function CoreAuditView({ result, model, version }: { result: CoreComputeR
           },
           {
             id: "statements",
-            label: "预测损益与现金流",
-            content: (
-              <>
-                {!result.schedules.income.some((row) => row.revenue !== undefined) && (
-                  <p className="mb-3 rounded-xl p-3 text-[12px]" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
-                    statement 模式下经营科目（收入/EBIT/再投资）不可得，预测损益表不展示；下表仅 FCFF / 折现 FCFF 口径。
-                  </p>
-                )}
-                <StatementTable rows={result.cashflow} />
-              </>
-            ),
+            label: "预测损益表",
+            content: <StatementTable rows={result.schedules.income} />,
           },
           {
             id: "balance-sheet",
-            label: "资产负债表（构造性）",
+            label: "资产负债表（roll-forward）",
             content: (
               <>
                 <BalanceSheetTable rows={result.schedules.balance} delta={result.outputs.balanceSheetDelta} />
@@ -323,6 +369,11 @@ export function CoreAuditView({ result, model, version }: { result: CoreComputeR
                 </ul>
               </>
             ),
+          },
+          {
+            id: "cash-flow",
+            label: "现金流量表",
+            content: <CashFlowTable rows={result.schedules.cashFlow} />,
           },
           {
             id: "dcf",
@@ -356,7 +407,7 @@ export function CoreAuditView({ result, model, version }: { result: CoreComputeR
                 ))}
                 <li className="rounded-xl p-3" style={{ background: "#f7f8fa", border: "1px solid var(--border)" }}>
                   币种 CNY；金额单位 ¥亿、股本单位亿股、每股价值单位 ¥/股。mid-year 折现 + Gordon 终值。
-                  assumption 模式为假设驱动（七表模板口径）；statement 模式直接折现报表 FCFF 序列，经营科目不可得。
+                  assumption 模式为假设驱动（七表模板口径）；statement 模式提交六个报表序列并经勾稽校验后输出同一套三表。
                   引擎为 characterization 基线（非 Excel 黄金回归），不构成投资建议。
                 </li>
               </ul>

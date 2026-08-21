@@ -54,7 +54,8 @@ describe("migration immutability", () => {
   it("0012 是 additive：只新增 valuation-model-core@0.9.0 active 行，digest 与清单一致，不改写既有迁移", () => {
     const m12 = migration("0012_valuation_model_core_0_9_0.sql");
     expect(m12).toContain("'valuation-model-core', '0.9.0', 'production', 'active'");
-    expect(m12).toContain(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
+    // 0.10.0 发布后 0.9.0 为 retired：0012 引用的是历史首发身份（retired 行保留原 digest）。
+    expect(m12).toContain(getRelease("valuation-model-core", "0.9.0")!.engineArtifactDigest);
     expect(m12).not.toMatch(/drop\s+(table|column|function)|alter\s+table/i);
     // 历史迁移不包含事后引入 core 版本行的语句。
     for (const name of [
@@ -66,6 +67,8 @@ describe("migration immutability", () => {
     ]) {
       expect(migration(name)).not.toMatch(/valuation-model-core/, );
     }
+    // 0012 也不包含 0.10.0 的引入语句（新版本只经 0013 additive 发布）。
+    expect(m12).not.toMatch(/'0\.10\.0'/);
   });
 
   it("0012 不可变（WP-23 复审修复）：已存在的 (model_id,version) 行绝不改写 —— do nothing + 相等性守卫 fail-closed", () => {
@@ -86,10 +89,44 @@ describe("migration immutability", () => {
     ]) {
       expect(m12).toContain(column);
     }
-    // 守卫引用的 digest 与清单 active release 一致（跨文件单一来源）。
-    expect(m12).toContain(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
-    expect(m12).toContain(getActiveRelease("valuation-model-core")!.sharedEngineDigest);
+    // 守卫引用的 digest 与清单 0.9.0（retired，历史身份）一致（跨文件单一来源）。
+    expect(m12).toContain(getRelease("valuation-model-core", "0.9.0")!.engineArtifactDigest);
+    expect(m12).toContain(getRelease("valuation-model-core", "0.9.0")!.sharedEngineDigest);
     // 行缺失（插入未生效）同样 fail closed。
     expect(m12).toMatch(/row missing after insert/i);
+  });
+
+  it("0013 是 additive：验证 0.9.0 行（null-safe）→ retire → 新增 0.10.0 active 行，digest 与清单一致", () => {
+    const m13 = migration("0013_valuation_model_core_0_10_0.sql");
+    expect(m13).toContain("'valuation-model-core', '0.10.0', 'production', 'active'");
+    expect(m13).toContain(getActiveRelease("valuation-model-core")!.engineArtifactDigest);
+    expect(m13).toContain(getActiveRelease("valuation-model-core")!.sharedEngineDigest);
+    expect(m13).not.toMatch(/drop\s+(table|column|function)|alter\s+table/i);
+    // retire 仅在 0.9.0 守卫通过后执行，且只改 status。
+    expect(m13).toMatch(/set status = 'retired'/);
+    // 0013 对 0.9.0 行的每个不可变字段的 IS DISTINCT FROM 校验（详见 tests/migration-0013.test.ts 的求值测试）。
+    expect(m13).toMatch(/is distinct from/i);
+    for (const column of [
+      "existing.environment",
+      "existing.input_schema_version",
+      "existing.output_schema_version",
+      "existing.engine_artifact_digest",
+      "existing.shared_engine_digest",
+      "existing.source_commit_sha",
+      "existing.released_at",
+      "existing.changelog",
+      "existing.definition_manifest",
+    ]) {
+      expect(m13).toContain(column);
+    }
+  });
+
+  it("0013 不可变：已存在的 (model_id,version) 行绝不改写 —— do nothing + fail-closed 守卫", () => {
+    const m13 = migration("0013_valuation_model_core_0_10_0.sql");
+    expect(m13).not.toMatch(/on conflict[\s\S]*?do update/i);
+    expect(m13).toMatch(/on conflict \(model_id, version\) do nothing/i);
+    expect(m13).toMatch(/raise exception '0013 immutability guard/i);
+    expect(m13).toMatch(/row missing after insert/i);
+    expect(m13).toMatch(/0013 postcondition guard/i);
   });
 });

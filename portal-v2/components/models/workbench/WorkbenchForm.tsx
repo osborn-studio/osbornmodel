@@ -71,19 +71,19 @@ export function WorkbenchForm({
 
 function Field({ f, vals, onChange }: { f: InputField; vals: Vals; onChange: (f: InputField, raw: string) => void }) {
   const isToggleSelect = f.type === "select" && (f.options?.length ?? 0) === 2;
-  // WP-23 复审修复：无 options 的 select（如 statementFcff 自由文本序列）退化为
-  // 可访问的多行文本输入，而不是一个空下拉；解析/校验留在服务端（黑匣子）。
-  if (f.type === "select" && (f.options?.length ?? 0) === 0) {
+  // 一等文本字段类型（WP-23 0.10.0）：textarea / text-series 渲染为可访问的
+  // 多行文本输入（序列解析/勾稽校验留在服务端引擎，黑匣子约束）。
+  if (f.type === "textarea" || f.type === "text-series") {
     return (
       <label className="flex flex-col gap-1.5" style={{ gridColumn: "1 / -1" }}>
-        <span style={{ fontSize: 11, color: "var(--muted)" }}>{f.label}</span>
+        <span style={{ fontSize: 11, color: "var(--muted)" }} title={f.help}>{f.label}</span>
         <textarea
           value={String(vals[f.key] ?? "")}
           onChange={(e) => onChange(f, e.target.value)}
-          rows={3}
+          rows={f.type === "text-series" ? 2 : 3}
           aria-label={f.label}
           spellCheck={false}
-          placeholder="如：120, 180, 240, 300, 360"
+          placeholder={f.type === "text-series" ? "如：120, 180, 240, 300, 360" : ""}
           className="rounded-lg outline-none"
           style={{ background: "#f7f9fc", border: "1px solid var(--border)", padding: "8px 9px", fontSize: 12.5, resize: "vertical" }}
         />

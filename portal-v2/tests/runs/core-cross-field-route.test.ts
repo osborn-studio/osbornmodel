@@ -40,7 +40,7 @@ describe("compute 路由 — valuation-model-core 跨字段约束（422）", () 
     expect(res.status).toBe(422);
     const json = (await res.json()) as { code?: string; details?: string[] };
     expect(json.code).toBe("INPUT_INVALID");
-    expect(json.details?.join("; ")).toContain("FCFF 序列长度");
+    expect(json.details?.join("; ")).toContain("序列长度");
   });
 
   it("默认 assumption 输入 200，结果携带审计层且数值与直算一致", async () => {
@@ -52,11 +52,39 @@ describe("compute 路由 — valuation-model-core 跨字段约束（422）", () 
     expect(json.result.outputs.perShare).toBeGreaterThan(0);
   });
 
-  it("statement 模式合法输入 200，披露口径限制", async () => {
-    const res = await post("valuation-model-core", { mode: "statement", statementFcff: "120; 180; 240" });
+  it("statement 模式合法六序列输入 200，勾稽校验通过并交付三表", async () => {
+    const res = await post("valuation-model-core", {
+      mode: "statement",
+      statementFcff: "120; 144; 168",
+      statementRevenue: "600; 650; 700",
+      statementEbit: "150; 180; 210",
+      statementDa: "20; 20; 20",
+      statementCapex: "20; 20; 20",
+      statementDeltaWc: "0; 0; 0",
+    });
     expect(res.status).toBe(200);
-    const json = (await res.json()) as { result: { structuredWarnings?: { code: string }[] } };
-    expect(json.result.structuredWarnings?.map((w) => w.code)).toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    const json = (await res.json()) as {
+      result: { structuredWarnings?: { code: string }[]; checks?: { id: string; status: string }[]; schedules: { cashFlow: unknown[] } };
+    };
+    expect(json.result.checks?.find((c) => c.id === "run.statement_fcff_consistency")?.status).toBe("pass");
+    expect(json.result.structuredWarnings?.map((w) => w.code)).not.toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    expect(json.result.schedules.cashFlow).toHaveLength(3);
+  });
+
+  it("statement 模式六序列勾稽不一致 → 422 INPUT_INVALID（fail-closed）", async () => {
+    const res = await post("valuation-model-core", {
+      mode: "statement",
+      statementFcff: "120; 144; 168",
+      statementRevenue: "600; 650; 700",
+      statementEbit: "150; 180; 210",
+      statementDa: "20; 20; 20",
+      statementCapex: "20; 20; 20",
+      statementDeltaWc: "5; 5; 5", // 破坏 FCFF 勾稽
+    });
+    expect(res.status).toBe(422);
+    const json = (await res.json()) as { code?: string; details?: string[] };
+    expect(json.code).toBe("INPUT_INVALID");
+    expect(json.details?.join("; ")).toContain("勾稽不一致");
   });
 
   it("其他模型不受跨字段分发影响（msm 合法空输入 200）", async () => {

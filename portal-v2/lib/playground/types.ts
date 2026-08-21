@@ -159,14 +159,15 @@ export const WarningSchema = z.object({
 // 5.4 统一结果 envelope（判别联合：valuation / workflow-state）
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 敏感性网格（playground 层；不限定 metric，与 engine 的 irr/moic 网格解耦）。 */
+/** 敏感性网格（playground 层；不限定 metric，与 engine 的 irr/moic/perShare 网格解耦）。
+ * 无有效解的格点（如 WACC ≤ g）为 null，UI 以「无效」标注（WP-23 0.10.0 起）。 */
 export interface SensitivityGrid {
   title: string;
   rowLabel: string;
   colLabel: string;
   rows: number[];
   cols: number[];
-  values: number[][];
+  values: (number | null)[][];
   rowFormat?: "pct" | "currency" | "number";
   colFormat?: "pct" | "currency" | "number";
 }
@@ -177,7 +178,7 @@ export const SensitivityGridSchema = z.object({
   colLabel: z.string().min(1),
   rows: z.array(z.number()).min(1),
   cols: z.array(z.number()).min(1),
-  values: z.array(z.array(z.number())),
+  values: z.array(z.array(z.number().nullable())),
   rowFormat: z.enum(["pct", "currency", "number"]).optional(),
   colFormat: z.enum(["pct", "currency", "number"]).optional(),
 });

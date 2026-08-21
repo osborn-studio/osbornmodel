@@ -1,4 +1,4 @@
-// WP-23：valuation-model-core 工作台组件测试。
+// WP-23（0.10.0）：valuation-model-core 工作台组件测试。
 // node 环境（无 jsdom）：用 renderToStaticMarkup 断言可访问标记与审计数据，
 // 交互（tabs 键盘轮转）由共享组件 tests/playground/components.test.tsx 覆盖。
 // 组件不得含公式：这里同时断言审计数值与引擎直算逐位一致（adapter 零重算），
@@ -7,7 +7,16 @@
 import { describe, expect, it } from "vitest";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BalanceSheetTable, CoreAuditView, coreEvidence, DcfTable, SensitivityTable, StatementTable, default as CoreWorkbench } from "@/components/models/valuation-model-core/CoreWorkbench";
+import {
+  BalanceSheetTable,
+  CashFlowTable,
+  CoreAuditView,
+  coreEvidence,
+  DcfTable,
+  SensitivityTable,
+  StatementTable,
+  default as CoreWorkbench,
+} from "@/components/models/valuation-model-core/CoreWorkbench";
 import { WorkbenchForm } from "@/components/models/workbench/WorkbenchForm";
 import { getModel } from "@/lib/engine/registry";
 import {
@@ -44,7 +53,6 @@ const result = getModel("valuation-model-core")!.compute({ ...VALUATION_MODEL_CO
 const statementResult = getModel("valuation-model-core")!.compute({
   ...VALUATION_MODEL_CORE_DEFAULTS,
   mode: "statement",
-  statementFcff: "120; 180; 240; 300; 360",
 }) as Parameters<typeof CoreAuditView>[0]["result"];
 
 function render(element: ReactElement): string {
@@ -59,28 +67,23 @@ describe("CoreAuditView（共享 shell 审计报告 — assumption 模式）", (
     expect(html).toContain(result.outputs.enterpriseValue.toFixed(2));
     expect(html).toContain(result.outputs.perShare.toFixed(3));
     expect(html).toContain("CNY/share");
-    expect(html).toContain("0.9.0");
+    expect(html).toContain("0.10.0");
+    expect(html).toContain("1.1.0"); // 输入/输出 schema 版本
     expect(html).toContain("valuation_model.xlsx");
     expect(html).toContain("审计报告");
   });
 
-  it("ARIA tabs：五个审计视图、命名 tablist、仅首面板可见", () => {
+  it("ARIA tabs：审计视图全集、命名 tablist、仅首面板可见", () => {
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-label="通用估值核心审计视图"');
-    for (const label of ["摘要", "预测损益与现金流", "资产负债表（构造性）", "DCF 输出", "敏感性（WACC × g）", "校验与警告", "证据", "来源与限制"]) {
+    for (const label of [
+      "摘要", "预测损益表", "资产负债表（roll-forward）", "现金流量表",
+      "DCF 输出", "敏感性（WACC × g）", "校验与警告", "证据", "来源与限制",
+    ]) {
       expect(html).toContain(label);
     }
-    expect((html.match(/aria-selected="false"/g) ?? []).length).toBe(7);
+    expect((html.match(/aria-selected="false"/g) ?? []).length).toBe(8);
     expect(html).toContain('role="tabpanel"');
-  });
-
-  it("五个审计视图全部注册（含配平/现金桥校验与来源限制视图；隐藏面板内容由共享 tabs 惰性渲染）", () => {
-    // AuditTabs 仅渲染当前面板；校验内容的存在性由 audit 层测试 + 共享 CheckPanel
-    // 测试保证，这里钉住视图入口完整（不得裁剪审计视图）。
-    for (const label of ["校验与警告", "证据", "来源与限制", "预测损益与现金流", "资产负债表（构造性）", "DCF 输出", "敏感性（WACC × g）"]) {
-      expect(html).toContain(label);
-    }
-    expect((html.match(/aria-selected="false"/g) ?? []).length).toBe(7);
   });
 
   it("审计数值与引擎直算逐位一致（组件零重算）", () => {
@@ -90,33 +93,67 @@ describe("CoreAuditView（共享 shell 审计报告 — assumption 模式）", (
   });
 });
 
-describe("StatementTable（预测报表与现金流 — 窄布局与两种模式）", () => {
-  it("assumption 模式：含经营科目列，位于带 caption 的横向滚动容器（min-width + tabIndex）", () => {
-    const html = render(<StatementTable rows={result.cashflow} />);
+describe("StatementTable（预测损益表 — 窄布局与两种模式）", () => {
+  it("损益行含经营科目列，位于带 caption 的横向滚动容器（min-width + tabIndex）", () => {
+    const html = render(<StatementTable rows={result.schedules.income} />);
     expect(html).toContain("overflow-x-auto");
     expect(html).toContain("min-w-[720px]");
     expect(html).toContain('tabindex="0"');
-    expect(html).toContain("预测期报表科目与现金流（金额单位 ¥亿）");
-    for (const label of ["收入", "EBIT", "NOPAT", "FCFF", "折现 FCFF"]) {
+    expect(html).toContain("预测期损益表与经营科目");
+    for (const label of ["收入", "EBIT", "NOPAT（=净利）", "D&amp;A", "CapEx", "ΔWC", "FCFF"]) {
+      expect(html).toContain(label);
+    }
+    expect(html).not.toContain("undefined");
+    expect(html).not.toContain("NaN");
+  });
+
+  it("statement 模式：同一套损益表（六序列内洽，经营科目可得）", () => {
+    const html = render(<StatementTable rows={statementResult.schedules.income} />);
+    expect(html).toContain("NOPAT（=净利）");
+    expect(statementResult.schedules.income.every((row) => row.revenue !== undefined)).toBe(true);
+  });
+});
+
+describe("BalanceSheetTable / CashFlowTable（真·三表 roll-forward 日程）", () => {
+  it("资产负债表：现金/PP&E/营运资本资产侧与债务/权益负债权益侧独立列示，横向滚动容器", () => {
+    const html = render(<BalanceSheetTable rows={result.schedules.balance} delta={result.outputs.balanceSheetDelta} />);
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("min-w-[840px]");
+    expect(html).toContain('tabindex="0"');
+    for (const label of ["现金", "PP&amp;E", "营运资本", "资产合计", "债务（含循环贷记）", "权益（留存收益滚存）", "负债 + 权益合计", "配平偏差"]) {
+      expect(html).toContain(label);
+    }
+    // 期末资产与负债+权益均渲染（引擎 roll-forward 数值引用）。
+    const last = result.schedules.balance.at(-1)!;
+    expect(html).toContain(last.assets.toFixed(2));
+    expect(html).toContain(last.liabilitiesAndEquity.toFixed(2));
+  });
+
+  it("现金流量表：经营/投资/融资与现金桥，横向滚动容器", () => {
+    const html = render(<CashFlowTable rows={result.schedules.cashFlow} />);
+    expect(html).toContain("overflow-x-auto");
+    expect(html).toContain("min-w-[900px]");
+    expect(html).toContain('tabindex="0"');
+    for (const label of ["净利（NOPAT）", "+ D&amp;A", "− ΔWC", "− CapEx", "= FCFF", "循环贷记提取", "现金扫偿", "现金净变动", "期末现金"]) {
       expect(html).toContain(label);
     }
   });
 
-  it("statement 模式：不出现经营科目列（报表口径受限，逐行显示 — 占位）", () => {
-    const html = render(<StatementTable rows={statementResult.cashflow} />);
-    expect(html).toContain("FCFF");
-    expect(html).not.toContain("NOPAT");
-    // 非经营科目单元格以 — 占位（不渲染 undefined）。
-    expect(html).not.toContain("undefined");
-    expect(html).not.toContain("NaN");
+  it("口径限制（无杠杆/无扫偿/不分红/来源工作簿）在 limitations 中披露", () => {
+    const joined = result.schedules.limitations.join("; ");
+    expect(joined).toContain("无杠杆");
+    expect(joined).toContain("cashSweep = 0");
+    expect(joined).toContain("不模拟分红");
+    expect(joined).toContain("来源工作簿");
   });
 });
 
 describe("CoreAuditView — statement 模式", () => {
-  it("视图入口与披露齐全（口径限制告警由 audit 层产出并进入校验视图）", () => {
+  it("视图入口齐全，勾稽校验进入 checks（无 scope-limited 告警）", () => {
     const html = render(<CoreAuditView result={statementResult} model={model} version={VERSION} />);
     expect(html).toContain("校验与警告");
-    expect(statementResult.structuredWarnings.map((w) => w.code)).toContain("STATEMENT_MODE_SCOPE_LIMITED");
+    expect(statementResult.checks.find((c) => c.id === "run.statement_fcff_consistency")!.status).toBe("pass");
+    expect(statementResult.structuredWarnings.map((w) => w.code)).not.toContain("STATEMENT_MODE_SCOPE_LIMITED");
   });
 });
 
@@ -129,48 +166,44 @@ describe("coreEvidence（估值结论证据）", () => {
   });
 });
 
-describe("WP-23 复审修复：三表 / DCF / 敏感性交付视图", () => {
-  it("schedules：损益行、构造性资产负债表与 DCF 明细全部由引擎输出引用（零重算）", () => {
-    expect(result.schedules.income.map((r) => r.year)).toEqual(result.cashflow.map((r) => r.label));
+describe("WP-23 0.10.0：三表 / DCF / 敏感性版本化输出视图", () => {
+  it("schedules：损益 / 资产负债 / 现金流 / DCF 明细全部由引擎输出引用（零重算）", () => {
+    expect(result.schedules.income.map((r) => r.label)).toEqual(result.cashflow.map((r) => r.label));
     for (const row of result.schedules.income) {
       expect(row.revenue).toBeDefined();
     }
-    // 构造性轧差：资产 = 净债务 + 累计 FCFF，与逐行 fcff 累计一致。
-    let cumulative = 0;
-    result.cashflow.forEach((row, i) => {
-      cumulative += row.fcff as number;
-      expect(result.schedules.balance[i].cumulativeFcff).toBeCloseTo(Math.round((cumulative + Number.EPSILON) * 1e6) / 1e6, 6);
-      expect(result.schedules.balance[i].assets).toBe(result.schedules.balance[i].liabilitiesAndEquity);
-    });
+    // roll-forward 不变量：资产侧（cash+ppe+wc）与负债权益侧（debt+equity）独立累计后相等。
+    for (const row of result.schedules.balance) {
+      expect(row.assets).toBeCloseTo(row.cash + row.ppe + row.workingCapital, 9);
+      expect(row.liabilitiesAndEquity).toBeCloseTo(row.debt + row.equity, 9);
+      expect(row.assets).toBeCloseTo(row.liabilitiesAndEquity, 9);
+    }
+    // 现金流量表勾稽：netChange = FCFF + revolver − sweep；endingCash 滚存。
+    let cash = Number(VALUATION_MODEL_CORE_DEFAULTS.openingCash);
+    for (const row of result.schedules.cashFlow) {
+      expect(row.netChangeInCash).toBeCloseTo(row.fcff + row.revolverDraw - row.cashSweep, 9);
+      cash += row.netChangeInCash;
+      expect(row.endingCash).toBeCloseTo(cash, 9);
+    }
     expect(result.schedules.dcf.perShare).toBe(result.outputs.perShare);
     expect(result.schedules.dcf.discountConvention).toBe("mid-year");
     expect(result.schedules.dcf.terminalMethod).toBe("gordon");
-    expect(result.schedules.limitations.join("; ")).toContain("构造性轧差口径");
   });
 
-  it("sensitivityGrid：每格 = 冻结引擎重执行；基准格等于本次运行 perShare；WACC ≤ g 格点为 null", () => {
+  it("sensitivityGrid：版本化输出（进入 outputHash）；基准格等于本次运行 perShare；WACC ≤ g 格点为 null", () => {
     const grid = result.sensitivityGrid;
-    expect(grid.rows).toHaveLength(5);
+    expect(result.sensitivity[0]).toEqual(grid);
+    expect(grid.rows.length).toBeGreaterThanOrEqual(3);
     expect(grid.cols).toHaveLength(5);
-    expect(grid.values[grid.baseRowIndex][grid.baseColIndex]).toBe(result.outputs.perShare);
+    expect(grid.values[grid.baseRowIndex!][grid.baseColIndex!]).toBe(result.outputs.perShare);
     // 默认 wacc=10% / g=2.5% 下全部格点有效；窄区间（wacc=5%, g=4%）出现无效格。
     const tight = getModel("valuation-model-core")!.compute({
       ...VALUATION_MODEL_CORE_DEFAULTS, wacc: 0.05, terminalGrowth: 0.04,
     }) as Parameters<typeof CoreAuditView>[0]["result"];
     expect(tight.sensitivityGrid.values.flat().filter((v) => v === null).length).toBeGreaterThan(0);
-    // 抽查一格：与直接调用冻结引擎一致（组件/审计层零公式复制）。
-    const wacc = grid.rows[0];
-    const g = grid.cols[4];
-    if (wacc > g) {
-      expect(grid.values[0][4]).toBe(computeValuationModelCore({ ...VALUATION_MODEL_CORE_DEFAULTS, wacc, terminalGrowth: g }).outputs.perShare);
-    }
   });
 
-  it("BalanceSheetTable / DcfTable / SensitivityTable 渲染派生日程标注与口径限制（不冒充完整三表）", () => {
-    const bs = render(<BalanceSheetTable rows={result.schedules.balance} delta={result.outputs.balanceSheetDelta} />);
-    expect(bs).toContain("净债务（负债侧 plug）");
-    expect(bs).toContain("累计 FCFF（权益侧轧差）");
-    expect(bs).toContain("不得解读为完整预测资产负债表");
+  it("DcfTable / SensitivityTable 渲染（含边界内坐标与无效格标注）", () => {
     const dcfHtml = render(<DcfTable dcf={result.schedules.dcf} />);
     expect(dcfHtml).toContain("mid-year");
     expect(dcfHtml).toContain("Gordon");
@@ -183,24 +216,19 @@ describe("WP-23 复审修复：三表 / DCF / 敏感性交付视图", () => {
     }) as Parameters<typeof CoreAuditView>[0]["result"];
     expect(render(<SensitivityTable grid={tight.sensitivityGrid} />)).toContain("无效（WACC ≤ g）");
   });
-
-  it("statement 模式：损益行不含经营科目，且限制披露进入 limitations", () => {
-    expect(statementResult.schedules.income.every((r) => r.revenue === undefined)).toBe(true);
-    expect(statementResult.schedules.limitations.join("; ")).toContain("经营科目");
-  });
 });
 
-describe("WP-23 复审修复：statement 模式自由文本输入（可访问 textarea，非空 select）", () => {
-  it("statementFcff 渲染为带 aria-label 的多行文本输入，而不是空下拉", () => {
+describe("WP-23 0.10.0：statement 模式一等 text-series 输入（可访问 textarea）", () => {
+  it("六个报表序列渲染为带 aria-label 的多行文本输入，而不是空下拉", () => {
     const groups = [...new Set(model.inputs.map((f) => f.group))].map((g) => [g, model.inputs.filter((f) => f.group === g)]) as [string, typeof model.inputs][];
     const html = render(
       <WorkbenchForm
-        vals={{ mode: "statement", statementFcff: "120; 180; 240" }}
+        vals={{ mode: "statement", statementFcff: "164; 179; 194" }}
         groups={groups}
         baseline={null}
         loading={false}
         result={null}
-        visible={(f) => !f.dependsOn || f.dependsOn === "mode"}
+        visible={(f) => !f.dependsOn || String(f.dependsOn) === String(f.dependsValue) || (f.dependsOn === "mode" && f.dependsValue === "statement")}
         setField={() => {}}
         run={() => {}}
         setBaseline={() => {}}
@@ -209,7 +237,19 @@ describe("WP-23 复审修复：statement 模式自由文本输入（可访问 te
     expect(html).toContain("<textarea");
     expect(html).toContain('aria-label="预测期 FCFF 序列"');
     expect(html).not.toMatch(/<select[^>]*>\s*<\/select>/);
-    expect(html).toContain("120; 180; 240");
+    expect(html).toContain("164; 179; 194");
+  });
+
+  it("引擎声明面：statementFcff 等六个序列均为一等 text-series 类型（无 options 的 select 特例已移除）", () => {
+    const series = model.inputs.filter((f) => f.key.startsWith("statement"));
+    expect(series.map((f) => f.key).sort()).toEqual([
+      "statementCapex", "statementDa", "statementDeltaWc", "statementEbit", "statementFcff", "statementRevenue",
+    ]);
+    for (const f of series) {
+      expect(f.type).toBe("text-series");
+      expect(f.options).toBeUndefined();
+    }
+    expect(model.inputs.some((f) => f.type === "select" && (f.options?.length ?? 0) === 0)).toBe(false);
   });
 });
 

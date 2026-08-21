@@ -79,12 +79,12 @@ describe("WP-10 playground registry", () => {
     expect(resolveModel(blth)).toBeDefined();
   });
 
-  it("valuation-model-core resolves to the delivered 0.9.0 model", () => {
+  it("valuation-model-core resolves to the delivered 0.10.0 model", () => {
     const core = getPlayground("equity.valuation-model-core")!;
     expect(core.kind).toBe("model");
     const resolved = resolveModel(core);
     expect(resolved).toBeDefined();
-    expect(resolved!.version).toBe("0.9.0");
+    expect(resolved!.version).toBe("0.10.0");
   });
 
   it("cxmt-double-band resolves fail-closed until WP-25", () => {

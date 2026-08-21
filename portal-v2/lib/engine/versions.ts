@@ -10,8 +10,9 @@
  * 本加载器与所有机制对具体版本号取值无关（value-agnostic）。
  */
 import releasesData from "./releases.json";
-import type { ComputeResult } from "./types";
+import type { ComputeResult, Inputs } from "./types";
 import { toLegacyBlth100Result } from "./models/blth-dcf/legacy-1.0.0";
+import { toCore090Result } from "./models/valuation-model-core/frozen-0.9.0";
 
 export interface VerificationMaturity {
   excel_verified: number;
@@ -89,18 +90,33 @@ export type ResolvedModule =
  */
 const FROZEN_MODULES: Record<string, true> = {
   "blth-dcf@1.0.0": true,
+  // valuation-model-core@0.9.0（WP-23 0.10.0 发布起 retired）：活引擎已实现真三表，
+  // 结果形状/数值均不同于 0.9.0，重放经自包含冻结快照逐位重算（绝不 fall-through
+  // 到 0.10.0 代码制造假 drift / 假 unavailable）。
+  "valuation-model-core@0.9.0": true,
 };
 
-/** 冻结版本的结果形状投影器（把 live 引擎输出投影回该版本发布时的形状）。 */
-const FROZEN_RESULT_ADAPTERS: Record<string, (result: ComputeResult) => ComputeResult> = {
-  "blth-dcf@1.0.0": toLegacyBlth100Result,
+/**
+ * 冻结版本的结果重放器。签名拿到保留的 effectiveInput 与 live 引擎 compute：
+ *  - blth-dcf@1.0.0：live 计算 + legacy 形状投影（数值与 1.0.0 发布时逐位一致）；
+ *  - valuation-model-core@0.9.0：完全绕过 live 引擎，用 0.9.0 冻结快照管线
+ *    （compute + 审计层 additive 组装）从 effectiveInput 逐位重算。
+ */
+export type FrozenResultAdapter = (
+  inputs: Inputs,
+  computeLive: (inputs: Inputs) => ComputeResult,
+) => ComputeResult;
+
+const FROZEN_RESULT_ADAPTERS: Record<string, FrozenResultAdapter> = {
+  "blth-dcf@1.0.0": (inputs, computeLive) => toLegacyBlth100Result(computeLive(inputs)),
+  "valuation-model-core@0.9.0": (inputs) => toCore090Result(inputs),
 };
 
-/** 冻结版本的结果形状投影器；非冻结版本返回 undefined。 */
+/** 冻结版本的结果重放器；非冻结版本返回 undefined。 */
 export function getFrozenResultAdapter(
   modelId: string,
   version: string,
-): ((result: ComputeResult) => ComputeResult) | undefined {
+): FrozenResultAdapter | undefined {
   return FROZEN_RESULT_ADAPTERS[`${modelId}@${version}`];
 }
 
