@@ -84,48 +84,67 @@ function num(inputs: Inputs, key: string): number {
 }
 
 /**
+ * 结构化跨字段违规：`code` 是 WP-01 错误码目录中的稳定错误码
+ * （tests/playground/error-codes.test.ts 保证唯一），便于 compute / durable-run
+ * 两个边界返回同一 typed error，而不是一律折叠为 INPUT_INVALID。
+ */
+export interface BlthCrossFieldViolation {
+  key: string;
+  code: "WACC_NOT_GREATER_THAN_G" | "SHARES_NOT_POSITIVE" | "INPUT_INVALID";
+  message: string;
+}
+
+/**
  * 跨字段校验（规格 §9.3）。单字段 min/max 由 definition.ts 的 InputField 声明、
  * lib/engine/validate.ts 强制；此处只做需要跨输入关系的规则。
- * 返回空数组 = 通过；否则返回 `key: 中文原因` 列表（run service 以 422 拒绝）。
+ * 返回空数组 = 通过；否则返回结构化违规列表（run service 以 422 拒绝并透传 code）。
  */
-export function crossValidateBlthInputs(inputs: Inputs): string[] {
-  const errors: string[] = [];
+export function crossValidateBlthInputs(inputs: Inputs): BlthCrossFieldViolation[] {
+  const errors: BlthCrossFieldViolation[] = [];
   const wacc = num(inputs, "wacc");
   const g = num(inputs, "g");
   const shares = num(inputs, "shares");
   const exchange = num(inputs, "exchange");
 
   if (!Number.isFinite(wacc) || !Number.isFinite(g) || wacc <= g) {
-    errors.push(`wacc: WACC 必须大于永续增长率 g（wacc=${wacc}, g=${g}）`);
+    errors.push({
+      key: "wacc",
+      code: "WACC_NOT_GREATER_THAN_G",
+      message: `wacc: WACC 必须大于永续增长率 g（wacc=${wacc}, g=${g}）`,
+    });
   }
   if (!Number.isFinite(shares) || shares <= 0) {
-    errors.push(`shares: 总股本必须为正数（shares=${shares}）`);
+    errors.push({
+      key: "shares",
+      code: "SHARES_NOT_POSITIVE",
+      message: `shares: 总股本必须为正数（shares=${shares}）`,
+    });
   }
   if (!Number.isFinite(exchange) || exchange <= 0) {
-    errors.push(`exchange: USD→CNY 汇率必须为正数（exchange=${exchange}）`);
+    errors.push({ key: "exchange", code: "INPUT_INVALID", message: `exchange: USD→CNY 汇率必须为正数（exchange=${exchange}）` });
   }
   for (const key of CEILING_KEYS) {
     const v = num(inputs, key);
     // 峰值市占率 / 风险调整概率域：[0,1]
     if (!Number.isFinite(v) || v < 0 || v > 1) {
-      errors.push(`${key}: 市占率/概率必须在 [0,1]（当前 ${v}）`);
+      errors.push({ key, code: "INPUT_INVALID", message: `${key}: 市占率/概率必须在 [0,1]（当前 ${v}）` });
     }
   }
   for (const key of PRICE_KEYS) {
     const v = num(inputs, key);
     if (!Number.isFinite(v) || v <= 0) {
-      errors.push(`${key}: 年治疗费必须为正数（当前 ${v}）`);
+      errors.push({ key, code: "INPUT_INVALID", message: `${key}: 年治疗费必须为正数（当前 ${v}）` });
     }
   }
   for (const key of RATE_KEYS) {
     const v = num(inputs, key);
     if (!Number.isFinite(v) || v < 0 || v >= 1) {
-      errors.push(`${key}: 比率必须在 [0,1)（当前 ${v}）`);
+      errors.push({ key, code: "INPUT_INVALID", message: `${key}: 比率必须在 [0,1)（当前 ${v}）` });
     }
   }
   const genericsBase = num(inputs, "generics_base");
   if (!Number.isFinite(genericsBase) || genericsBase < 0) {
-    errors.push(`generics_base: 仿制药起始收入不得为负（当前 ${genericsBase}）`);
+    errors.push({ key: "generics_base", code: "INPUT_INVALID", message: `generics_base: 仿制药起始收入不得为负（当前 ${genericsBase}）` });
   }
   return errors;
 }
@@ -135,6 +154,13 @@ export const TERMINAL_SHARE_WARN_THRESHOLD = 0.85;
 export const TERMINAL_SHARE_CRITICAL_THRESHOLD = 0.95;
 
 export const BLTH_SOURCE_ID = "blth-v6.38-xlsx";
+
+/** §J 黄金锚点（默认基线 lineage 的精确回归值，非投资结论）。 */
+export const BLTH_GOLDEN_PER_SHARE = 57.21155321538471;
+export const BLTH_GOLDEN_EV = 229.56371477953886;
+export const BLTH_GOLDEN_TERMINAL_SHARE = 0.937123712057671;
+/** 源 Excel 提取容差（黄金 fixture 的声明容差，±5%）。 */
+export const BLTH_GOLDEN_TOLERANCE = 0.05;
 
 export const BLTH_SOURCES: BlthSourceLimitation[] = [
   {
@@ -173,12 +199,17 @@ function finiteList(values: number[]): boolean {
 /**
  * 分层 AuditCheck（source/engine/run）+ 五适应症贡献 + 结构化 warnings。
  * 全部由 core 输出推导，不重算任何公式。
+ *
+ * `overrides` 是调用方显式提交的输入（未含默认填充）；用于判断本 run 是否
+ * 仍在默认基线 lineage 上——黄金 source 锚点只对默认 lineage 有意义，
+ * scenario 覆盖下为 not-run 而不是硬编码 pass（复审修复）。
  */
 export function buildBlthAudit(
   inputs: Inputs,
   core: CoreLike,
   indications: IndicLike[],
   sensitivity: SensitivityGrid[],
+  overrides: Inputs = {},
 ): Pick<BlthComputeResult, "checks" | "structuredWarnings" | "contributions" | "sources"> {
   const checks: BlthAuditCheck[] = [];
   const structuredWarnings: BlthWarning[] = [];
@@ -277,15 +308,29 @@ export function buildBlthAudit(
     });
   }
 
-  // ── source 层：源附件历史事实（黄金锚点来源；info，非阻断但必须展示）──
+  // ── source 层：源附件历史事实（黄金锚点来源；非阻断但必须展示）──
+  // 默认 lineage 才适用黄金锚点：pass 仅当“默认输入 + 数值命中锚点（±5%）”；
+  // 默认 lineage 但数值偏离 → fail（透明 observed/expected）；scenario 覆盖 → not-run。
+  const defaultLineage = Object.keys(overrides).every(
+    (key) => key in BLTH_DEFAULTS && num(overrides, key) === num({}, key),
+  );
+  const anchorObserved = `${core.perShare.toFixed(8)} ¥/股 · EV ${core.ev.toFixed(8)} ¥亿`;
+  const anchorExpected = `每股 ${BLTH_GOLDEN_PER_SHARE} · EV ${BLTH_GOLDEN_EV}（§J，±${BLTH_GOLDEN_TOLERANCE * 100}%，默认基线 lineage）`;
+  const withinAnchor =
+    Math.abs(core.perShare - BLTH_GOLDEN_PER_SHARE) / BLTH_GOLDEN_PER_SHARE <= BLTH_GOLDEN_TOLERANCE &&
+    Math.abs(core.ev - BLTH_GOLDEN_EV) / BLTH_GOLDEN_EV <= BLTH_GOLDEN_TOLERANCE;
   checks.push({
     id: "source.blth_excel_baseline",
     scope: "source",
-    severity: "info",
-    status: "pass",
-    observed: `${core.perShare.toFixed(2)} ¥/股 · EV ${core.ev.toFixed(2)} ¥亿`,
-    expected: "每股≈57.21 · EV≈229.56（§J，±5%）",
-    message: "黄金锚点来自《百利天恒_综合估值模型_v6.38.xlsx》内嵌校验值（Excel 收入流 ±5% 容差）",
+    severity: defaultLineage && !withinAnchor ? "warning" : "info",
+    status: !defaultLineage ? "not-run" : withinAnchor ? "pass" : "fail",
+    observed: anchorObserved,
+    expected: anchorExpected,
+    message: !defaultLineage
+      ? "非默认输入 lineage（存在 scenario 覆盖）：黄金锚点仅校验默认基线，本 check 不适用（not-run）"
+      : withinAnchor
+        ? "黄金锚点来自《百利天恒_综合估值模型_v6.38.xlsx》内嵌校验值（Excel 收入流 ±5% 容差）"
+        : "默认基线 lineage 下数值偏离黄金锚点（>±5%）：源对照失败，必须披露而非硬编码通过",
     blocking: false,
   });
 

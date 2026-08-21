@@ -1,7 +1,7 @@
 import type { ComputeResult, Inputs } from "@/lib/engine/types";
 import { canonicalDigest } from "@/lib/engine/digest";
 import { getModel } from "@/lib/engine/registry";
-import { getRelease, resolveModule } from "@/lib/engine/versions";
+import { getFrozenResultAdapter, getRelease, resolveModule } from "@/lib/engine/versions";
 import type {
   ProvenanceStatus,
   ReplayDiffEntry,
@@ -243,7 +243,20 @@ export async function replayRun(input: {
   }
 
   const model = getModel(original.modelId);
-  if (!model || model.version !== original.modelVersion || resolution.status !== "live") {
+  if (!model) {
+    throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
+  }
+  // Fix-1（复审修复）：replay 按存储版本路由。active 版本 → live 引擎直算；
+  // 冻结版本（如 blth-dcf@1.0.0）→ live 引擎计算后投影回该版本发布时的结果形状
+  // 再比对 outputHash（数值逐位不变，additive 字段不制造假 drift）。
+  const frozenAdapter =
+    resolution.status === "frozen"
+      ? getFrozenResultAdapter(original.modelId, original.modelVersion)
+      : undefined;
+  if (resolution.status === "live" && model.version !== original.modelVersion) {
+    throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
+  }
+  if (resolution.status === "frozen" && !frozenAdapter) {
     throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
   }
 
@@ -252,6 +265,7 @@ export async function replayRun(input: {
     // The registry engines are pure and receive only the retained effective input.
     // No URL, provider, client or fetch capability is passed into this boundary.
     result = model.compute(original.effectiveInput);
+    if (frozenAdapter) result = frozenAdapter(result);
   } catch {
     throw new HistoryError("RUN_NOT_REPLAYABLE", 500, "重放计算失败", false);
   }

@@ -1,0 +1,53 @@
+// 复审修复 Fix-1：已发布迁移 0007-0010 必须字节稳定；新 release 只能走 additive 迁移。
+// 断言 0007 中 blth-dcf 1.0.0 的 seed digest 是首发原值（WP-28 曾就地改写为审计层
+// digest，已回滚），且 0011 以新增行 + retire 的方式引入 1.1.0，不改写 1.0.0 身份。
+
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { getActiveRelease, getRelease } from "@/lib/engine/versions";
+
+const migrationsDir = resolve(__dirname, "../supabase/migrations");
+
+function migration(name: string): string {
+  return readFileSync(resolve(migrationsDir, name), "utf8");
+}
+
+const ORIGINAL_1_0_0_DIGEST = "sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943";
+// WP-28 曾错误写入 0007 的 digest（复审回滚目标值，必须不再出现在任何迁移里）。
+const MUTATED_DIGEST = "sha256:0eb7fb8571f3a14b5f46868f1f71163f5d596ebead002075ccc7d1519599d082";
+
+describe("migration immutability", () => {
+  it("0007 的 blth-dcf 1.0.0 seed 保持首发 digest，未被就地改写", () => {
+    const m7 = migration("0007_model_runs.sql");
+    expect(m7).toContain(ORIGINAL_1_0_0_DIGEST);
+    expect(m7).not.toContain(MUTATED_DIGEST);
+  });
+
+  it("0007-0010 均不包含 1.1.0 的引入语句（历史迁移不含事后版本改写）", () => {
+    for (const name of [
+      "0007_model_runs.sql",
+      "0008_model_runs_expected_version.sql",
+      "0009_model_run_history_replay.sql",
+      "0010_model_run_skill_context.sql",
+    ]) {
+      expect(migration(name)).not.toMatch(/blth-dcf',\s*'1\.1\.0/);
+    }
+  });
+
+  it("0011 是 additive：新增 1.1.0 active 行 + retire 1.0.0，不 drop/alter 既有列或函数签名", () => {
+    const m11 = migration("0011_blth_dcf_1_1_0.sql");
+    expect(m11).toContain("'blth-dcf', '1.1.0', 'production', 'active'");
+    expect(m11).toMatch(/set status = 'retired'/);
+    expect(m11).not.toMatch(/drop\s+(table|column|function)/i);
+    // 1.1.0 digest 与清单 active release 一致（跨文件单一来源校验）。
+    expect(m11).toContain(getActiveRelease("blth-dcf")!.engineArtifactDigest);
+    expect(m11).toContain(ORIGINAL_1_0_0_DIGEST); // 不可变守卫引用首发值
+  });
+
+  it("releases.json 与迁移一致：1.0.0 digest 相同、1.1.0 digest 相同", () => {
+    expect(getRelease("blth-dcf", "1.0.0")!.engineArtifactDigest).toBe(ORIGINAL_1_0_0_DIGEST);
+    const m11 = migration("0011_blth_dcf_1_1_0.sql");
+    expect(m11).toContain(getRelease("blth-dcf", "1.0.0")!.engineArtifactDigest);
+  });
+});

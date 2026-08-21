@@ -98,8 +98,9 @@ describe("BL-P 单调性（属性）", () => {
 });
 
 describe("BL-N 负例（fail closed，422）", () => {
-  it("BL-N-001: WACC ≤ g → crossValidate 报错，prepareRun 422", async () => {
+  it("BL-N-001: WACC ≤ g → crossValidate 报 WACC_NOT_GREATER_THAN_G，prepareRun 422 typed", async () => {
     expect(crossValidateBlthInputs({ ...D, wacc: 0.08, g: 0.09 })).toHaveLength(1);
+    expect(crossValidateBlthInputs({ ...D, wacc: 0.08, g: 0.09 })[0].code).toBe("WACC_NOT_GREATER_THAN_G");
     expect(crossValidateModel(getModel("blth-dcf")!, { wacc: 0.03, g: 0.03 })).toHaveLength(1);
     await expect(
       prepareRun({
@@ -107,7 +108,7 @@ describe("BL-N 负例（fail closed，422）", () => {
         rawInputs: { wacc: 0.08, g: 0.09 },
         idempotencyKey: "bl-n-001-key-01",
       }),
-    ).rejects.toMatchObject({ code: "INPUT_INVALID", httpStatus: 422 });
+    ).rejects.toMatchObject({ code: "WACC_NOT_GREATER_THAN_G", httpStatus: 422 });
   });
 
   it("BL-N-002: 概率 > 1 / 份额 < 0 → 单字段边界 422", () => {
@@ -118,8 +119,10 @@ describe("BL-N 负例（fail closed，422）", () => {
     expect(validateInputs(model, { us_breast_launchPrice: -1 })).toMatchObject({ ok: false });
   });
 
-  it("BL-N-003: shares ≤ 0 → 422（crossValidate）", async () => {
-    expect(crossValidateBlthInputs({ ...D, shares: 0 })).toHaveLength(1);
+  it("BL-N-003: shares ≤ 0 → crossValidate 报 typed SHARES_NOT_POSITIVE；durable 边界 422（单字段 min 先拦）", async () => {
+    const violations = crossValidateBlthInputs({ ...D, shares: 0 });
+    expect(violations).toHaveLength(1);
+    expect(violations[0].code).toBe("SHARES_NOT_POSITIVE");
     await expect(
       prepareRun({
         model: getModel("blth-dcf")!,
@@ -132,6 +135,44 @@ describe("BL-N 负例（fail closed，422）", () => {
   it("未声明跨字段规则的模型行为不变（其他模型空数组）", () => {
     const other = getModel("msm") ?? getModel("dc-idc");
     if (other) expect(crossValidateModel(other, {})).toEqual([]);
+  });
+});
+
+describe("Fix-3：source 锚点 check 默认 lineage 才适用（不硬编码 pass）", () => {
+  const sourceCheck = (r: ReturnType<typeof computeBlthDcf>) =>
+    r.checks.find((x) => x.id === "source.blth_excel_baseline")!;
+
+  it("默认输入 → pass（锚点 ±5% 命中）", () => {
+    const c = sourceCheck(base);
+    expect(c.status).toBe("pass");
+    expect(String(c.observed)).toContain("57.21155322"); // toFixed(8) 舍入
+    expect(String(c.expected)).toContain("57.21155321538471");
+  });
+
+  it("显式提交与默认值相同的输入 → 仍是默认 lineage → pass", () => {
+    const r = computeBlthDcf({ ...BLTH_DEFAULTS, wacc: 0.1, g: 0.03 });
+    expect(sourceCheck(r).status).toBe("pass");
+  });
+
+  it("scenario 覆盖（US NSCLC ceiling 改动）→ not-run，observed/expected 透明展示，非阻断", () => {
+    const r = computeBlthDcf({ ...BLTH_DEFAULTS, us_nsclc_ceiling: 0.4 });
+    const c = sourceCheck(r);
+    expect(c.status).toBe("not-run");
+    expect(c.blocking).toBe(false);
+    expect(c.message).toContain("not-run");
+    expect(String(c.observed)).toContain("¥/股");
+    expect(String(c.expected)).toContain("57.21155321538471");
+  });
+
+  it("默认 lineage 但数值偏离锚点（>±5%）→ fail（warning，非阻断），不静默通过", () => {
+    const c = core({ ...BLTH_DEFAULTS });
+    const drifted = { ...c, perShare: 40, ev: 160 };
+    const audit = buildBlthAudit({ ...BLTH_DEFAULTS }, drifted, [], base.sensitivity, {});
+    const check = audit.checks.find((x) => x.id === "source.blth_excel_baseline")!;
+    expect(check.status).toBe("fail");
+    expect(check.severity).toBe("warning");
+    expect(check.blocking).toBe(false);
+    expect(String(check.observed)).toContain("40.00000000");
   });
 });
 
@@ -176,7 +217,7 @@ describe("BL-R 运行记录与重放（审计元数据随结果持久化）", ()
       rows,
       store: {
         findByIdempotency: async () => null,
-        probeActiveVersion: async () => "1.0.0",
+        probeActiveVersion: async () => "1.1.0",
         record: async (row: unknown) => {
           const r = row as {
             requestHash: string; result: unknown; inputHash: string; outputHash: string | null;
@@ -185,7 +226,7 @@ describe("BL-R 运行记录与重放（审计元数据随结果持久化）", ()
           return {
             id: "run-" + rows.length,
             modelId: "blth-dcf",
-            modelVersion: "1.0.0",
+            modelVersion: "1.1.0",
             status: "succeeded" as const,
             requestHash: r.requestHash,
             createdAt: "2026-08-20T00:00:00.000Z",

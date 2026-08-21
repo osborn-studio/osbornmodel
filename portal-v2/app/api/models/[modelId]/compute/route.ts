@@ -3,8 +3,9 @@ import { getModel } from "@/lib/engine/registry";
 import { validateInputs } from "@/lib/engine/validate";
 import { crossValidateModel } from "@/lib/engine/cross-field";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
-import { executeDurableRun } from "@/lib/runs/service";
+import { executeDurableRun, type SkillRunMetadata } from "@/lib/runs/service";
 import { consumeRunRateLimit, serverRunStore } from "@/lib/runs/server";
+import { skillIdForModel } from "@/lib/playground/registry";
 import {
   correlationId,
   privateHeaders,
@@ -66,6 +67,10 @@ export async function POST(
       Object.entries(payload).filter(([key]) => key !== "idempotencyKey" && key !== "dataSnapshots"),
     );
     try {
+      const skillId = skillIdForModel(modelId);
+      const skill: SkillRunMetadata | undefined = skillId
+        ? { skillId, runtimeKind: "model" }
+        : undefined;
       const durable = await executeDurableRun({
         model,
         rawInputs: durableInputs,
@@ -74,6 +79,7 @@ export async function POST(
         idempotencyKey,
         correlationId: id,
         store: serverRunStore(),
+        skill,
         telemetry: (event) => console.info(JSON.stringify(event)),
       });
       return Response.json({
@@ -93,9 +99,16 @@ export async function POST(
     return Response.json({ error: "输入校验失败", details: v.errors }, { status: 422 });
   }
   // WP-28：跨字段业务约束与 durable 路径同一套规则（如 blth-dcf 的 WACC>g → 422）。
+  // Fix-5：透传 typed error code（WACC_NOT_GREATER_THAN_G / SHARES_NOT_POSITIVE），
+  // 与 durable-run 边界（runErrorResponse）返回同一错误码，不折叠为 INPUT_INVALID。
   const crossErrors = crossValidateModel(model, v.data);
   if (crossErrors.length > 0) {
-    return Response.json({ error: "输入校验失败", details: crossErrors }, { status: 422 });
+    const typed = crossErrors.find((e) => e.code !== "INPUT_INVALID");
+    return Response.json({
+      code: typed?.code ?? "INPUT_INVALID",
+      error: "输入校验失败",
+      details: crossErrors.map((e) => e.message),
+    }, { status: 422 });
   }
 
   try {

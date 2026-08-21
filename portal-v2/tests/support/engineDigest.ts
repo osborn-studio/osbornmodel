@@ -20,8 +20,9 @@ const PORTAL_ROOT = path.resolve(__dirname, "../..");
 export function modelFiles(modelId: string): string[] {
   const base = `lib/engine/models/${modelId}`;
   const files = [`${base}/definition.ts`, `${base}/defaults.ts`, `${base}/compute.ts`];
-  // blth-dcf 自 WP-28 起增加 audit.ts（跨字段校验 + 分层审计层），纳入 artifact 摘要闭包。
-  if (modelId === "blth-dcf") files.push(`${base}/audit.ts`);
+  // blth-dcf 自 WP-28 起增加 audit.ts（跨字段校验 + 分层审计层）；复审修复起增加
+  // legacy-1.0.0.ts（冻结 1.0.0 结果形状投影，参与 replay）——均纳入 artifact 摘要闭包。
+  if (modelId === "blth-dcf") files.push(`${base}/audit.ts`, `${base}/legacy-1.0.0.ts`);
   return files;
 }
 

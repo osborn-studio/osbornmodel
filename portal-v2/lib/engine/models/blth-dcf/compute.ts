@@ -275,7 +275,8 @@ export function computeBlthDcf(inputs: Inputs): BlthComputeResult {
   // WP-28 审计层：checks/贡献/结构化 warnings 全部由已算出的 c 与 sensitivity 推导，
   // 不重算任何公式，outputs / cashflow / sensitivity 数值与 1.0.0 逐位一致。
   const sensitivity = buildSensitivity(merged);
-  const audit = buildBlthAudit(merged, c, INDICATIONS, sensitivity);
+  // overrides = 用户显式提交的输入（不含默认填充）：audit 用它判断默认基线 lineage。
+  const audit = buildBlthAudit(merged, c, INDICATIONS, sensitivity, inputs);
   warnings.push(...audit.structuredWarnings.map((w) => w.message));
 
   return {

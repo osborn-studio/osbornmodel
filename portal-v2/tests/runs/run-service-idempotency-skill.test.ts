@@ -23,7 +23,7 @@ function stored(overrides: Partial<StoredRun> = {}): StoredRun {
   return {
     id: "20000000-0000-4000-8000-000000000001",
     modelId: "blth-dcf",
-    modelVersion: "1.0.0",
+    modelVersion: "1.1.0",
     status: "succeeded",
     requestHash: "sha256:" + "a".repeat(64),
     createdAt: "2026-08-20T00:00:00.000Z",
@@ -41,7 +41,7 @@ function stored(overrides: Partial<StoredRun> = {}): StoredRun {
 function store(prior: StoredRun | null = null) {
   return {
     findByIdempotency: vi.fn(async () => prior),
-    probeActiveVersion: vi.fn(async () => "1.0.0"),
+    probeActiveVersion: vi.fn(async () => "1.1.0"),
     record: vi.fn(async (row: RecordRunInput) =>
       stored({ requestHash: row.requestHash, result: row.result, status: row.status })),
   } as unknown as RunStore & { record: ReturnType<typeof vi.fn> };

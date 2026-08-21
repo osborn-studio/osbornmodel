@@ -22,14 +22,15 @@ describe("compute 路由 — blth 跨字段约束（422）", () => {
   beforeEach(() => delete process.env.RUN_PERSISTENCE_ENABLED);
   afterEach(() => delete process.env.RUN_PERSISTENCE_ENABLED);
 
-  it("BL-N-001: WACC ≤ g → 422 且不返回结果", async () => {
+  it("BL-N-001: WACC ≤ g → 422 typed WACC_NOT_GREATER_THAN_G（Fix-5），不返回结果", async () => {
     const res = await post("blth-dcf", { wacc: 0.08, g: 0.09 });
     expect(res.status).toBe(422);
-    const json = (await res.json()) as { details?: string[] };
+    const json = (await res.json()) as { code?: string; details?: string[] };
+    expect(json.code).toBe("WACC_NOT_GREATER_THAN_G");
     expect(json.details?.join("; ")).toContain("WACC 必须大于永续增长率");
   });
 
-  it("BL-N-003: shares ≤ 0 → 422", async () => {
+  it("BL-N-003: shares ≤ 0 → 422（单字段 min 先拦；typed SHARES_NOT_POSITIVE 见 hardening 套件）", async () => {
     const res = await post("blth-dcf", { shares: 0 });
     expect(res.status).toBe(422);
   });

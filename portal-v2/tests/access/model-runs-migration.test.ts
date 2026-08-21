@@ -260,19 +260,27 @@ describe("0007: server-mediated admin read admin_read_run", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Seeds — exactly the five releases from releases.json, no formula/source leakage.
+// Seeds — releases manifest rows, no formula/source leakage (new versions only via additive migrations).
 // ─────────────────────────────────────────────────────────────────────────────
-describe("0007: seeds exactly the five releases.json rows", () => {
-  it("has five ('modelId','version',…) tuples that match releases.json", () => {
-    expect(releases.releases).toHaveLength(5);
+describe("0007 seeds the published five rows; later releases arrive only via additive migrations", () => {
+  it("each ('modelId','version',…) tuple is seeded by 0007 or its own additive migration, with matching digest", () => {
+    // 复审修复后 releases.json 含 6 行：0007 首发五行（含 blth-dcf 1.0.0 原始 digest），
+    // blth-dcf 1.1.0 只由 0011_additive 引入（0007 字节稳定，绝不就地改写）。
+    expect(releases.releases).toHaveLength(6);
+    const m11 = readFileSync(
+      resolve(__dirname, "../../supabase/migrations/0011_blth_dcf_1_1_0.sql"), "utf8",
+    );
     for (const r of releases.releases) {
-      // The migration seeds each ('<modelId>', '<version>', …) tuple.
+      const seedSql = r.modelId === "blth-dcf" && r.version === "1.1.0" ? m11 : sql;
       const re = new RegExp(`\\(\\s*'${r.modelId}'\\s*,\\s*'${r.version}'\\s*,`, "i");
-      expect(sql).toMatch(re);
+      expect(seedSql).toMatch(re);
       // And carries the correct engineArtifactDigest + sourceCommitSha.
-      expect(sql).toContain(r.engineArtifactDigest);
-      expect(sql).toContain(r.sourceCommitSha);
+      expect(seedSql).toContain(r.engineArtifactDigest);
+      expect(seedSql).toContain(r.sourceCommitSha);
+      if (seedSql === m11) expect(sql).not.toContain(r.engineArtifactDigest);
     }
+    // 0007 的 blth 1.0.0 仍为首发 digest（不可变）。
+    expect(sql).toContain("sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943");
   });
 
   it("seed is on-conflict-no-op (idempotent re-run safe)", () => {

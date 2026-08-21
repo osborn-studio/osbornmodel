@@ -10,7 +10,7 @@
     {
       "modelId": "blth-dcf",
       "version": "1.0.0",
-      "status": "active",
+      "status": "retired",
       "supersedes": null,
       "verificationMaturity": {
         "excel_verified": 3,
@@ -20,11 +20,30 @@
       },
       "inputSchemaVersion": "1.0.0",
       "outputSchemaVersion": "1.0.0",
-      "engineArtifactDigest": "sha256:0eb7fb8571f3a14b5f46868f1f71163f5d596ebead002075ccc7d1519599d082",
+      "engineArtifactDigest": "sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943",
       "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
-      "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only. WP-28: artifact digest refreshed for additive audit layer (cross-field validation, layered AuditChecks, five-indication contribution evidence, terminal-share warning); numeric outputs byte-identical to 1.0.0 goldens."
+      "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only."
+    },
+    {
+      "modelId": "blth-dcf",
+      "version": "1.1.0",
+      "status": "active",
+      "supersedes": "1.0.0",
+      "verificationMaturity": {
+        "excel_verified": 3,
+        "characterization": 0,
+        "invariant_only": 5,
+        "uncovered": 3
+      },
+      "inputSchemaVersion": "1.0.0",
+      "outputSchemaVersion": "1.0.0",
+      "engineArtifactDigest": "sha256:b7bc1b205a3444c21e3f08ff106158608b63d4409970af39628d8cafd7621b80",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
+      "releasedAt": "2026-08-20",
+      "changelog": "Review-fix hardening release (WP-28 remediation). Additive audit layer on top of 1.0.0: cross-field validation with typed error codes (WACC_NOT_GREATER_THAN_G / SHARES_NOT_POSITIVE), layered source/engine/run AuditChecks, lineage-aware source golden anchor (default-baseline only; not-run on scenario overrides), five-indication contribution evidence, terminal-share warning. Numeric outputs are byte-identical to 1.0.0 goldens; results additionally carry checks/structuredWarnings/contributions/sources. 1.0.0 remains immutable and replayable via the frozen legacy result-shape projection (replay routes by stored version)."
     },
     {
       "modelId": "msm",

@@ -10,6 +10,8 @@
  * 本加载器与所有机制对具体版本号取值无关（value-agnostic）。
  */
 import releasesData from "./releases.json";
+import type { ComputeResult } from "./types";
+import { toLegacyBlth100Result } from "./models/blth-dcf/legacy-1.0.0";
 
 export interface VerificationMaturity {
   excel_verified: number;
@@ -77,10 +79,30 @@ export type ResolvedModule =
   | { status: "unavailable"; modelId: string; version: string; reason: string };
 
 /**
- * 已冻结（copy-on-release）模块登记表。Increment 1 里没有任何模型发布过第 2 个版本，
- * 因此为空——所有非 active 版本都解析为 `unavailable`。
+ * 已冻结（copy-on-release）模块登记表（Fix-1，复审修复）。
+ *
+ * blth-dcf@1.0.0 是首个被后续版本（1.1.0 审计加固层）取代的 release：它保持
+ * 不可变（原始 digest/changelog/legacy 结果形状），replay 按存储版本路由到
+ * `frozen`——用当前引擎计算后经 legacy 形状投影比对，绝不 fall-through 到
+ * 新结果形状制造假 drift，也绝不把新代码结果冒充旧版本（fail-closed 之外的
+ * 第三条路：形状等价投影，数值逐位不变）。
  */
-const FROZEN_MODULES: Record<string, true> = {};
+const FROZEN_MODULES: Record<string, true> = {
+  "blth-dcf@1.0.0": true,
+};
+
+/** 冻结版本的结果形状投影器（把 live 引擎输出投影回该版本发布时的形状）。 */
+const FROZEN_RESULT_ADAPTERS: Record<string, (result: ComputeResult) => ComputeResult> = {
+  "blth-dcf@1.0.0": toLegacyBlth100Result,
+};
+
+/** 冻结版本的结果形状投影器；非冻结版本返回 undefined。 */
+export function getFrozenResultAdapter(
+  modelId: string,
+  version: string,
+): ((result: ComputeResult) => ComputeResult) | undefined {
+  return FROZEN_RESULT_ADAPTERS[`${modelId}@${version}`];
+}
 
 /**
  * 把 (modelId, version) 解析到一个可执行模块来源。

@@ -138,6 +138,14 @@ export function getPlayground(skillId: string): PlaygroundDefinition | undefined
   return PLAYGROUNDS.find((def) => def.skillId === skillId);
 }
 
+/** modelId → skillId（仅已登记 skill 映射的模型；供 durable run 路由标注 skill 身份）。 */
+export function skillIdForModel(modelId: string): string | undefined {
+  const def = PLAYGROUNDS.find(
+    (d): d is ModelPlaygroundDefinition => d.kind === "model" && d.modelId === modelId,
+  );
+  return def?.skillId;
+}
+
 /** 对 model 类条目解析可执行 engine；planned/未交付条目返回 undefined。 */
 export function resolveModel(
   definition: PlaygroundDefinition,

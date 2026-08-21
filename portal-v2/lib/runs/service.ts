@@ -108,6 +108,8 @@ export type RunErrorCode =
   | "INVALID_REQUEST"
   | "IDEMPOTENCY_KEY_REQUIRED"
   | "INPUT_INVALID"
+  | "WACC_NOT_GREATER_THAN_G"
+  | "SHARES_NOT_POSITIVE"
   | "DATA_SNAPSHOTS_UNSUPPORTED"
   | "MODEL_VERSION_UNAVAILABLE"
   | "RUN_STORE_UNAVAILABLE"
@@ -265,10 +267,14 @@ export async function prepareRun(input: {
     );
   }
   // WP-28：跨字段业务约束（如 blth-dcf 的 WACC>g）——有效但违反模型约束 → 422。
+  // Fix-5：透传模型声明的 typed error code（WACC_NOT_GREATER_THAN_G /
+  // SHARES_NOT_POSITIVE），不再一律折叠为 INPUT_INVALID；无专门 code 的违规仍为 INPUT_INVALID。
   const crossErrors = crossValidateModel(model, validation.data);
   if (crossErrors.length > 0) {
+    const typed = crossErrors.find((v) => v.code !== "INPUT_INVALID");
     throw new RunServiceError(
-      "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined, crossErrors,
+      typed?.code ?? "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined,
+      crossErrors.map((v) => v.message),
     );
   }
   const invalidDates = model.inputs
@@ -380,6 +386,47 @@ function skillFields(skill: SkillRunMetadata | undefined) {
     warnings: skill.warnings ?? [],
     sourceReferences: skill.sourceReferences ?? [],
     workflowRevision: skill.workflowRevision ?? null,
+  };
+}
+
+/**
+ * Fix-2（复审修复）：从计算结果自身携带的审计 envelope（WP-28 起 blth-dcf 的
+ * ComputeResult additive 字段）派生 checks / warnings / sourceReferences 与
+ * VersionTuple，写入 durable run 共享存储（migration 0010 列），供
+ * history / replay / 审计报告读取。数值全部来自已计算的 result，不重算。
+ *
+ * 仅当路由提供了 skill 身份（skillId 等）且结果携带审计字段时派生；
+ * 无审计字段的模型行为与 WP-12 完全一致（request 级元数据原样透传）。
+ */
+function withDerivedAuditMetadata(
+  skill: SkillRunMetadata | undefined,
+  release: ReleaseRecord,
+  result: ComputeResult,
+): SkillRunMetadata | undefined {
+  if (!skill) return undefined;
+  const envelope = result as ComputeResult & {
+    checks?: unknown;
+    structuredWarnings?: unknown;
+    sources?: unknown;
+  };
+  const derived = Array.isArray(envelope.checks)
+    || Array.isArray(envelope.structuredWarnings)
+    || Array.isArray(envelope.sources);
+  if (!derived) return skill;
+  const base = (skill.versionTuple ?? {}) as Record<string, unknown>;
+  return {
+    ...skill,
+    versionTuple: {
+      skillVersion: typeof base.skillVersion === "string" ? base.skillVersion : "0.1.0",
+      engineVersion: release.version,
+      inputSchemaVersion: release.inputSchemaVersion,
+      outputSchemaVersion: release.outputSchemaVersion,
+      ...(typeof base.sourceModelVersion === "string" ? { sourceModelVersion: base.sourceModelVersion } : {}),
+      releaseDigest: release.engineArtifactDigest,
+    },
+    checks: Array.isArray(envelope.checks) ? envelope.checks : skill.checks,
+    warnings: Array.isArray(envelope.structuredWarnings) ? envelope.structuredWarnings : skill.warnings,
+    sourceReferences: Array.isArray(envelope.sources) ? envelope.sources : skill.sourceReferences,
   };
 }
 
@@ -511,7 +558,7 @@ async function executeDurableRunCore(input: ExecuteRunInput, started: number): P
       replayOfRunId: input.replayOfRunId ?? null, replayResult: "not_requested",
       provenanceStatus: "not_applicable", errorCode: null, errorStage: null,
       safeErrorMessage: null, correlationId: input.correlationId,
-      ...skillFields(input.skill),
+      ...skillFields(withDerivedAuditMetadata(input.skill, prepared.release, result)),
     });
   } catch (error) {
     if (isIdempotencyConflict(error)) {

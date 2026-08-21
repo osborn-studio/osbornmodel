@@ -14,7 +14,7 @@ function stored(overrides: Partial<StoredRun> = {}): StoredRun {
   return {
     id: "20000000-0000-4000-8000-000000000001",
     modelId: "blth-dcf",
-    modelVersion: "1.0.0",
+    modelVersion: "1.1.0",
     status: "succeeded",
     requestHash: "sha256:" + "a".repeat(64),
     createdAt: "2026-08-20T00:00:00.000Z",
@@ -33,7 +33,7 @@ describe("executeDurableRun forwards skill metadata (WP-12)", () => {
   function store() {
     return {
       findByIdempotency: vi.fn(async () => null),
-      probeActiveVersion: vi.fn(async () => "1.0.0"),
+      probeActiveVersion: vi.fn(async () => "1.1.0"),
       record: vi.fn(async (row: RecordRunInput) =>
         stored({ requestHash: row.requestHash, result: row.result, status: row.status })),
     } as unknown as RunStore & { record: ReturnType<typeof vi.fn> };
@@ -65,9 +65,17 @@ describe("executeDurableRun forwards skill metadata (WP-12)", () => {
     expect(recorded.runtimeKind).toBe("model");
     expect(recorded.parentRunId).toBe(PARENT_RUN_ID);
     expect(recorded.context).toMatchObject({ entityId: "blth", currency: "CNY" });
-    expect(recorded.checks).toHaveLength(1);
-    expect(recorded.warnings).toHaveLength(1);
-    expect(recorded.sourceReferences).toHaveLength(1);
+    // Fix-2：请求级 stub checks/warnings 被“计算结果携带的审计 envelope”派生值取代——
+    // 持久化的必须是本 run 实际审计输出（WP-28 audit 层），而非调用方预填样例。
+    expect((recorded.checks as { id: string }[]).map((c) => c.id)).toContain("run.wacc_gt_g");
+    expect(recorded.checks).toHaveLength((recorded.result as unknown as { checks: unknown[] }).checks.length);
+    expect((recorded.warnings as { code: string }[]).map((w) => w.code)).toContain("TERMINAL_VALUE_CONCENTRATION");
+    expect((recorded.sourceReferences as { id: string }[]).map((x) => x.id)).toContain("blth-v6.38-xlsx");
+    expect(recorded.versionTuple).toMatchObject({
+      skillVersion: "0.1.0",
+      engineVersion: "1.1.0",
+      releaseDigest: "sha256:b7bc1b205a3444c21e3f08ff106158608b63d4409970af39628d8cafd7621b80",
+    });
   });
 
   it("leaves record payloads untouched when no skill metadata is supplied (legacy compatibility)", async () => {

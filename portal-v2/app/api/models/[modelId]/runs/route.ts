@@ -10,9 +10,35 @@ import {
   runPersistenceEnabled,
   runRateLimitUnavailableResponse,
 } from "@/lib/runs/http";
+import { skillIdForModel } from "@/lib/playground/registry";
+import type { SkillRunMetadata } from "@/lib/runs/service";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
+
+/**
+ * Fix-2（复审修复）：对已发布 skill 映射的模型（当前 blth-dcf → equity.blth-dcf），
+ * 把请求级 skill 身份（context / parentRunId）随 run 提交；executeDurableRun 会在
+ * 计算成功后从结果携带的 BLTH 审计 envelope 派生 checks / warnings /
+ * sourceReferences / versionTuple 一并持久化（migration 0010 列）。
+ */
+function requestSkillMetadata(
+  modelId: string,
+  payload: Record<string, unknown>,
+): SkillRunMetadata | undefined {
+  const skillId = skillIdForModel(modelId);
+  if (!skillId) return undefined;
+  const context =
+    payload.context !== null && typeof payload.context === "object" && !Array.isArray(payload.context)
+      ? (payload.context as Record<string, unknown>)
+      : undefined;
+  return {
+    skillId,
+    runtimeKind: "model",
+    parentRunId: typeof payload.parentRunId === "string" ? payload.parentRunId : undefined,
+    context,
+  };
+}
 
 function accessResponse(error: unknown, id: string): Response | null {
   const response = accessErrorResponse(error);
@@ -86,6 +112,7 @@ export async function POST(
       idempotencyKey: payload.idempotencyKey,
       correlationId: id,
       store: serverRunStore(),
+      skill: requestSkillMetadata(modelId, payload),
       telemetry: (event) => console.info(JSON.stringify(event)),
     });
     return Response.json(result, {

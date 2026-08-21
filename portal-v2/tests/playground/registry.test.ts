@@ -72,7 +72,8 @@ describe("WP-10 playground registry", () => {
     if (blth.kind === "model") {
       expect(blth.modelId).toBe("blth-dcf");
       expect(blth.route).toBe("/models/blth-dcf");
-      expect(blth.version.engineVersion).toBe("1.0.0");
+      // 复审修复后 active release = 1.1.0（1.0.0 保留 retired，见 tests/versions.test.ts）。
+      expect(blth.version.engineVersion).toBe("1.1.0");
     }
     expect(MODELS["blth-dcf"]).toBeDefined();
     expect(resolveModel(blth)).toBeDefined();

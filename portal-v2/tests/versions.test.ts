@@ -3,6 +3,7 @@ import {
   listReleases,
   getManifest,
   getActiveRelease,
+  getRelease,
   resolveModule,
   isProvisional,
 } from "@/lib/engine/versions";
@@ -39,11 +40,23 @@ describe("releases manifest — structural invariants (AC-01)", () => {
   });
 });
 
-describe("releases manifest — digest recompute over ALL rows (AC-01/AC-02)", () => {
-  it("每一行的 engineArtifactDigest 与活文件重算一致", async () => {
-    for (const r of releases) {
+describe("releases manifest — digest recompute (AC-01/AC-02)", () => {
+  it("每个 active release 的 engineArtifactDigest 与活文件重算一致", async () => {
+    for (const r of releases.filter((r) => r.status === "active")) {
       expect(await digestModel(r.modelId)).toBe(r.engineArtifactDigest);
     }
+  });
+
+  it("retired 冻结 release 保留其历史 digest：与活文件重算值不同（不可变、不漂移）", async () => {
+    for (const r of releases.filter((r) => r.status === "retired")) {
+      expect(await digestModel(r.modelId)).not.toBe(r.engineArtifactDigest);
+    }
+    const frozen = getRelease("blth-dcf", "1.0.0")!;
+    expect(frozen.engineArtifactDigest).toBe(
+      // 0007 首发时的原始 digest（复审修复：WP-28 曾就地改写，已回滚）。
+      "sha256:07c801aca7dab7f8b0fae8e8c68c93a029a6847b7bfc81a033a071731d189943",
+    );
+    expect(frozen.changelog).not.toMatch(/WP-28/);
   });
 
   it("每一行的 sharedEngineDigest 与 finance.ts+types.ts 重算一致", async () => {
@@ -81,6 +94,12 @@ describe("fail-closed version resolution (ADR-002 / checker S2)", () => {
     }
   });
 
+  it("冻结版本（blth-dcf@1.0.0）解析为 frozen；其余非 active 版本 unavailable —— 绝不 fall-through 到 live", () => {
+    const frozen = resolveModule("blth-dcf", "1.0.0");
+    expect(frozen.status).toBe("frozen");
+    expect(resolveModule("blth-dcf", "0.9.9-does-not-exist").status).toBe("unavailable");
+  });
+
   it("非 active 版本（无冻结模块）解析为 unavailable —— 绝不 fall-through 到 live/frozen", () => {
     const res = resolveModule("income-hold", "0.0.1-does-not-exist");
     expect(res.status).toBe("unavailable");
@@ -101,8 +120,10 @@ describe("owner B1/Q5 version decision (2026-07-12, FINAL)", () => {
     expect(((manifest as { version_decision?: string }).version_decision ?? "")).toMatch(/B1\/Q5/);
   });
 
-  it("版本值 = owner 决定：blth-dcf 1.0.0，其余四个 0.9.0", () => {
-    expect(getActiveRelease("blth-dcf")!.version).toBe("1.0.0");
+  it("版本值 = owner 决定（blth-dcf 复审加固后 active=1.1.0，1.0.0 保留 retired），其余四个 0.9.0", () => {
+    expect(getActiveRelease("blth-dcf")!.version).toBe("1.1.0");
+    expect(getRelease("blth-dcf", "1.0.0")!.status).toBe("retired");
+    expect(getRelease("blth-dcf", "1.1.0")!.supersedes).toBe("1.0.0");
     for (const id of ["msm", "dc-idc", "logistics-dev-core", "income-hold"]) {
       expect(getActiveRelease(id)!.version).toBe("0.9.0");
     }
