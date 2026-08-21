@@ -122,6 +122,12 @@ export const MODEL_AUTHZ: Record<string, ModelResourceAuthz> = {
   "cxmt-double-band": {
     skillId: "equity.cxmt-double-band",
   },
+  // 复审修复（grant 隔离缺口）：blth-dcf 补齐 Skill-first 映射——
+  // skill/equity.blth-dcf 的原子 grant 独立解锁 BLTH 卡片/页面；兼容直接
+  // model/blth-dcf grant；deny 优先与默认拒绝地板不变、无通配符。
+  "blth-dcf": {
+    skillId: "equity.blth-dcf",
+  },
 };
 
 /** Skill-first 模型授权：deny 优先 → allow → 默认拒绝（与单资源语义一致）。 */

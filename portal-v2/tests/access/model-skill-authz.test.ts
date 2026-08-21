@@ -83,3 +83,52 @@ describe("resolveModelAccess — valuation-model-core Skill-first", () => {
     expect(resolveModelAccess([grant("model", "dcf")], subject, "income-hold")).toBe(false);
   });
 });
+
+// 复审修复：blth-dcf 的 Skill-first 映射（修复前的真实缺口——
+// skill/equity.blth-dcf allow grant 曾无法解锁 BLTH 卡片/页面）。
+describe("resolveModelAccess — blth-dcf Skill-first（复审修复）", () => {
+  it("skill grant（skill/equity.blth-dcf）→ allow", () => {
+    expect(resolveModelAccess([grant("skill", "equity.blth-dcf")], subject, "blth-dcf")).toBe(true);
+  });
+
+  it("直接 model grant（model/blth-dcf）→ allow（兼容保留）", () => {
+    expect(resolveModelAccess([grant("model", "blth-dcf")], subject, "blth-dcf")).toBe(true);
+  });
+
+  it("其他 Skill grant（valuation-core / cxmt / buffett）不能解锁 blth-dcf（原子隔离）", () => {
+    expect(resolveModelAccess([grant("skill", "equity.valuation-model-core")], subject, "blth-dcf")).toBe(false);
+    expect(resolveModelAccess([grant("skill", "equity.cxmt-double-band")], subject, "blth-dcf")).toBe(false);
+    expect(resolveModelAccess([grant("skill", "investment.buffett-system-flow")], subject, "blth-dcf")).toBe(false);
+  });
+
+  it("BLTH skill deny 覆盖直接 model allow（deny 优先，不因 skill allow 豁免）", () => {
+    expect(
+      resolveModelAccess(
+        [grant("model", "blth-dcf"), grant("skill", "equity.blth-dcf", "deny")],
+        subject,
+        "blth-dcf",
+      ),
+    ).toBe(false);
+    // 反向同样：skill allow 不豁免 model deny。
+    expect(
+      resolveModelAccess(
+        [grant("skill", "equity.blth-dcf"), grant("model", "blth-dcf", "deny")],
+        subject,
+        "blth-dcf",
+      ),
+    ).toBe(false);
+  });
+
+  it("blth skill grant 不能解锁其他模型（原子隔离对称面）", () => {
+    expect(resolveModelAccess([grant("skill", "equity.blth-dcf")], subject, "valuation-model-core")).toBe(false);
+    expect(resolveModelAccess([grant("skill", "equity.blth-dcf")], subject, "cxmt-double-band")).toBe(false);
+  });
+
+  it("非 active 账号即使持有 BLTH skill allow 也拒绝（生命周期短路）", () => {
+    for (const status of ["pending", "disabled", "rejected"] as const) {
+      expect(
+        resolveModelAccess([grant("skill", "equity.blth-dcf")], { ...subject, status }, "blth-dcf"),
+      ).toBe(false);
+    }
+  });
+});

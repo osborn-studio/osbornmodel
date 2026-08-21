@@ -118,6 +118,34 @@ describe("pageValuationLandingAccess", () => {
     expect(access.ok).toBe(false);
   });
 
+  it("BLTH skill allow 只解锁 BLTH 卡片（复审修复：修复前该 grant 曾无法解锁）", async () => {
+    withGrants([SKILL("equity.blth-dcf")]);
+    const access = await pageValuationLandingAccess();
+    expect(access.ok).toBe(true);
+    expect(access.cards["equity.blth-dcf"]).toBe(true);
+    for (const id of CARDS.filter((c) => c !== "equity.blth-dcf")) {
+      expect(access.cards[id]).toBe(false);
+    }
+  });
+
+  it("BLTH skill deny 覆盖直接 model allow（deny 优先）", async () => {
+    withGrants([MODEL("blth-dcf"), { resourceKind: "skill", resourceId: "equity.blth-dcf", effect: "deny" }]);
+    const access = await pageValuationLandingAccess();
+    expect(access.cards["equity.blth-dcf"]).toBe(false);
+    expect(access.ok).toBe(false);
+  });
+
+  it("四个原子 Skill allow grant 各自独立解锁、仅解锁自己的卡片", async () => {
+    for (const skillId of CARDS) {
+      withGrants([SKILL(skillId)]);
+      const access = await pageValuationLandingAccess();
+      expect(access.ok).toBe(true);
+      for (const other of CARDS) {
+        expect(access.cards[other]).toBe(other === skillId);
+      }
+    }
+  });
+
   it("混合多 grant：各卡片独立命中，互不串联", async () => {
     withGrants([
       SKILL("investment.buffett-system-flow"),
