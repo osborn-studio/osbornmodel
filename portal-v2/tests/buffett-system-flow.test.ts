@@ -7,6 +7,7 @@
  * 幂等先于 revision 校验、全相位表驱动、prompt-injection 惰性、深冻结、确定性重放。
  */
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import type { AuditCheck, EvidenceRecord } from "@/lib/playground/types";
 import { WorkflowRunResultSchema } from "@/lib/playground/types";
 import {
@@ -381,6 +382,21 @@ describe("BF-G-003 deterministic skills and selection-required creation", () => 
     expect(p3.phase).toBe("P3");
   });
 
+  it("final mode is rejected at P1 even after explicit select-skills; state byte-identical", () => {
+    // 直接构造：P0→P1，显式选择推荐 skill 后，final 创建被拒（fail-closed：final 仅 P2）。
+    const skillId = recommendSkillIds(CXMT_SUBJECT)[0];
+    let s = createBuffettRun(createInput());
+    s = apply(s, { type: "complete-identity" });
+    s = apply(s, { type: "select-skills", skillIds: [skillId] });
+    expect(s.phase).toBe("P1");
+    expectRejected(s, { type: "create-child-run", childRunId: "c-final", skillId, mode: "final" }, /INVALID_PHASE/);
+    expect(s.phase).toBe("P1");
+    expect(s.revision).toBe(2);
+    expect(s.childRunIds).toEqual([]);
+    expect(s.childRuns).toEqual([]);
+    expect(s.transitions.at(-1)!.actionType).toBe("select-skills");
+  });
+
   it("draft/sandbox creation never advances phase; only final creation at P2 enters P3", () => {
     let s = createBuffettRun(createInput());
     s = apply(s, { type: "complete-identity" });
@@ -567,6 +583,36 @@ describe("BF-G-005 G3 requirements, breaker fail, and override", () => {
       "fail",
     );
     expect(s.reportStatus).toBe("blocked");
+  });
+
+  it("real sandbox child guard: sandbox succeeded (clean checks) never unlocks enter-p4", () => {
+    // 到 P2，选择推荐 skill，创建 sandbox 子运行，再建 final 进入 P3，
+    // 附着 sandbox=succeeded（干净检查）、final=failed → enter-p4 拒绝且状态不变。
+    const skillId = recommendSkillIds(CXMT_SUBJECT)[0];
+    let s = createBuffettRun(createInput());
+    s = apply(s, { type: "complete-identity" });
+    s = apply(s, { type: "evaluate-gate", gate: "G2" });
+    expect(s.phase).toBe("P2");
+    s = apply(s, { type: "select-skills", skillIds: [skillId] });
+    s = apply(s, { type: "create-child-run", childRunId: "c-sbx", skillId, mode: "sandbox" });
+    expect(s.phase).toBe("P2"); // sandbox 不变相
+    s = apply(s, { type: "create-child-run", childRunId: "c-final", skillId, mode: "final" });
+    expect(s.phase).toBe("P3");
+    s = apply(s, {
+      type: "attach-child-run",
+      childRunId: "c-sbx",
+      status: "succeeded",
+      checks: [passingCheck("CHK-SBX")],
+      terminalShare: 0.4,
+    });
+    s = apply(s, { type: "attach-child-run", childRunId: "c-final", status: "failed" });
+    const sandbox = s.childRuns.find((c) => c.childRunId === "c-sbx")!;
+    expect(sandbox.mode).toBe("sandbox");
+    expect(sandbox.status).toBe("succeeded");
+    expect(sandbox.checks.every((chk) => chk.status === "pass" && !chk.blocking)).toBe(true);
+    expectRejected(s, { type: "enter-p4" }, /ENTER_P4_BLOCKED/);
+    expect(s.phase).toBe("P3");
+    expect(s.revision).toBe(7);
   });
 
   it("enter-p4 forbidden child variants: draft/sandbox/created/running/failed/unattached/blocking-failed", () => {
@@ -915,6 +961,27 @@ describe("BF-G-006c immutable manifest and deterministic releaseDigest", () => {
       }),
     ).not.toBe(BUFFETT_WORKFLOW_VERSION.releaseDigest);
     expect(BUFFETT_WORKFLOW_MANIFEST.breakerOrder).toEqual([...BREAKER_ORDER]);
+  });
+
+  it("releaseDigest independently recomputed via node:crypto and test-local stable stringify", () => {
+    // 测试本地实现：递归稳定键排序序列化 + node:crypto sha256。
+    // 不导入/调用生产 canonicalJson / computeBuffettReleaseDigest / sha256Hex。
+    const stableStringify = (value: unknown): string => {
+      if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+      if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+      const record = value as Record<string, unknown>;
+      const keys = Object.keys(record).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(record[k])}`).join(",")}}`;
+    };
+    const digestOf = (manifest: unknown): string =>
+      `sha256:${createHash("sha256").update(stableStringify(manifest), "utf8").digest("hex")}`;
+    // 哈希导出的不可变清单本体（非自指：清单不含 digest）。
+    const recomputed = digestOf(BUFFETT_WORKFLOW_MANIFEST);
+    expect(recomputed).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(recomputed).toBe(BUFFETT_WORKFLOW_VERSION.releaseDigest);
+    // 单字段篡改 → digest 必变。
+    const tampered = { ...BUFFETT_WORKFLOW_MANIFEST, engineVersion: "0.1.1" };
+    expect(digestOf(tampered)).not.toBe(BUFFETT_WORKFLOW_VERSION.releaseDigest);
   });
 
   it("toWorkflowRunResult validates against the shared WorkflowRunResultSchema", () => {
