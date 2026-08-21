@@ -398,3 +398,194 @@ describe("畸形 transition RPC 结果行 fail-closed", () => {
     });
   });
 });
+
+describe("评审对抗样本：RPC 结果行的完整递归契约（fail-closed）", () => {
+  const runId = newRunId(21);
+  /** 规范合法的丰富状态：覆盖全部集合字段与 snapshotCores 递归内层。 */
+  const validState = (): Record<string, unknown> => {
+    const base = structuredClone(
+      createBuffettRun(createPayload(runId, "adv-create-key")),
+    ) as unknown as Record<string, unknown>;
+    const core = { ...structuredClone(base), revision: 0, snapshotCores: [] };
+    return {
+      ...base,
+      breakers: [{ breakerId: "T1", status: "pass" }],
+      limitations: ["样本局限"],
+      blockers: [{ code: "G2", message: "证据不足" }],
+      childRunIds: ["child-run-1"],
+      childRuns: [
+        {
+          childRunId: "child-run-1",
+          skillId: "equity.cxmt-double-band",
+          mode: "sandbox",
+          status: "running",
+          terminalShare: 0.5,
+          checks: [
+            {
+              id: "chk-1",
+              scope: "engine",
+              severity: "info",
+              status: "pass",
+              observed: 1,
+              expected: 1,
+              tolerance: 0,
+              message: "ok",
+              blocking: false,
+            },
+          ],
+        },
+      ],
+      overrides: [
+        {
+          operator: "ops@example.com",
+          timestamp: "2026-01-01T00:00:00Z",
+          reason: "评审样本",
+          remainingRisks: ["残留风险"],
+        },
+      ],
+      transitions: [
+        {
+          sequence: 1,
+          revision: 1,
+          actionType: "complete-identity",
+          idempotencyKey: "t:adv-key-0001",
+          canonicalPayload: '{"type":"complete-identity"}',
+          fromPhase: "P0",
+          toPhase: "P1",
+        },
+      ],
+      snapshotCores: [{ revision: 0, core }],
+    };
+  };
+  const validCommand: TransitionBuffettCommand = {
+    ownerId: OWNER_A,
+    runId,
+    expectedRevision: 0,
+    nextRevision: 1,
+    idempotencyKey: "adv-key-0001",
+    payloadHash: "sha256:" + "0".repeat(64),
+    action: { type: "complete-identity" },
+    resultingState: validState() as never,
+  };
+
+  function row(state: unknown, overrides: Record<string, unknown> = {}): unknown[] {
+    return [{ run_id: runId, resulting_state: state, revision: 0, deduplicated: true, ...overrides }];
+  }
+
+  it("规范合法状态成功且原样返回（零改写）", async () => {
+    const state = validState();
+    const sim = new FakeSupabase();
+    sim.transitionOverride = row(state);
+    const commit = await makeStore(sim).applyTransition(validCommand);
+    expect(commit).toEqual({ runId, resultingState: state, revision: 0, deduplicated: true });
+    expect(commit.resultingState).toBe(state);
+  });
+
+  const adversarial: Array<{ label: string; rows: unknown; command?: TransitionBuffettCommand }> = [
+    // ── 身份：大写 / 非 UUID ──
+    { label: "row run_id 大写非规范", rows: row(validState(), { run_id: runId.toUpperCase() }) },
+    { label: "state.runId 大写非规范", rows: row({ ...validState(), runId: runId.toUpperCase() }) },
+    {
+      label: "命令 runId 非 UUID（行与其一致也拒绝）",
+      rows: (() => {
+        const state = { ...validState(), runId: "not-a-uuid" };
+        return [{ run_id: "not-a-uuid", resulting_state: state, revision: 0, deduplicated: true }];
+      })(),
+      command: { ...validCommand, runId: "not-a-uuid" },
+    },
+    {
+      label: "state.runId 非 UUID 花括号形式",
+      rows: row({ ...validState(), runId: `{${runId}}` }),
+    },
+    // ── 顶层必需字段缺失 ──
+    ...[
+      "resultKind", "runId", "revision", "version", "phase", "inputSchemaVersion",
+      "subject", "subjectComplete", "researchObjective", "researchScope",
+      "knownLimitations", "gates", "evidence", "recommendedSkillIds", "selectedSkillIds",
+      "childRuns", "childRunIds", "breakers", "limitations", "overrides",
+      "reportStatus", "blockers", "transitions", "idempotency", "snapshotCores",
+    ].map((field) => ({
+      label: `缺顶层必需字段 ${field}`,
+      rows: row((() => { const s = validState(); delete s[field]; return s; })()),
+    })),
+    // ── VersionTuple：篡改 / 不完整 / 注入 ──
+    ...([
+      ["skillVersion", "0.2.0"],
+      ["engineVersion", "9.9.9"],
+      ["inputSchemaVersion", "2.0.0"],
+      ["outputSchemaVersion", "0.0.1"],
+      ["releaseDigest", `sha256:${"f".repeat(64)}`],
+    ] as const).map(([field, value]) => ({
+      label: `篡改 version.${field}`,
+      rows: row((() => {
+        const s = validState();
+        (s.version as Record<string, unknown>)[field] = value;
+        return s;
+      })()),
+    })),
+    {
+      label: "version 缺 releaseDigest",
+      rows: row((() => {
+        const s = validState();
+        delete (s.version as Record<string, unknown>).releaseDigest;
+        return s;
+      })()),
+    },
+    {
+      label: "version 注入未知键 sourceModelVersion",
+      rows: row((() => {
+        const s = validState();
+        (s.version as Record<string, unknown>).sourceModelVersion = "1";
+        return s;
+      })()),
+    },
+    // ── 嵌套必需字段缺失 / 未知键 ──
+    { label: "gates[0] 缺 status", rows: row((() => { const s = validState() as Record<string, unknown>; const gates = structuredClone(s.gates as Array<Record<string, unknown>>); delete gates[0].status; return { ...s, gates }; })()) },
+    { label: "evidence[0] 缺 confidence", rows: row((() => { const s = validState() as Record<string, unknown>; const ev = structuredClone(s.evidence as Array<Record<string, unknown>>); delete ev[0].confidence; return { ...s, evidence: ev }; })()) },
+    { label: "evidence[0] 注入未知键", rows: row((() => { const s = validState() as Record<string, unknown>; const ev = structuredClone(s.evidence as Array<Record<string, unknown>>); ev[0] = { ...ev[0], injected: true }; return { ...s, evidence: ev }; })()) },
+    { label: "subject 注入未知键", rows: row({ ...validState(), subject: { ...(validState().subject as object), extra: 1 } }) },
+    { label: "顶层注入未知键", rows: row({ ...validState(), injected: "x" }) },
+    { label: "breakers[0] 注入未知键", rows: row((() => { const s = validState() as Record<string, unknown>; return { ...s, breakers: [{ ...(s.breakers as object[])[0], extra: 1 }] }; })()) },
+    { label: "childRuns[0] 缺 checks", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); delete children[0].checks; return { ...s, childRuns: children }; })()) },
+    { label: "transitions[0] 缺 actionType", rows: row((() => { const s = validState() as Record<string, unknown>; const t = structuredClone(s.transitions as Array<Record<string, unknown>>); delete t[0].actionType; return { ...s, transitions: t }; })()) },
+    { label: "overrides[0] 缺 remainingRisks", rows: row((() => { const s = validState() as Record<string, unknown>; const o = structuredClone(s.overrides as Array<Record<string, unknown>>); delete o[0].remainingRisks; return { ...s, overrides: o }; })()) },
+    { label: "gates[0].items[0] 注入未知键", rows: row((() => { const s = validState() as Record<string, unknown>; const gates = structuredClone(s.gates as Array<{ items: object[] }>) as Array<{ items: Array<Record<string, unknown>> }>; gates[0].items[0] = { ...gates[0].items[0], extra: 1 }; return { ...s, gates }; })()) },
+    // ── 数值：NaN / Infinity / 小数 ──
+    { label: "childRuns[0].terminalShare 为 NaN", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = NaN; return { ...s, childRuns: children }; })()) },
+    { label: "childRuns[0].terminalShare 为 Infinity", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].terminalShare = Infinity; return { ...s, childRuns: children }; })()) },
+    { label: "evidence[0].value 为 NaN", rows: row((() => { const s = validState() as Record<string, unknown>; const ev = structuredClone(s.evidence as Array<Record<string, unknown>>); ev[0] = { ...ev[0], value: NaN }; return { ...s, evidence: ev }; })()) },
+    { label: "audit tolerance 为 -1（负界）", rows: row((() => { const s = validState() as Record<string, unknown>; const gates = structuredClone(s.gates as Array<{ items: Array<Record<string, unknown>> }>) as Array<{ items: Array<Record<string, unknown>> }>; gates[0].items = [{ ...gates[0].items[0], tolerance: -1 }]; return { ...s, gates }; })()) },
+    {
+      label: "行与状态 revision 均为小数",
+      rows: (() => { const s = { ...validState(), revision: 0.5 }; return [{ run_id: runId, resulting_state: s, revision: 0.5, deduplicated: true }]; })(),
+    },
+    { label: "snapshotCores[0].revision 为小数", rows: row((() => { const s = validState() as Record<string, unknown>; return { ...s, snapshotCores: [{ ...(s.snapshotCores as object[])[0], revision: 0.5 }] }; })()) },
+    { label: "snapshotCores[0].core.revision 为小数", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = (s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]; return { ...s, snapshotCores: [{ ...sc, core: { ...sc.core, revision: 0.5 } }] }; })()) },
+    // ── snapshotCores 畸形 ──
+    { label: "snapshotCores[0] 缺 core", rows: row((() => { const s = validState() as Record<string, unknown>; return { ...s, snapshotCores: [{ revision: 0 }] }; })()) },
+    { label: "snapshotCores[0].core 注入未知键", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = (s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]; return { ...s, snapshotCores: [{ ...sc, core: { ...sc.core, injected: 1 } }] }; })()) },
+    { label: "snapshotCores 内层 core 再嵌套 snapshotCores（递归）", rows: row((() => { const s = validState() as Record<string, unknown>; const sc = (s.snapshotCores as Array<{ revision: number; core: Record<string, unknown> }>)[0]; return { ...s, snapshotCores: [{ ...sc, core: { ...sc.core, snapshotCores: [sc] } }] }; })()) },
+    // ── 数组 / 布尔 / 枚举严格性 ──
+    { label: "subjectComplete 为字符串", rows: row({ ...validState(), subjectComplete: "true" }) },
+    { label: "reportStatus 为数组", rows: row({ ...validState(), reportStatus: ["pending"] }) },
+    { label: "phase 为数字", rows: row({ ...validState(), phase: 3 }) },
+    { label: "knownLimitations 为字符串非数组", rows: row({ ...validState(), knownLimitations: "limitation" }) },
+    { label: "gates 为对象非数组", rows: row({ ...validState(), gates: { G2: "not-run" } }) },
+    { label: "inputSchemaVersion 非规范字面量", rows: row({ ...validState(), inputSchemaVersion: "1.0.1" }) },
+    { label: "breakers[0].status 非法枚举值", rows: row((() => { const s = validState() as Record<string, unknown>; return { ...s, breakers: [{ ...(s.breakers as object[])[0], status: "trip" }] }; })()) },
+    { label: "childRuns[0].mode 非法枚举值", rows: row((() => { const s = validState() as Record<string, unknown>; const children = structuredClone(s.childRuns as Array<Record<string, unknown>>); children[0].mode = "prod"; return { ...s, childRuns: children }; })()) },
+    { label: "deduplicated 为 1（非严格布尔）", rows: row(validState(), { deduplicated: 1 }) },
+  ];
+
+  it("全部对抗样本 → BuffettStoreError(DATABASE)，绝不剥离/改写后放行", async () => {
+    for (const { label, rows, command } of adversarial) {
+      const sim = new FakeSupabase();
+      sim.transitionOverride = rows;
+      const store = makeStore(sim);
+      await expect(store.applyTransition(command ?? validCommand), `case: ${label}`).rejects.toMatchObject({
+        name: "BuffettStoreError",
+        kind: "DATABASE",
+      });
+    }
+  });
+});

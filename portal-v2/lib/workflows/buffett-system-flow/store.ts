@@ -5,7 +5,8 @@
  * 生产适配器是 supabase-store.ts，测试使用对抗性内存实现。
  * ownerId 一律由服务端会话派生（requireUser），绝不来自请求载荷。
  */
-import { BUFFETT_WORKFLOW_VERSION, type BuffettAction, type BuffettRunState } from "./definition";
+import { type BuffettAction, type BuffettRunState } from "./definition";
+import { BuffettRunStateRpcSchema, isCanonicalUuid } from "./rpc-schema";
 import type { VersionTuple } from "@/lib/playground/types";
 
 /** 已持久化的 workflow run 行（camelCase 投影；state 为内核的精确冻结状态）。 */
@@ -93,39 +94,18 @@ export class BuffettStoreError extends Error {
 
 // ─── 转移 RPC 结果的 fail-closed 校验（生产适配器与测试共用） ────────────────
 
-const WORKFLOW_PHASES = new Set(["P0", "P1", "P2", "P3", "P4", "P5"]);
-
 function isPlainRecordStore(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**
- * 内核状态形状/版本校验（fail-closed）：resultKind、runId、非负整数 revision、
- * 合法 phase、与内核清单一致的 version（含 releaseDigest/inputSchemaVersion）、
- * subject 为 null 或对象、全部集合字段为数组。
+ * 内核状态完整递归契约校验（fail-closed）：rpc-schema.ts 的 strict zod 解码层
+ * 覆盖全部必需字段、枚举、标量界、数组/对象形状、严格 VersionTuple 与
+ * snapshotCores 递归内层（内层 core 的 snapshotCores 恒为空），并在每个对象
+ * 层拒绝未知键。校验只读不改：通过即视为原对象的类型收窄。
  */
 export function isValidBuffettRunStateShape(value: unknown): value is BuffettRunState {
-  if (!isPlainRecordStore(value)) return false;
-  if (value.resultKind !== "workflow-state") return false;
-  if (typeof value.runId !== "string" || value.runId === "") return false;
-  const revision = value.revision;
-  if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) return false;
-  if (typeof value.phase !== "string" || !WORKFLOW_PHASES.has(value.phase)) return false;
-  if (typeof value.inputSchemaVersion !== "string" || value.inputSchemaVersion === "") return false;
-  const version = value.version;
-  if (!isPlainRecordStore(version)) return false;
-  if (version.releaseDigest !== BUFFETT_WORKFLOW_VERSION.releaseDigest) return false;
-  if (version.skillVersion !== BUFFETT_WORKFLOW_VERSION.skillVersion) return false;
-  if (version.inputSchemaVersion !== BUFFETT_WORKFLOW_VERSION.inputSchemaVersion) return false;
-  if (value.subject !== null && !isPlainRecordStore(value.subject)) return false;
-  for (const key of [
-    "knownLimitations", "evidence", "gates", "recommendedSkillIds", "selectedSkillIds",
-    "childRuns", "childRunIds", "breakers", "limitations", "overrides", "blockers",
-    "transitions", "idempotency", "snapshotCores",
-  ]) {
-    if (!Array.isArray(value[key])) return false;
-  }
-  return true;
+  return BuffettRunStateRpcSchema.safeParse(value).success;
 }
 
 const TRANSITION_COMMIT_ROW_KEYS = new Set(["run_id", "resulting_state", "revision", "deduplicated"]);
@@ -133,11 +113,12 @@ const TRANSITION_COMMIT_ROW_KEYS = new Set(["run_id", "resulting_state", "revisi
 /**
  * 严格解析 transition_buffett_workflow_run 的结果集：
  *   * 恰好一行，且只含 run_id/resulting_state/revision/deduplicated 四个键；
- *   * run_id 为与命令一致的 UUID 身份；deduplicated 为布尔；
- *   * revision 为整数且 === resulting_state.revision（重放时 ≤ nextRevision，
- *     首次成功时 === nextRevision）；
- *   * resulting_state 通过内核状态形状/版本校验且 runId 与 run_id 一致。
- * 任何畸形行 fail-closed 为 DATABASE 错误（绝不以部分行构造结果）。
+ *   * run_id / 命令 runId / state.runId 三方一致且均为规范小写 UUID 身份；
+ *   * deduplicated 为严格布尔；revision 为非负安全整数且 === state.revision
+ *     （重放时 ≤ nextRevision，首次成功时 === nextRevision）；
+ *   * resulting_state 通过完整递归内核状态契约（isValidBuffettRunStateShape）。
+ * 任何畸形行 fail-closed 为 DATABASE 错误（绝不以部分行构造结果，
+ * 绝不回读 workflow_runs，绝不重算状态语义）。
  */
 export function parseBuffettTransitionCommit(
   rows: unknown,
@@ -146,6 +127,7 @@ export function parseBuffettTransitionCommit(
 ): BuffettTransitionCommit {
   const malformed = (): BuffettStoreError =>
     new BuffettStoreError("DATABASE", "transition_buffett_workflow_run 返回了非法结果行（fail-closed）");
+  if (typeof expectedRunId !== "string" || !isCanonicalUuid(expectedRunId)) throw malformed();
   if (!Array.isArray(rows) || rows.length !== 1) throw malformed();
   const row = rows[0];
   if (!isPlainRecordStore(row)) throw malformed();
@@ -156,7 +138,7 @@ export function parseBuffettTransitionCommit(
   const resultingState = row.resulting_state;
   const revision = row.revision;
   const deduplicated = row.deduplicated;
-  if (typeof runId !== "string" || runId !== expectedRunId) throw malformed();
+  if (typeof runId !== "string" || runId !== expectedRunId || !isCanonicalUuid(runId)) throw malformed();
   if (typeof deduplicated !== "boolean") throw malformed();
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 || revision > expectedNextRevision) throw malformed();
   if (!isValidBuffettRunStateShape(resultingState)) throw malformed();
