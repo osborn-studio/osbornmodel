@@ -19,15 +19,29 @@ import {
   canonicalJson,
   deepFreeze,
   isIsoTimestamp,
-  isSubjectComplete,
   type BreakerRecord,
   type ChildRunRecord,
   type IdempotencyEntry,
   type OverrideRecord,
   type TransitionAuditRecord,
 } from "./definition";
-import { storeEvidence } from "./evidence";
+import { storeEvidence, subjectDefects } from "./evidence";
 import { blockersFromGates, evaluateG2, evaluateG3 } from "./gates";
+
+/** enter-p4 / G3 共用判定：已选择的 final 子运行，succeeded，且无 blocking engine/run 失败。 */
+function isQualifyingFinalChild(state: BuffettRunState, child: ChildRunRecord): boolean {
+  return (
+    child.mode === "final" &&
+    child.status === "succeeded" &&
+    state.selectedSkillIds.includes(child.skillId) &&
+    !child.checks.some(
+      (audit) =>
+        audit.blocking &&
+        audit.status === "fail" &&
+        (audit.scope === "engine" || audit.scope === "run"),
+    )
+  );
+}
 
 export interface ApplyOptions {
   /** 乐观并发：必须等于当前 revision，否则抛 WORKFLOW_REVISION_CONFLICT 且零变更。 */
@@ -42,15 +56,17 @@ const TRANSITION_KEY_PREFIX = "t:";
 // ─── 确定性 skill 推荐 ───────────────────────────────────────────────────────
 
 /**
- * 唯一由 subject 身份决定：CXMT/长鑫 → cxmt-double-band；BLTH/百利天恒 → blth-dcf；
- * 其余 → valuation-model-core。不读取任何证据字符串（证据是惰性数据）。
+ * 确定性推荐只读 entityId 与 entityName：CXMT/长鑫 → cxmt-double-band；
+ * BLTH/百利天恒 → blth-dcf；其余 → valuation-model-core。
+ * 不读取任何证据字符串（证据是惰性数据）。
  */
-export function recommendSkillIds(subjectName: string): string[] {
-  const name = subjectName.toLowerCase();
-  if (name.includes("cxmt") || subjectName.includes("长鑫")) {
+export function recommendSkillIds(subject: { entityId: string; entityName: string }): string[] {
+  const id = subject.entityId.toLowerCase();
+  const name = subject.entityName.toLowerCase();
+  if (id.includes("cxmt") || name.includes("cxmt") || subject.entityName.includes("长鑫")) {
     return ["equity.cxmt-double-band"];
   }
-  if (name.includes("blth") || subjectName.includes("百利天恒")) {
+  if (id.includes("blth") || name.includes("blth") || subject.entityName.includes("百利天恒")) {
     return ["equity.blth-dcf"];
   }
   return ["equity.valuation-model-core"];
@@ -64,6 +80,7 @@ function cloneState(state: BuffettRunState): BuffettRunState {
     ...state,
     version: { ...state.version },
     subject: state.subject ? { ...state.subject } : null,
+    knownLimitations: [...state.knownLimitations],
     gates: state.gates.map((gate) => ({ ...gate, items: gate.items.map((item) => ({ ...item })) })),
     evidence: state.evidence.map((record) => ({ ...record })),
     recommendedSkillIds: [...state.recommendedSkillIds],
@@ -138,6 +155,16 @@ export function createBuffettRun(input: CreateBuffettRunInput): BuffettRunState 
   if (input.subject !== null && typeof input.subject !== "object") {
     throw new BuffettFlowError("INVALID_INPUT", "subject 必须为对象或 null");
   }
+  if (typeof input.researchObjective !== "string") {
+    throw new BuffettFlowError("INVALID_INPUT", "researchObjective 必须为字符串");
+  }
+  if (typeof input.researchScope !== "string") {
+    throw new BuffettFlowError("INVALID_INPUT", "researchScope 必须为字符串");
+  }
+  if (!Array.isArray(input.knownLimitations)) {
+    throw new BuffettFlowError("INVALID_INPUT", "knownLimitations 必须为字符串数组");
+  }
+  // P0 允许暂存不完备值（如空 objective/scope）；完备性在 complete-identity 时校验。
 
   const base: BuffettRunState = {
     resultKind: "workflow-state",
@@ -147,7 +174,10 @@ export function createBuffettRun(input: CreateBuffettRunInput): BuffettRunState 
     phase: "P0",
     inputSchemaVersion: input.inputSchemaVersion,
     subject: input.subject ? { ...input.subject } : null,
-    subjectComplete: isSubjectComplete(input.subject),
+    researchObjective: input.researchObjective,
+    researchScope: input.researchScope,
+    knownLimitations: [...input.knownLimitations],
+    subjectComplete: subjectDefects(input.subject).length === 0,
     gates: [
       { gate: "G2", status: "not-run", items: [] },
       { gate: "G3", status: "not-run", items: [] },
@@ -175,6 +205,9 @@ export function createBuffettRun(input: CreateBuffettRunInput): BuffettRunState 
     runId: input.runId,
     inputSchemaVersion: input.inputSchemaVersion,
     subject: input.subject,
+    researchObjective: input.researchObjective,
+    researchScope: input.researchScope,
+    knownLimitations: input.knownLimitations,
     evidence: input.evidence,
   });
   const entry: IdempotencyEntry = deepFreeze({
@@ -206,6 +239,9 @@ export function replayCreateBuffettRun(
     runId: input.runId,
     inputSchemaVersion: input.inputSchemaVersion,
     subject: input.subject,
+    researchObjective: input.researchObjective,
+    researchScope: input.researchScope,
+    knownLimitations: input.knownLimitations,
     evidence: input.evidence,
   });
   if (entry.canonicalPayload !== payload) {
@@ -242,6 +278,25 @@ export function applyBuffettTransition(
   action: BuffettAction,
   options: ApplyOptions,
 ): BuffettRunState {
+  // 幂等查找与同键载荷比对先于乐观 revision 校验：
+  // 用原始（已过期）expectedRevision 重试同一动作，须精确取回先前结果；
+  // 同键不同载荷优先抛 IDEMPOTENCY_KEY_CONFLICT（先于 revision 冲突）。
+  const key = options.idempotencyKey;
+  if (key !== undefined) {
+    const scopedKey = TRANSITION_KEY_PREFIX + key;
+    const payload = canonicalJson(action);
+    const entry = state.idempotency.find((e) => e.idempotencyKey === scopedKey);
+    if (entry) {
+      if (entry.canonicalPayload !== payload) {
+        throw new BuffettFlowError(
+          "IDEMPOTENCY_KEY_CONFLICT",
+          `幂等键 ${key} 已绑定不同动作载荷`,
+        );
+      }
+      return rebuildFromSnapshot(state, entry.revision);
+    }
+  }
+
   if (options.expectedRevision !== state.revision) {
     throw new BuffettFlowError(
       "WORKFLOW_REVISION_CONFLICT",
@@ -249,23 +304,10 @@ export function applyBuffettTransition(
     );
   }
 
-  const key = options.idempotencyKey;
   if (key === undefined) {
     return reduce(state, action, undefined);
   }
-  const scopedKey = TRANSITION_KEY_PREFIX + key;
-  const payload = canonicalJson(action);
-  const entry = state.idempotency.find((e) => e.idempotencyKey === scopedKey);
-  if (entry) {
-    if (entry.canonicalPayload !== payload) {
-      throw new BuffettFlowError(
-        "IDEMPOTENCY_KEY_CONFLICT",
-        `幂等键 ${key} 已绑定不同动作载荷`,
-      );
-    }
-    return rebuildFromSnapshot(state, entry.revision);
-  }
-  return reduce(state, action, scopedKey);
+  return reduce(state, action, TRANSITION_KEY_PREFIX + key);
 }
 
 // ─── 核心 reduce（显式动作，禁止跳相） ───────────────────────────────────────
@@ -274,14 +316,33 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
   switch (action.type) {
     case "complete-identity": {
       requirePhase(state, "P0", action.type);
-      if (!isSubjectComplete(state.subject)) {
-        throw new BuffettFlowError("SUBJECT_INCOMPLETE", "subject 不完备，不能进入 P1");
+      const defects = [...subjectDefects(state.subject)];
+      if (typeof state.researchObjective !== "string" || state.researchObjective.trim() === "") {
+        defects.push({ code: "OBJECTIVE_MISSING", message: "researchObjective 为空" });
+      }
+      if (typeof state.researchScope !== "string" || state.researchScope.trim() === "") {
+        defects.push({ code: "SCOPE_MISSING", message: "researchScope 为空" });
+      }
+      if (
+        !Array.isArray(state.knownLimitations) ||
+        state.knownLimitations.some((text) => typeof text !== "string" || text.trim() === "")
+      ) {
+        defects.push({ code: "KNOWN_LIMITATIONS_INVALID", message: "knownLimitations 须为非空字符串数组" });
+      }
+      if (state.evidence.length === 0) {
+        defects.push({ code: "EVIDENCE_NOT_COPIED", message: "证据未拷贝入 state" });
+      }
+      if (defects.length > 0) {
+        throw new BuffettFlowError(
+          "SUBJECT_INCOMPLETE",
+          `创建契约不完备，不能进入 P1：${defects.map((d) => d.message).join("; ")}`,
+        );
       }
       const next: BuffettRunState = {
         ...cloneState(state),
         phase: "P1",
         subjectComplete: true,
-        recommendedSkillIds: recommendSkillIds(state.subject!.name),
+        recommendedSkillIds: recommendSkillIds(state.subject!),
       };
       return commit(state, next, action, "P0", "P1", scopedKey);
     }
@@ -314,7 +375,8 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
     }
 
     case "select-skills": {
-      requirePhase(state, "P2", action.type);
+      // P2 为正式选择；P1 允许显式预选（provisional，不变相），供 pre-G2 draft/sandbox。
+      requirePhases(state, ["P1", "P2"], action.type);
       for (const skillId of action.skillIds) {
         if (!LEGAL_DOWNSTREAM_SKILL_IDS.includes(skillId)) {
           throw new BuffettFlowError(
@@ -327,7 +389,7 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
         ...cloneState(state),
         selectedSkillIds: [...new Set(action.skillIds)],
       };
-      return commit(state, next, action, "P2", "P2", scopedKey);
+      return commit(state, next, action, state.phase, state.phase, scopedKey);
     }
 
     case "create-child-run": {
@@ -341,7 +403,14 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
           `确定性推荐为 [${state.recommendedSkillIds.join(", ")}]，禁止创建 ${action.skillId} 子运行`,
         );
       }
-      // fail-closed：final 仅在 P2（即 G2 已通过）可创建；P1 可记录 draft/sandbox。
+      // 无选择不创建：子运行的 skillId 必须已在 selectedSkillIds 中显式选择。
+      if (!state.selectedSkillIds.includes(action.skillId)) {
+        throw new BuffettFlowError(
+          "SKILL_NOT_SELECTED",
+          `skill ${action.skillId} 未被 select-skills 选择，禁止创建子运行`,
+        );
+      }
+      // fail-closed：final 仅在 P2（即 G2 已通过）可创建；P1 只可记录 draft/sandbox。
       if (action.mode === "final") {
         requirePhase(state, "P2", action.type);
       }
@@ -355,8 +424,8 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
         status: "created",
         checks: [],
       };
-      // 仅 P2 的创建进入 P3；P1 的 draft/sandbox 记录停留在 P1（不跳过 P2/G2）。
-      const toPhase = state.phase === "P2" ? "P3" : "P1";
+      // 仅 P2 创建 final 子运行进入 P3；draft/sandbox 与 P1 预选创建均不跳相。
+      const toPhase = state.phase === "P2" && action.mode === "final" ? "P3" : state.phase;
       const next: BuffettRunState = {
         ...cloneState(state),
         childRuns: [...state.childRuns, child],
@@ -387,6 +456,16 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
 
     case "enter-p4": {
       requirePhase(state, "P3", action.type);
+      // 仅当至少一个已选择的 final 子运行附着为 succeeded 且无 blocking 的
+      // engine/run 失败检查时才可进 P4。draft/sandbox/created/running/failed/
+      // 未附着/带 blocking 失败的子运行永不推进 P3→P4。
+      const qualifying = state.childRuns.filter((child) => isQualifyingFinalChild(state, child));
+      if (qualifying.length === 0) {
+        throw new BuffettFlowError(
+          "ENTER_P4_BLOCKED",
+          "缺少已选择、已附着 succeeded 且无 blocking engine/run 失败检查的 final 子运行，禁止进入 P4",
+        );
+      }
       const next: BuffettRunState = { ...cloneState(state), phase: "P4" };
       return commit(state, next, action, "P3", "P4", scopedKey);
     }
@@ -423,7 +502,8 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
     }
 
     case "override-g3": {
-      // 先判 G3 失败（ready 不可被覆盖出 conditional），再判相位。
+      requirePhase(state, "P4", action.type);
+      // 仅 G3 已评估且失败时允许 override（ready 不可被覆盖产生）。
       const g3 = state.gates.find((gate) => gate.gate === "G3");
       if (!g3 || g3.status !== "fail") {
         throw new BuffettFlowError(
@@ -431,7 +511,6 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
           "仅 G3 已评估且失败时允许 override；G3 通过时不存在 blocked 报告可覆盖",
         );
       }
-      requirePhase(state, "P4", action.type);
       const invalid =
         typeof action.operator !== "string" || action.operator.trim() === "" ||
         typeof action.reason !== "string" || action.reason.trim() === "" ||
@@ -450,13 +529,15 @@ function reduce(state: BuffettRunState, action: BuffettAction, scopedKey: string
         reason: action.reason,
         remainingRisks: [...action.remainingRisks],
       };
-      // blocked → conditional；G3 失败项 / breaker / limitation / evidence 全部原样保留。
+      // 显式 override 成功：P4→P5，报告 conditional（非 ready）；G3 失败项 /
+      // blockers / breaker / limitation / evidence / remainingRisks 全部原样保留。
       const next: BuffettRunState = {
         ...cloneState(state),
         overrides: [...state.overrides, override],
+        phase: "P5",
         reportStatus: "conditional",
       };
-      return commit(state, next, action, "P4", "P4", scopedKey);
+      return commit(state, next, action, "P4", "P5", scopedKey);
     }
 
     default: {

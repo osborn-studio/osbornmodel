@@ -62,7 +62,9 @@ export function evaluateG2(state: BuffettRunState): GateResult {
 export function evaluateG3(state: BuffettRunState): GateResult {
   const items: AuditCheck[] = [];
 
-  const finalChildren = state.childRuns.filter((child) => child.mode === "final");
+  const finalChildren = state.childRuns.filter(
+    (child) => child.mode === "final" && state.selectedSkillIds.includes(child.skillId),
+  );
   const succeededFinal = finalChildren.filter((child) => child.status === "succeeded");
   items.push(
     check(
@@ -105,6 +107,18 @@ export function evaluateG3(state: BuffettRunState): GateResult {
         : recordedIds.join(",") !== expectedPrefix || recordedIds.length < BREAKER_ORDER.length
           ? `breaker 记录缺失或乱序：[${recordedIds.join(",")}]，期望 [${BREAKER_ORDER.join(",")}]`
           : "breaker 记录不完整",
+    ),
+  );
+
+  // 任何 breaker status=fail 都使 G3 失败并阻止 ready（与顺序/完备性分开的独立 blocking 项）。
+  const failedBreakers = state.breakers.filter((breaker) => breaker.status === "fail");
+  items.push(
+    check(
+      "G3-BREAKERS-ALL-PASS",
+      failedBreakers.length === 0 ? "pass" : "fail",
+      failedBreakers.length === 0
+        ? "全部 breaker status=pass"
+        : `breaker fail：${failedBreakers.map((breaker) => breaker.breakerId).join(", ")}`,
     ),
   );
 

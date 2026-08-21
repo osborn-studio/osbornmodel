@@ -5,7 +5,7 @@
  * 永远不会影响动作、skill、gate 或 breaker 的选择。唯一被检查的是结构完备性。
  */
 import type { EvidenceRecord } from "@/lib/playground/types";
-import type { SubjectIdentity } from "./definition";
+import { subjectIdentityDefects, type SubjectIdentity } from "./definition";
 
 /** 单条证据的 G2 完备性缺失项（code 与 message，供 AuditCheck 生成）。 */
 export function evidenceDefects(record: EvidenceRecord): Array<{ code: string; message: string }> {
@@ -50,12 +50,5 @@ export function storeEvidence(evidence: readonly EvidenceRecord[]): EvidenceReco
 
 /** subject 完备性缺陷（与 definition.isSubjectComplete 同一判定，供 gate 使用）。 */
 export function subjectDefects(subject: SubjectIdentity | null): Array<{ code: string; message: string }> {
-  if (!subject) return [{ code: "SUBJECT_MISSING", message: "subject 缺失" }];
-  if (typeof subject.name !== "string" || subject.name.trim() === "") {
-    return [{ code: "SUBJECT_NAME_MISSING", message: "subject.name 为空" }];
-  }
-  if (subject.entityId !== undefined && subject.entityId.trim() === "") {
-    return [{ code: "SUBJECT_ENTITY_ID_EMPTY", message: "subject.entityId 为空字符串" }];
-  }
-  return [];
+  return subjectIdentityDefects(subject);
 }
