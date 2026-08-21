@@ -81,23 +81,36 @@ describe("0015 结构与 RLS/权限不变量", () => {
 });
 
 describe("transition RPC 原子顺序（关键安全不变量）", () => {
-  it("顺序：幂等键裁决 → FOR UPDATE 锁 → CAS → nextRevision=expected+1 → 更新+追加", () => {
-    const keyResolve = idx(/-- \(2\) Idempotency resolution FIRST/);
-    const forUpdate = idx(/where id = p_run_id and user_id = p_user_id and workflow_id = 'buffett-system-flow'\s*\n\s*for update/);
+  it("顺序：锁前幂等裁决 → FOR UPDATE 锁 → 锁后二次幂等裁决 → CAS → nextRevision=expected+1 → 更新+追加", () => {
+    const keyResolve = idx(/-- \(2\) PRE-LOCK idempotency resolution FIRST/);
+    const forUpdate = idx(/where r\.id = p_run_id and r\.user_id = p_user_id and r\.workflow_id = 'buffett-system-flow'\s*\n\s*for update/);
+    const reResolve = idx(/-- \(4\) POST-LOCK idempotency RE-resolution/);
     const cas = idx(/v_current_revision is distinct from p_expected_revision/);
     const nextRev = idx(/p_next_revision <> p_expected_revision \+ 1/);
-    const update = idx(/update public\.workflow_runs\s*\n\s*set state = p_resulting_state/);
+    const update = idx(/update public\.workflow_runs r\s*\n\s*set state = p_resulting_state/);
     const insert = idx(/insert into public\.workflow_transitions/);
     expect(keyResolve).toBeLessThan(forUpdate);
-    expect(forUpdate).toBeLessThan(cas);
+    expect(forUpdate).toBeLessThan(reResolve);
+    expect(reResolve).toBeLessThan(cas);
     expect(cas).toBeLessThan(nextRev);
     expect(nextRev).toBeLessThan(update);
     expect(update).toBeLessThan(insert);
   });
 
-  it("错误码：异载荷 23505、CAS 40001、缺失/跨 owner P0002", () => {
-    expect(sql).toMatch(/IDEMPOTENCY_CONFLICT: transition key already belongs to another payload'\s*\n?\s*using errcode = '23505'/);
-    expect(sql).toMatch(/WORKFLOW_REVISION_CONFLICT[\s\S]{0,140}?using errcode = '40001'/);
+  it("不可变重放行选择：锁前与锁后两个重放分支都从 workflow_transitions 选取既有不可变 resulting_state", () => {
+    // 两个重放分支都显式 select t.resulting_state, t.revision, t.payload_hash。
+    expect(sql.match(/select t\.resulting_state, t\.revision, t\.payload_hash/g)).toHaveLength(2);
+    // 两个重放分支都以 return query 返回不可变行 + deduplicated=true。
+    expect(sql.match(/return query select p_run_id, v_replay_state, v_replay_revision, true;/g)).toHaveLength(2);
+    // 首次成功恰一次返回插入的不可变状态 + deduplicated=false。
+    expect(sql.match(/return query select p_run_id, p_resulting_state, p_next_revision, false;/g)).toHaveLength(1);
+    // 重放分支 return query 之后立即 return（不落入 CAS）。
+    expect(sql.match(/return query select p_run_id, v_replay_state, v_replay_revision, true;\s*\n\s*return;/g)).toHaveLength(2);
+  });
+
+  it("错误码：异载荷 23505（两个分支各一）、CAS 40001、缺失/跨 owner P0002", () => {
+    expect(sql.match(/IDEMPOTENCY_CONFLICT: transition key already belongs to another payload'\s*\n\s*using errcode = '23505'/g)).toHaveLength(2);
+    expect(sql.match(/WORKFLOW_REVISION_CONFLICT[\s\S]{0,140}?using errcode = '40001'/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
     expect(sql).toMatch(/'WORKFLOW_RUN_NOT_FOUND' using errcode = 'P0002'/);
   });
 
@@ -124,9 +137,9 @@ describe("transition RPC 原子顺序（关键安全不变量）", () => {
 });
 
 describe("RPC 签名与生产适配器一致性", () => {
-  it("签名：参数类型与迁移声明一致", () => {
+  it("签名：参数类型与迁移声明一致（transition 返回类型化不可变结果集）", () => {
     expect(sql).toMatch(/function create_buffett_workflow_run\(\s*p_user_id\s+uuid,\s*p_run_id\s+uuid,\s*p_idempotency_key\s+text,\s*p_request_hash\s+text,\s*p_input_schema_version\s+text,\s*p_version_tuple\s+jsonb,\s*p_state\s+jsonb\s*\)/);
-    expect(sql).toMatch(/function transition_buffett_workflow_run\(\s*p_user_id\s+uuid,\s*p_run_id\s+uuid,\s*p_expected_revision\s+bigint,\s*p_next_revision\s+bigint,\s*p_idempotency_key\s+text,\s*p_payload_hash\s+text,\s*p_action\s+jsonb,\s*p_resulting_state\s+jsonb\s*\)/);
+    expect(sql).toMatch(/function transition_buffett_workflow_run\(\s*p_user_id\s+uuid,\s*p_run_id\s+uuid,\s*p_expected_revision\s+bigint,\s*p_next_revision\s+bigint,\s*p_idempotency_key\s+text,\s*p_payload_hash\s+text,\s*p_action\s+jsonb,\s*p_resulting_state\s+jsonb\s*\)\s*returns table \(\s*run_id\s+uuid,\s*resulting_state\s+jsonb,\s*revision\s+bigint,\s*deduplicated\s+boolean\s*\)/);
   });
 
   it("适配器 rpc 名称与参数键与迁移一一对应", () => {
@@ -145,6 +158,19 @@ describe("RPC 签名与生产适配器一致性", () => {
     expect(storeSource).toContain('"23505"');
     expect(storeSource).toContain('"40001"');
     expect(storeSource).toContain('"P0002"');
+  });
+
+  it("适配器直接消费转移 RPC 的不可变结果：转移后绝不回读 workflow_runs", () => {
+    // applyTransition 解析 RPC 结果集，不调用 reRead / from("workflow_runs")。
+    const applyTransitionBody = storeSource.slice(
+      storeSource.indexOf("async applyTransition"),
+      storeSource.indexOf("private async reRead"),
+    );
+    expect(applyTransitionBody).toContain("parseBuffettTransitionCommit");
+    expect(applyTransitionBody).not.toContain("reRead");
+    expect(applyTransitionBody).not.toContain('from("workflow_runs")');
+    // reRead 调用只保留给 create RPC（create 仍返回 uuid）。
+    expect(storeSource.match(/this\.reRead\(/g)).toHaveLength(1);
   });
 });
 

@@ -5,7 +5,13 @@
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { BuffettStoreError, type BuffettWorkflowStore, type StoredBuffettWorkflowRun } from "./store";
+import {
+  BuffettStoreError,
+  parseBuffettTransitionCommit,
+  type BuffettTransitionCommit,
+  type BuffettWorkflowStore,
+  type StoredBuffettWorkflowRun,
+} from "./store";
 import type { CreateBuffettRunCommand, TransitionBuffettCommand } from "./store";
 import type { BuffettRunState } from "./definition";
 import type { VersionTuple } from "@/lib/playground/types";
@@ -103,8 +109,13 @@ export class SupabaseBuffettWorkflowStore implements BuffettWorkflowStore {
     return this.reRead(runId);
   }
 
-  async applyTransition(command: TransitionBuffettCommand): Promise<StoredBuffettWorkflowRun> {
-    const { data: runId, error } = await this.client.rpc("transition_buffett_workflow_run", {
+  /**
+   * 转移 RPC 直接返回类型化不可变结果集
+   * `{run_id, resulting_state, revision, deduplicated}`；适配器严格校验该行并
+   * 直接消费 —— 转移 RPC 之后绝不回读 workflow_runs（无 mutable-head 重读窗口）。
+   */
+  async applyTransition(command: TransitionBuffettCommand): Promise<BuffettTransitionCommit> {
+    const { data, error } = await this.client.rpc("transition_buffett_workflow_run", {
       p_user_id: command.ownerId,
       p_run_id: command.runId,
       p_expected_revision: command.expectedRevision,
@@ -114,8 +125,8 @@ export class SupabaseBuffettWorkflowStore implements BuffettWorkflowStore {
       p_action: command.action as unknown as Record<string, unknown>,
       p_resulting_state: command.resultingState as unknown as Record<string, unknown>,
     });
-    if (error || typeof runId !== "string") throw storeError("applyTransition", error);
-    return this.reRead(runId);
+    if (error) throw storeError("applyTransition", error);
+    return parseBuffettTransitionCommit(data, command.runId, command.nextRevision);
   }
 
   private async reRead(runId: string): Promise<StoredBuffettWorkflowRun> {

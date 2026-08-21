@@ -20,6 +20,7 @@ import {
 } from "@/lib/workflows/buffett-system-flow/service";
 import {
   BuffettStoreError,
+  type BuffettTransitionCommit,
   type BuffettWorkflowStore,
   type CreateBuffettRunCommand,
   type StoredBuffettWorkflowRun,
@@ -75,23 +76,32 @@ interface MemoryTransition {
   revision: number;
   idempotencyKey: string;
   payloadHash: string;
+  resultingState: StoredBuffettWorkflowRun["state"];
 }
 
 /**
  * 模拟 migration 0015 RPC 的原子顺序与约束：
  *   create：幂等查找先于 insert；unique(owner, workflow, key)；
- *   transition：同 key 先裁决（同哈希返回、异哈希 23505）→ owner 过滤 →
- *   CAS revision → nextRevision=expected+1 → state 身份一致 → 原子更新+追加；
- *   unique(run, key) 与 unique(run, revision)。
+ *   transition：同 key 先裁决（同哈希返回不可变 resulting_state + deduplicated=true、
+ *   异哈希 23505）→ owner 过滤 → CAS revision → nextRevision=expected+1 →
+ *   state 身份一致 → 原子更新+追加；unique(run, key) 与 unique(run, revision)。
  * delayMs 模拟锁窗口以注入竞态；failNext 模拟数据库故障。
+ * calls 记录全部方法调用（fail-before-store 断言用）；transitionWrites 只计
+ * 真正落库的新转移（重放不追加）。
  */
 class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
   private readonly runs = new Map<string, StoredBuffettWorkflowRun>();
   private readonly byIdempotency = new Map<string, string>();
   private readonly transitions = new Map<string, MemoryTransition>();
   readonly transitionCalls: TransitionBuffettCommand[] = [];
+  readonly calls: string[] = [];
+  transitionWrites = 0;
   delayMs = 0;
   failNext: "DATABASE" | null = null;
+
+  private track(method: string): void {
+    this.calls.push(method);
+  }
 
   private clone(run: StoredBuffettWorkflowRun): StoredBuffettWorkflowRun {
     return { ...run, state: structuredClone(run.state) };
@@ -102,17 +112,20 @@ class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
   }
 
   async findRunByIdempotency(ownerId: string, idempotencyKey: string): Promise<StoredBuffettWorkflowRun | null> {
+    this.track("findRunByIdempotency");
     const id = this.byIdempotency.get(`${ownerId}:buffett-system-flow:${idempotencyKey}`);
     return id ? this.clone(this.runs.get(id)!) : null;
   }
 
   async getRun(ownerId: string, runId: string): Promise<StoredBuffettWorkflowRun | null> {
+    this.track("getRun");
     const run = this.runs.get(runId);
     if (!run || run.ownerId !== ownerId || run.workflowId !== "buffett-system-flow") return null;
     return this.clone(run);
   }
 
   async createRun(command: CreateBuffettRunCommand): Promise<StoredBuffettWorkflowRun> {
+    this.track("createRun");
     await this.wait();
     if (this.failNext === "DATABASE") {
       this.failNext = null;
@@ -152,20 +165,31 @@ class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
     return this.clone(row);
   }
 
-  async applyTransition(command: TransitionBuffettCommand): Promise<StoredBuffettWorkflowRun> {
+  /**
+   * 与 migration 0015 相同的返回契约：显式类型化不可变结果
+   * {runId, resultingState, revision, deduplicated} —— 重放返回既有不可变
+   * transition 行状态；首次成功返回插入的不可变状态。绝不模拟“重读表头”。
+   */
+  async applyTransition(command: TransitionBuffettCommand): Promise<BuffettTransitionCommit> {
+    this.track("applyTransition");
     this.transitionCalls.push(command);
     await this.wait();
     if (this.failNext === "DATABASE") {
       this.failNext = null;
       throw new BuffettStoreError("DATABASE", "simulated transition failure");
     }
-    // (2) 幂等键先裁决（先于锁与 revision 校验）。
+    // (2) 幂等键先裁决（先于锁与 revision 校验）：返回不可变行结果。
     const prior = this.transitions.get(`${command.runId}:${command.idempotencyKey}`);
     if (prior) {
       if (prior.payloadHash !== command.payloadHash) {
         throw new BuffettStoreError("IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_CONFLICT: transition key already belongs to another payload");
       }
-      return this.clone(this.runs.get(command.runId)!);
+      return {
+        runId: command.runId,
+        resultingState: structuredClone(prior.resultingState),
+        revision: prior.revision,
+        deduplicated: true,
+      };
     }
     // (3) owner 过滤（跨 owner 与不存在不可区分）。
     const run = this.runs.get(command.runId);
@@ -191,8 +215,15 @@ class AdversarialMemoryBuffettStore implements BuffettWorkflowStore {
       revision: command.nextRevision,
       idempotencyKey: command.idempotencyKey,
       payloadHash: command.payloadHash,
+      resultingState: structuredClone(command.resultingState),
     });
-    return this.clone(run);
+    this.transitionWrites += 1;
+    return {
+      runId: command.runId,
+      resultingState: structuredClone(command.resultingState),
+      revision: command.nextRevision,
+      deduplicated: false,
+    };
   }
 }
 
@@ -340,10 +371,10 @@ describe("create：幂等与冲突", () => {
 // ─── transition：重放 / 冲突优先级 / CAS ─────────────────────────────────────
 
 describe("transition：幂等、冲突优先级与 CAS", () => {
-  it("过期 expectedRevision 的同键同载荷重放 → 精确取回先前结果", async () => {
+  it("过期 expectedRevision 的同键同载荷重放 → 精确取回先前不可变结果", async () => {
     const store = makeStore();
     const runId = await driveToP4(store); // revision 6
-    const writesBefore = store.transitionCalls.length;
+    const writesBefore = store.transitionWrites;
     // 用过期 expectedRevision=1 重放 tkey-1-02（原为 rev1→rev2）。
     const replay = await transitionBuffettWorkflowRun({
       store,
@@ -356,10 +387,36 @@ describe("transition：幂等、冲突优先级与 CAS", () => {
     expect(replay.deduplicated).toBe(true);
     expect(replay.revision).toBe(2);
     expect(replay.state.phase).toBe("P2");
-    // 存储零追加（重放不写库）。
-    expect(store.transitionCalls.length).toBe(writesBefore);
+    // 重放经 RPC 返回既有不可变行，但零追加（transition 行数不变）。
+    expect(store.transitionWrites).toBe(writesBefore);
     const after = await getBuffettWorkflowRun({ store, ownerId: OWNER_A, runId });
     expect(after.revision).toBe(6);
+  });
+
+  it("锁窗口同 key 竞态：并发相同动作/键 → 一次成功 + 一次不可变重放（deduplicated）", async () => {
+    const store = makeStore();
+    const runId = await driveToP4(store);
+    store.delayMs = 20; // 打开锁窗口：两者都在对方提交前完成 getRun 与内核计算
+    const [a, b] = await Promise.all([
+      transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId,
+        rawAction: { type: "record-limitation", text: "同一动作" },
+        expectedRevision: 6, idempotencyKey: "lock-window-key",
+      }),
+      transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId,
+        rawAction: { type: "record-limitation", text: "同一动作" },
+        expectedRevision: 6, idempotencyKey: "lock-window-key",
+      }),
+    ]);
+    const dedupFlags = [a.deduplicated, b.deduplicated].sort();
+    expect(dedupFlags).toEqual([false, true]);
+    expect(a.revision).toBe(b.revision);
+    expect(a.revision).toBe(7);
+    expect(canonicalJson(a.state)).toBe(canonicalJson(b.state));
+    expect(store.transitionWrites - 6).toBe(1);
+    const after = await getBuffettWorkflowRun({ store, ownerId: OWNER_A, runId });
+    expect(after.revision).toBe(7);
   });
 
   it("同键异载荷优先于 revision 冲突 → TRANSITION_IDEMPOTENCY_CONFLICT", async () => {
@@ -686,5 +743,186 @@ describe("状态 / 结果哈希稳定性", () => {
     expect(read.state.phase).toBe("P4");
     expect(read.state.revision).toBe(6);
     expect(read.state.transitions).toHaveLength(6);
+  });
+});
+
+// ─── 嵌套校验回归（fail-closed；先于内核与存储） ─────────────────────────────
+
+describe("嵌套 subject / evidence / checks / terminalShare 校验", () => {
+  it("合法完整 subject 通过（真实嵌套字段键逐项校验）", async () => {
+    const store = makeStore();
+    const result = await createRun(store, OWNER_A, "valid-subject-01");
+    expect(result.state.subjectComplete).toBe(true);
+    expect(result.state.subject).toEqual(createPayload().subject);
+    expect(result.state.phase).toBe("P0");
+  });
+
+  it("null subject 遵循内核语义：可创建（P0），complete-identity 被 SUBJECT_INCOMPLETE 拒绝", async () => {
+    const store = makeStore();
+    const runId = newRunId(5);
+    const created = await createRun(store, OWNER_A, "null-subject-01", { subject: null }, 5);
+    expect(created.state.subject).toBeNull();
+    expect(created.state.subjectComplete).toBe(false);
+    const error = await expectServiceError(
+      transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId,
+        rawAction: { type: "complete-identity" },
+        expectedRevision: 0, idempotencyKey: "null-subj-t1",
+      }),
+    );
+    expect(error.code).toBe("INVALID_ACTION");
+    expect(error.coreCode).toBe("SUBJECT_INCOMPLETE");
+  });
+
+  it("incomplete subject 遵循内核语义：可创建暂存，complete-identity 拒绝，G2 fail", async () => {
+    const store = makeStore();
+    const runId = newRunId(6);
+    await createRun(store, OWNER_A, "inc-subject-001", {
+      subject: { entityId: "CXMT-0001", entityName: "长鑫存储 CXMT" },
+    }, 6);
+    const error = await expectServiceError(
+      transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId,
+        rawAction: { type: "complete-identity" },
+        expectedRevision: 0, idempotencyKey: "inc-subj-t1",
+      }),
+    );
+    expect(error.coreCode).toBe("SUBJECT_INCOMPLETE");
+    expect(error.message).toContain("valuationDate");
+  });
+
+  it("畸形/未知嵌套 subject 字段 → INVALID_REQUEST 且零存储调用", async () => {
+    const cases: unknown[] = [
+      { subject: "CXMT" },
+      { subject: { entityId: 42, entityName: "x", valuationDate: "2026-06-30", currency: "CNY" } },
+      { subject: { "entityId.entityName": "CXMT", entityId: "E", entityName: "N", valuationDate: "2026-06-30", currency: "CNY" } },
+      { subject: { entityId: "E", entityName: "N", valuationDate: "2026-06-30", currency: "CNY", evil: "1" } },
+      { subject: { entityId: "E", entityName: "N", valuationDate: "2026-06-30", currency: "CNY", unit: 7 } },
+      { extra: 1 },
+    ];
+    for (let i = 0; i < cases.length; i++) {
+      const store = makeStore();
+      const error = await expectServiceError(
+        createRun(store, OWNER_A, `bad-subject-${String(i).padStart(2, "0")}`, cases[i] as Record<string, unknown>),
+      );
+      expect(error.code).toBe("INVALID_REQUEST");
+      expect(store.calls).toHaveLength(0);
+    }
+  });
+
+  it("畸形/未知嵌套 evidence 字段 → INVALID_REQUEST 且零存储调用", async () => {
+    const cases: unknown[] = [
+      { evidence: "not-array" },
+      { evidence: [{ ...evidence(), epistemicStatus: "vibe" }] },
+      { evidence: [{ ...evidence(), confidence: "ultra" }] },
+      { evidence: [{ ...evidence(), injectedField: "evil" }] },
+      { evidence: [{ ...evidence(), entityScope: "" }] },
+      { evidence: [{ ...evidence(), id: "" }] },
+      { evidence: [{ ...evidence(), sourceId: 42 }] },
+    ];
+    for (let i = 0; i < cases.length; i++) {
+      const store = makeStore();
+      const error = await expectServiceError(
+        createRun(store, OWNER_A, `bad-evidence-${String(i).padStart(2, "0")}`, cases[i] as Record<string, unknown>),
+      );
+      expect(error.code).toBe("INVALID_REQUEST");
+      expect(store.calls).toHaveLength(0);
+    }
+  });
+
+  it("畸形/未知嵌套 action（checks/terminalShare/未知字段）→ INVALID_ACTION 且零存储调用", async () => {
+    const store = makeStore();
+    const runId = await driveToP4(store);
+    const badActions: unknown[] = [
+      { type: "record-limitation", text: "x", extra: 1 },
+      { type: "complete-identity", gate: "G2" },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        terminalShare: 1.5,
+      },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        terminalShare: Number.NaN,
+      },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        terminalShare: "0.5",
+      },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        checks: [{ id: "c1", scope: "engine", severity: "error", status: "pass", message: "m", blocking: true, evil: 1 }],
+      },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        checks: [{ id: "c1", scope: "galaxy", severity: "error", status: "pass", message: "m", blocking: true }],
+      },
+      {
+        type: "attach-child-run", childRunId: "child-1", status: "succeeded",
+        checks: "not-array",
+      },
+    ];
+    const callsBefore = store.calls.length;
+    for (let i = 0; i < badActions.length; i++) {
+      const error = await expectServiceError(
+        transitionBuffettWorkflowRun({
+          store, ownerId: OWNER_A, runId,
+          rawAction: badActions[i], expectedRevision: 6, idempotencyKey: `bad-nested-${i}`,
+        }),
+      );
+      expect(error.code).toBe("INVALID_ACTION");
+    }
+    expect(store.calls.length).toBe(callsBefore);
+  });
+
+  it("terminalShare 参与载荷哈希且影响 G3（超过 0.95 使 G3 fail）", async () => {
+    const low = { type: "attach-child-run", childRunId: "child-1", status: "succeeded", terminalShare: 0.5 } as const;
+    const high = { type: "attach-child-run", childRunId: "child-1", status: "succeeded", terminalShare: 0.99 } as const;
+    expect(computeTransitionPayloadHash(low as never)).not.toBe(computeTransitionPayloadHash(high as never));
+
+    const runId = newRunId(7);
+    const store = makeStore();
+    await createRun(store, OWNER_A, "g3-terminal-0001", {}, 7);
+    const steps: Array<[Record<string, unknown>, string]> = [
+      [{ type: "complete-identity" }, "g3t-7-01"],
+      [{ type: "evaluate-gate", gate: "G2" }, "g3t-7-02"],
+      [{ type: "select-skills", skillIds: ["equity.cxmt-double-band"] }, "g3t-7-03"],
+      [{ type: "create-child-run", childRunId: "child-1", skillId: "equity.cxmt-double-band", mode: "final" }, "g3t-7-04"],
+      [{ type: "attach-child-run", childRunId: "child-1", status: "succeeded", terminalShare: 0.99 }, "g3t-7-05"],
+      [{ type: "enter-p4" }, "g3t-7-06"],
+    ];
+    let revision = 0;
+    for (const [action, key] of steps) {
+      const result = await transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId, rawAction: action, expectedRevision: revision, idempotencyKey: key,
+      });
+      revision = result.revision;
+    }
+    const breakers: Array<[string, string]> = [
+      ["T4", "pass"], ["T1", "pass"], ["T2", "pass"], ["T3", "pass"],
+      ["T5", "pass"], ["T6", "pass"], ["T7", "pass"], ["T8", "pass"],
+    ];
+    for (let i = 0; i < breakers.length; i++) {
+      const result = await transitionBuffettWorkflowRun({
+        store, ownerId: OWNER_A, runId,
+        rawAction: { type: "record-breaker", breakerId: breakers[i][0], status: breakers[i][1] },
+        expectedRevision: revision, idempotencyKey: `g3brk-0${i}`,
+      });
+      revision = result.revision;
+    }
+    const limitation = await transitionBuffettWorkflowRun({
+      store, ownerId: OWNER_A, runId,
+      rawAction: { type: "record-limitation", text: "terminalShare 上限风险" },
+      expectedRevision: revision, idempotencyKey: "g3lim-01",
+    });
+    const g3 = await transitionBuffettWorkflowRun({
+      store, ownerId: OWNER_A, runId,
+      rawAction: { type: "evaluate-gate", gate: "G3" },
+      expectedRevision: limitation.revision, idempotencyKey: "g3eval-01",
+    });
+    expect(g3.state.gates.find((gate) => gate.gate === "G3")!.status).toBe("fail");
+    expect(g3.state.reportStatus).toBe("blocked");
+    expect(g3.state.phase).toBe("P4");
+    const g3Item = g3.state.gates.find((gate) => gate.gate === "G3")!.items.find((item) => item.id === "G3-TERMINAL-SHARE")!;
+    expect(g3Item.status).toBe("fail");
   });
 });

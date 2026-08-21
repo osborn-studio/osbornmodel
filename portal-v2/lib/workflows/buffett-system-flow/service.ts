@@ -13,7 +13,7 @@
  * 并发语义：create 与 transition 的去重都由存储/RPC 原子保证（unique 约束 +
  * FOR UPDATE + CAS）；本层在竞态落败时重读并经内核幂等重放取回精确结果。
  */
-import type { AuditCheck } from "@/lib/playground/types";
+import { AuditCheckSchema, EvidenceRecordSchema, type AuditCheck, type EvidenceRecord } from "@/lib/playground/types";
 import {
   BREAKER_ORDER,
   BuffettFlowError,
@@ -22,13 +22,20 @@ import {
   type BuffettAction,
   type BuffettRunState,
   type CreateBuffettRunInput,
+  type SubjectIdentity,
 } from "./definition";
 import { applyBuffettTransition, createBuffettRun } from "./reducer";
 import {
   BuffettStoreError,
+  type BuffettTransitionCommit,
   type BuffettWorkflowStore,
   type StoredBuffettWorkflowRun,
 } from "./store";
+
+// ─── 严格共享 schema（zod strict：拒绝未知字段；非完备性仍交给内核/gate） ────
+
+const StrictEvidenceRecordSchema = EvidenceRecordSchema.strict();
+const StrictAuditCheckSchema = AuditCheckSchema.strict();
 
 // ─── 稳定服务错误目录 ─────────────────────────────────────────────────────────
 
@@ -115,32 +122,144 @@ function requireStringArray(payload: Record<string, unknown>, field: string): st
   return value as string[];
 }
 
-/** 创建输入 schema：fail-closed 结构校验（完备性语义交给内核 P0→P1）。 */
+/** 拒绝未知字段：载荷只允许白名单键（fail-closed；未知键绝不进入哈希或存储）。 */
+function rejectUnknownKeys(
+  payload: Record<string, unknown>,
+  allowed: ReadonlySet<string>,
+  label: string,
+  code: "INVALID_REQUEST" | "INVALID_ACTION" = "INVALID_REQUEST",
+): void {
+  for (const key of Object.keys(payload)) {
+    if (!allowed.has(key)) {
+      throw new BuffettServiceError(code, `${label} 含未知字段：${key}`);
+    }
+  }
+}
+
+// ─── subject：真实嵌套字段键校验（永不使用点号查找字符串） ───────────────────
+
+const SUBJECT_KEYS = ["entityId", "entityName", "valuationDate", "currency", "unit"] as const;
+const SUBJECT_KEY_SET = new Set<string>(SUBJECT_KEYS);
+
+/**
+ * subject 结构校验：null（内核 P0 允许）或只含已知嵌套字段键的对象；
+ * 已提供字段必须为字符串。字段缺失/空值等不完备语义与已验收内核一致
+ * （complete-identity / G2 经 subjectIdentityDefects 拒绝），本层不改写。
+ */
+export function validateSubject(raw: unknown): SubjectIdentity | null {
+  if (raw === null || raw === undefined) return null;
+  if (!isPlainRecord(raw)) {
+    throw new BuffettServiceError("INVALID_REQUEST", "subject 必须为对象或 null");
+  }
+  rejectUnknownKeys(raw, SUBJECT_KEY_SET, "subject");
+  const subject: Partial<Record<(typeof SUBJECT_KEYS)[number], string>> = {};
+  for (const key of SUBJECT_KEYS) {
+    if (key in raw) {
+      if (typeof raw[key] !== "string") {
+        throw new BuffettServiceError("INVALID_REQUEST", `subject.${key} 必须为字符串`);
+      }
+      subject[key] = raw[key] as string;
+    }
+  }
+  return subject as SubjectIdentity;
+}
+
+/** 证据数组：每条 EvidenceRecord 经严格共享 schema 校验（拒绝未知/畸形字段）。 */
+export function validateEvidence(raw: unknown): EvidenceRecord[] {
+  if (!Array.isArray(raw)) {
+    throw new BuffettServiceError("INVALID_REQUEST", "evidence 必须为数组");
+  }
+  return raw.map((item, index) => {
+    const parsed = StrictEvidenceRecordSchema.safeParse(item);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new BuffettServiceError(
+        "INVALID_REQUEST",
+        `evidence[${index}] 结构非法：${issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "未知缺陷"}`,
+      );
+    }
+    return parsed.data as EvidenceRecord;
+  });
+}
+
+/** attach-child-run.checks：每条 AuditCheck 经严格共享 schema 校验。 */
+export function validateChecks(raw: unknown): AuditCheck[] {
+  if (!Array.isArray(raw)) {
+    throw new BuffettServiceError("INVALID_ACTION", "checks 必须为数组");
+  }
+  return raw.map((item, index) => {
+    const parsed = StrictAuditCheckSchema.safeParse(item);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      throw new BuffettServiceError(
+        "INVALID_ACTION",
+        `checks[${index}] 结构非法：${issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "未知缺陷"}`,
+      );
+    }
+    return parsed.data as AuditCheck;
+  });
+}
+
+/** terminalShare：提供时必须为 [0,1] 内的有限数值。 */
+function validateTerminalShare(raw: unknown): number | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 1) {
+    throw new BuffettServiceError("INVALID_ACTION", "terminalShare 必须为 [0,1] 内的有限数值");
+  }
+  return raw;
+}
+
+const CREATE_INPUT_KEY_SET = new Set([
+  "runId", "idempotencyKey", "inputSchemaVersion", "subject",
+  "researchObjective", "researchScope", "knownLimitations", "evidence",
+]);
+
+/**
+ * 创建输入 schema：fail-closed 结构校验 —— 未知字段拒绝；subject 按真实嵌套
+ * 字段键严格校验（null/incomplete 允许，与内核 P0 语义一致）；每条 evidence
+ * 经严格共享 schema；完备性语义交给内核 P0→P1 与 G2。
+ */
 export function validateCreateInput(raw: unknown): CreateBuffettRunInput {
   if (!isPlainRecord(raw)) {
     throw new BuffettServiceError("INVALID_REQUEST", "创建输入必须是对象");
   }
-  const subject = raw.subject;
-  if (subject !== null && subject !== undefined && !isPlainRecord(subject)) {
-    throw new BuffettServiceError("INVALID_REQUEST", "subject 必须为对象或 null");
-  }
+  rejectUnknownKeys(raw, CREATE_INPUT_KEY_SET, "创建输入");
   return {
     runId: requireString(raw, "runId"),
     idempotencyKey: requireString(raw, "idempotencyKey"),
     inputSchemaVersion: requireString(raw, "inputSchemaVersion"),
-    subject: (subject ?? null) as unknown as CreateBuffettRunInput["subject"],
+    // 内核运行时允许 subject 为 null（P0 暂存；类型沿用内核声明的窄类型）。
+    subject: validateSubject(raw.subject) as CreateBuffettRunInput["subject"],
     researchObjective: requireString(raw, "researchObjective"),
     researchScope: requireString(raw, "researchScope"),
     knownLimitations: requireStringArray(raw, "knownLimitations"),
-    evidence: raw.evidence as CreateBuffettRunInput["evidence"],
+    evidence: validateEvidence(raw.evidence),
   };
 }
 
-/** 动作 schema：fail-closed 判别联合结构校验（拒绝未知/畸形动作类型）。 */
+/** 各动作变体的白名单键（type 之外的键集，未列出的键一律拒绝）。 */
+const ACTION_KEY_SETS: Record<string, ReadonlySet<string>> = {
+  "complete-identity": new Set(["type"]),
+  "enter-p4": new Set(["type"]),
+  "evaluate-gate": new Set(["type", "gate"]),
+  "select-skills": new Set(["type", "skillIds"]),
+  "create-child-run": new Set(["type", "childRunId", "skillId", "mode"]),
+  "attach-child-run": new Set(["type", "childRunId", "status", "checks", "terminalShare"]),
+  "record-breaker": new Set(["type", "breakerId", "status", "note"]),
+  "record-limitation": new Set(["type", "text"]),
+  "override-g3": new Set(["type", "operator", "timestamp", "reason", "remainingRisks"]),
+};
+
+/** 动作 schema：fail-closed 判别联合结构校验（拒绝未知/畸形动作类型与未知字段）。 */
 export function validateAction(raw: unknown): BuffettAction {
   if (!isPlainRecord(raw) || typeof raw.type !== "string") {
     throw new BuffettServiceError("INVALID_ACTION", "action 必须为带 type 的对象");
   }
+  const allowed = ACTION_KEY_SETS[raw.type];
+  if (!allowed) {
+    throw new BuffettServiceError("INVALID_ACTION", `未知动作类型：${String(raw.type)}`);
+  }
+  rejectUnknownKeys(raw, allowed, "action", "INVALID_ACTION");
   switch (raw.type) {
     case "complete-identity":
     case "enter-p4":
@@ -169,14 +288,16 @@ export function validateAction(raw: unknown): BuffettAction {
       if (status !== "created" && status !== "running" && status !== "succeeded" && status !== "failed") {
         throw new BuffettServiceError("INVALID_ACTION", "attach-child-run 需要合法 status");
       }
+      const terminalShare = validateTerminalShare(raw.terminalShare);
       return {
         type: "attach-child-run",
         childRunId: requireString(raw, "childRunId"),
         status,
-        ...(raw.checks !== undefined ? { checks: raw.checks as AuditCheck[] } : {}),
+        ...(raw.checks !== undefined ? { checks: validateChecks(raw.checks) } : {}),
+        ...(terminalShare !== undefined ? { terminalShare } : {}),
       };
     }
-    case "record-breaker":
+    case "record-breaker": {
       if (raw.status !== "pass" && raw.status !== "fail") {
         throw new BuffettServiceError("INVALID_ACTION", "record-breaker 需要 pass|fail");
       }
@@ -190,6 +311,7 @@ export function validateAction(raw: unknown): BuffettAction {
         status: raw.status,
         ...(raw.note !== undefined ? { note: requireString(raw, "note") } : {}),
       };
+    }
     case "record-limitation":
       return { type: "record-limitation", text: requireString(raw, "text") };
     case "override-g3":
@@ -391,9 +513,14 @@ export async function getBuffettWorkflowRun(input: {
 }
 
 /**
- * 转移。优先级（与内核一致）：同 key 同载荷精确重放（即使 expectedRevision
+ * 转移。优先级（与内核/RPC 一致）：同 key 同载荷精确重放（即使 expectedRevision
  * 过期）> 同 key 异载荷 TRANSITION_IDEMPOTENCY_CONFLICT > WORKFLOW_REVISION_CONFLICT
- * > 内核 phase/action 错误。竞态落败（REVISION_CONFLICT）时重读并经内核幂等重放。
+ * > 内核 phase/action 错误。
+ *
+ * 结果来自 transition RPC 的显式类型化不可变返回
+ * （run_id / resulting_state / revision / deduplicated）：首次成功返回插入的
+ * 不可变状态；重放返回 workflow_transitions 既有行的精确不可变快照。
+ * 转移 RPC 之后不再回读 workflow_runs（无 mutable-head 重放窗口）。
  */
 export async function transitionBuffettWorkflowRun(input: {
   store: BuffettWorkflowStore;
@@ -423,6 +550,8 @@ export async function transitionBuffettWorkflowRun(input: {
     throw new BuffettServiceError("RUN_NOT_FOUND", "workflow run 不存在");
   }
 
+  // 内核（含幂等重放与内核级 revision 冲突）先于存储；重放时 next.revision
+  // 可为小于等于 run.revision 的既有快照 —— RPC 的重放分支不校验载荷身份。
   let next: BuffettRunState;
   try {
     next = applyBuffettTransition(run.state, action, {
@@ -436,80 +565,58 @@ export async function transitionBuffettWorkflowRun(input: {
     throw error;
   }
 
-  const commit = async (): Promise<BuffettTransitionResult> => {
-    let stored: StoredBuffettWorkflowRun;
-    try {
-      stored = await input.store.applyTransition({
-        ownerId: input.ownerId,
-        runId: run!.id,
-        expectedRevision: run!.revision,
-        nextRevision: run!.revision + 1,
-        idempotencyKey: input.idempotencyKey,
-        payloadHash,
-        action,
-        resultingState: next,
-      });
-    } catch (error) {
-      if (error instanceof BuffettStoreError && error.kind === "REVISION_CONFLICT") {
-        // CAS 竞态：另一并发动作先提交。重读当前状态并经内核幂等重放裁决。
-        let fresh: StoredBuffettWorkflowRun | null = null;
-        try {
-          fresh = await input.store.getRun(input.ownerId, input.runId);
-        } catch (rereadError) {
-          wrapStoreError(rereadError);
-        }
-        if (!fresh) {
-          throw new BuffettServiceError("RUN_NOT_FOUND", "workflow run 不存在");
-        }
-        let replayed: BuffettRunState;
-        try {
-          replayed = applyBuffettTransition(fresh.state, action, {
-            expectedRevision: input.expectedRevision,
-            idempotencyKey: input.idempotencyKey,
-          });
-        } catch (replayError) {
-          if (replayError instanceof BuffettFlowError) {
-            throw new BuffettServiceError(
-              coreToServiceCode(replayError.code),
-              replayError.message,
-              replayError.code,
-            );
-          }
-          throw replayError;
-        }
-        return {
-          state: replayed,
-          runId: fresh.id,
-          revision: replayed.revision,
-          deduplicated: true,
-        };
-      }
-      if (error instanceof BuffettStoreError && error.kind === "IDEMPOTENCY_CONFLICT") {
-        throw new BuffettServiceError(
-          "TRANSITION_IDEMPOTENCY_CONFLICT",
-          "idempotencyKey 已用于不同的动作载荷",
-        );
-      }
-      wrapStoreError(error);
-    }
-    requireStoredState(stored, next, "transition");
-    return {
-      state: stored.state,
-      runId: stored.id,
-      revision: stored.revision,
-      deduplicated: false,
-    };
-  };
-
-  // 重放路径：内核已从当前状态取回精确先前结果（revision <= 当前）。
-  // 此时无需写库（transition 行已存在）；直接返回去重结果。
-  if (next.revision <= run.revision) {
-    return {
-      state: next,
+  let commit: BuffettTransitionCommit;
+  try {
+    commit = await input.store.applyTransition({
+      ownerId: input.ownerId,
       runId: run.id,
-      revision: next.revision,
-      deduplicated: true,
-    };
+      expectedRevision: run.revision,
+      nextRevision: run.revision + 1,
+      idempotencyKey: input.idempotencyKey,
+      payloadHash,
+      action,
+      resultingState: next,
+    });
+  } catch (error) {
+    // RPC 在锁前与锁后各做一次幂等键裁决：REVISION_CONFLICT 只可能是
+    // 同 expectedRevision 下不同 key 的 CAS 落败（或跨 owner not-found 之外的
+    // 真实冲突）—— 无需也不再重读 workflow_runs。
+    if (error instanceof BuffettStoreError && error.kind === "REVISION_CONFLICT") {
+      throw new BuffettServiceError(
+        "WORKFLOW_REVISION_CONFLICT",
+        "并发转移已先提交（CAS 落败），状态未变更",
+      );
+    }
+    if (error instanceof BuffettStoreError && error.kind === "IDEMPOTENCY_CONFLICT") {
+      throw new BuffettServiceError(
+        "TRANSITION_IDEMPOTENCY_CONFLICT",
+        "idempotencyKey 已用于不同的动作载荷",
+      );
+    }
+    wrapStoreError(error);
   }
-  return commit();
+
+  // 不可变提交结果与内核计算的精确一致性审计（重放与首次同一条款）。
+  if (
+    commit.runId !== run.id ||
+    commit.revision !== commit.resultingState.revision ||
+    canonicalJson(commit.resultingState) !== canonicalJson(next)
+  ) {
+    throw new BuffettServiceError(
+      "STATE_INCONSISTENT",
+      "转移提交结果与内核结果不一致（transition）",
+    );
+  }
+  if (!commit.deduplicated && commit.revision !== run.revision + 1) {
+    throw new BuffettServiceError(
+      "STATE_INCONSISTENT",
+      "首次提交 revision 必须恰为 expectedRevision + 1（transition）",
+    );
+  }
+  return {
+    state: commit.resultingState,
+    runId: commit.runId,
+    revision: commit.revision,
+    deduplicated: commit.deduplicated,
+  };
 }

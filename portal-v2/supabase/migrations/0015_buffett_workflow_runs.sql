@@ -181,20 +181,35 @@ grant execute on function create_buffett_workflow_run(uuid, uuid, text, text, te
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 3b. transition_buffett_workflow_run — service-role-only atomic CAS transition.
+--     Returns an EXPLICIT TYPED IMMUTABLE result set
+--     (run_id, resulting_state, revision, deduplicated) so the adapter consumes
+--     the RPC output directly and never re-reads workflow_runs after it:
+--       * exact same-key/same-payload replay returns the stored immutable
+--         workflow_transitions.resulting_state with deduplicated = true,
+--         even with a stale expectedRevision;
+--       * a different payload under the same key raises
+--         IDEMPOTENCY_CONFLICT (23505) BEFORE any revision conflict;
+--       * first success returns the inserted immutable state with
+--         deduplicated = false.
 --     ORDERING (security- and race-critical):
 --       1. service_role guard, active owner guard, nonnegative revisions;
---       2. resolve the same transition idempotency key FIRST and return the
---          stored result even when expectedRevision is stale; a different
---          payload hash under the same key raises IDEMPOTENCY_CONFLICT (23505)
---          — payload conflict takes precedence over revision conflict;
+--       2. PRE-LOCK idempotency resolution: same (owner, run, key) row is
+--          selected from workflow_transitions and replayed or payload-conflicted
+--          before any lock or revision check;
 --       3. lock the OWNER-scoped run row FOR UPDATE (a run id from another
 --          owner is indistinguishable from a missing run);
---       4. CAS: current revision must equal expectedRevision, else
---          WORKFLOW_REVISION_CONFLICT (40001);
---       5. nextRevision must equal expectedRevision + 1 and the resulting
+--       4. POST-LOCK idempotency RE-resolution: a same-key competitor can
+--          commit while this transaction waited on the lock — the second
+--          resolution must return the exact replay (deduplicated = true) or
+--          raise the payload conflict BEFORE CAS;
+--       5. CAS: current revision must equal expectedRevision, else
+--          WORKFLOW_REVISION_CONFLICT (40001) — two distinct keys at the same
+--          expected revision yield exactly one success and one conflict;
+--       6. nextRevision must equal expectedRevision + 1 and the resulting
 --          state must carry the run id and nextRevision identity;
---       6. atomically update workflow_runs and append workflow_transitions;
---          postcondition guards verify both rows afterwards.
+--       7. atomically update workflow_runs and append workflow_transitions;
+--          postcondition guards verify both rows afterwards, then the inserted
+--          immutable state is returned with deduplicated = false.
 -- ─────────────────────────────────────────────────────────────────────────────
 create or replace function transition_buffett_workflow_run(
   p_user_id          uuid,
@@ -205,9 +220,17 @@ create or replace function transition_buffett_workflow_run(
   p_payload_hash      text,
   p_action            jsonb,
   p_resulting_state   jsonb
-) returns uuid language plpgsql security definer set search_path = '' as $$
+) returns table (
+  run_id          uuid,
+  resulting_state jsonb,
+  revision        bigint,
+  deduplicated    boolean
+) language plpgsql security definer set search_path = '' as $$
 declare
   v_current_revision bigint;
+  v_replay_state     jsonb;
+  v_replay_revision  bigint;
+  v_replay_hash      text;
 begin
   if auth.role() is distinct from 'service_role' then
     raise exception 'transition_buffett_workflow_run requires service_role' using errcode = '42501';
@@ -225,44 +248,61 @@ begin
     raise exception 'transition_buffett_workflow_run: p_idempotency_key is required' using errcode = '22023';
   end if;
 
-  -- (2) Idempotency resolution FIRST, before any lock or revision check.
-  if exists (
-    select 1 from public.workflow_transitions t
-     join public.workflow_runs r on r.id = t.run_id
-    where t.run_id = p_run_id
-      and t.idempotency_key = p_idempotency_key
-      and r.user_id = p_user_id
-      and r.workflow_id = 'buffett-system-flow'
-  ) then
-    if not exists (
-      select 1 from public.workflow_transitions t
-       where t.run_id = p_run_id and t.idempotency_key = p_idempotency_key
-         and t.payload_hash is not distinct from p_payload_hash
-    ) then
+  -- (2) PRE-LOCK idempotency resolution FIRST: select the immutable
+  -- transition row (owner-scoped) before any lock or revision check.
+  select t.resulting_state, t.revision, t.payload_hash
+    into v_replay_state, v_replay_revision, v_replay_hash
+    from public.workflow_transitions t
+    join public.workflow_runs r on r.id = t.run_id
+   where t.run_id = p_run_id
+     and t.idempotency_key = p_idempotency_key
+     and r.user_id = p_user_id
+     and r.workflow_id = 'buffett-system-flow';
+  if v_replay_state is not null then
+    if v_replay_hash is distinct from p_payload_hash then
       raise exception 'IDEMPOTENCY_CONFLICT: transition key already belongs to another payload'
         using errcode = '23505';
     end if;
-    -- Exact replay: stored same-payload result is returned even with a stale
-    -- expectedRevision. The service replays the core snapshot client-side.
-    return p_run_id;
+    -- Exact replay: the stored immutable resulting_state is returned even
+    -- with a stale expectedRevision (payload conflict beats revision conflict).
+    return query select p_run_id, v_replay_state, v_replay_revision, true;
+    return;
   end if;
 
   -- (3) Owner-scoped row lock. Cross-owner run ids fall through to NOT_FOUND —
   -- indistinguishable from a missing run (owner-only not-found semantics).
-  select revision into v_current_revision from public.workflow_runs
-   where id = p_run_id and user_id = p_user_id and workflow_id = 'buffett-system-flow'
+  select r.revision into v_current_revision from public.workflow_runs r
+   where r.id = p_run_id and r.user_id = p_user_id and r.workflow_id = 'buffett-system-flow'
    for update;
   if v_current_revision is null then
     raise exception 'WORKFLOW_RUN_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  -- (4) CAS on expected revision.
+  -- (4) POST-LOCK idempotency RE-resolution (lock-window race): a same-key
+  -- competitor can commit while this transaction waited on the FOR UPDATE
+  -- lock. The second resolution must return the exact immutable replay or
+  -- raise the payload conflict BEFORE CAS.
+  select t.resulting_state, t.revision, t.payload_hash
+    into v_replay_state, v_replay_revision, v_replay_hash
+    from public.workflow_transitions t
+   where t.run_id = p_run_id
+     and t.idempotency_key = p_idempotency_key;
+  if v_replay_state is not null then
+    if v_replay_hash is distinct from p_payload_hash then
+      raise exception 'IDEMPOTENCY_CONFLICT: transition key already belongs to another payload'
+        using errcode = '23505';
+    end if;
+    return query select p_run_id, v_replay_state, v_replay_revision, true;
+    return;
+  end if;
+
+  -- (5) CAS on expected revision.
   if v_current_revision is distinct from p_expected_revision then
     raise exception 'WORKFLOW_REVISION_CONFLICT: expected %, current %', p_expected_revision, v_current_revision
       using errcode = '40001';
   end if;
 
-  -- (5) Linear revision progression + state identity consistency.
+  -- (6) Linear revision progression + state identity consistency.
   if p_next_revision <> p_expected_revision + 1 then
     raise exception '0015 postcondition guard: nextRevision must equal expectedRevision + 1'
       using errcode = '22023';
@@ -276,12 +316,12 @@ begin
       using errcode = '22023';
   end if;
 
-  -- (6) Atomic update + append.
-  update public.workflow_runs
+  -- (7) Atomic update + append.
+  update public.workflow_runs r
      set state = p_resulting_state,
          revision = p_next_revision,
          updated_at = now()
-   where id = p_run_id and user_id = p_user_id and revision = p_expected_revision;
+   where r.id = p_run_id and r.user_id = p_user_id and r.revision = p_expected_revision;
   if not found then
     raise exception 'WORKFLOW_REVISION_CONFLICT: CAS update lost the race' using errcode = '40001';
   end if;
@@ -295,20 +335,22 @@ begin
   on conflict (run_id, idempotency_key) do nothing;
 
   if not exists (
-    select 1 from public.workflow_transitions
-     where run_id = p_run_id and revision = p_next_revision and idempotency_key = p_idempotency_key
+    select 1 from public.workflow_transitions t2
+     where t2.run_id = p_run_id and t2.revision = p_next_revision
+       and t2.idempotency_key = p_idempotency_key
   ) then
     raise exception '0015 postcondition guard: transition row missing after insert';
   end if;
   if not exists (
-    select 1 from public.workflow_runs
-     where id = p_run_id and user_id = p_user_id and revision = p_next_revision
-       and state is not distinct from p_resulting_state
+    select 1 from public.workflow_runs r3
+     where r3.id = p_run_id and r3.user_id = p_user_id and r3.revision = p_next_revision
+       and r3.state is not distinct from p_resulting_state
   ) then
     raise exception '0015 postcondition guard: run state/revision mismatch after transition';
   end if;
 
-  return p_run_id;
+  -- First success: the inserted immutable state is the RPC result.
+  return query select p_run_id, p_resulting_state, p_next_revision, false;
 end $$;
 
 revoke execute on function transition_buffett_workflow_run(uuid, uuid, bigint, bigint, text, text, jsonb, jsonb) from public;
@@ -323,4 +365,4 @@ comment on table workflow_transitions is
 comment on function create_buffett_workflow_run(uuid, uuid, text, text, text, jsonb, jsonb) is
   'Service-role-only atomic idempotent create for the accepted Buffett core.';
 comment on function transition_buffett_workflow_run(uuid, uuid, bigint, bigint, text, text, jsonb, jsonb) is
-  'Service-role-only atomic CAS transition: idempotency-key resolution first, then FOR UPDATE lock, revision CAS, atomic state update + transition append.';
+  'Service-role-only atomic CAS transition returning a typed immutable result (run_id, resulting_state, revision, deduplicated): pre-lock idempotency resolution, FOR UPDATE lock, post-lock idempotency re-resolution (lock-window race), revision CAS, atomic state update + transition append. Same-key/same-payload replay returns the stored immutable resulting_state with deduplicated=true even with a stale expectedRevision; same-key/different-payload raises IDEMPOTENCY_CONFLICT before any revision conflict.';
