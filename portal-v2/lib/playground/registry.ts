@@ -10,6 +10,7 @@
  */
 import { getModel } from "@/lib/engine/registry";
 import { getActiveRelease } from "@/lib/engine/versions";
+import { BUFFETT_PLAYGROUND_VERSION } from "./buffett-workflow-version";
 import type { ModelDefinition } from "@/lib/engine/types";
 import type { VersionTuple } from "./types";
 
@@ -71,13 +72,9 @@ export const PLAYGROUNDS: readonly PlaygroundDefinition[] = [
     skillId: BUFFETT_SYSTEM_FLOW_SKILL_ID,
     route: "/playground/buffett-system-flow",
     workflowId: "buffett-system-flow",
-    version: {
-      skillVersion: "0.1.0",
-      engineVersion: "0.0.0",
-      inputSchemaVersion: "1.0.0",
-      outputSchemaVersion: "1.0.0",
-      releaseDigest: "",
-    },
+    // WP-2D：采用已验收内核版本元组（见 ./buffett-workflow-version；与内核
+    // BUFFETT_WORKFLOW_VERSION 逐位相等，消除 0.0.0/空 digest 占位）。
+    version: BUFFETT_PLAYGROUND_VERSION,
   },
   {
     kind: "model",

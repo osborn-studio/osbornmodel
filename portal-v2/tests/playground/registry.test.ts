@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { MODELS } from "@/lib/engine/registry";
 import {
+  BUFFETT_WORKFLOW_VERSION,
+  computeBuffettReleaseDigest,
+} from "@/lib/workflows/buffett-system-flow/definition";
+import {
   BUFFETT_SYSTEM_FLOW_SKILL_ID,
   PLAYGROUNDS,
   getPlayground,
@@ -64,6 +68,18 @@ describe("WP-10 playground registry", () => {
     for (const def of listPlaygrounds()) {
       if (def.kind === "workflow") expect(MODELS[def.skillId]).toBeUndefined();
     }
+  });
+
+  it("Buffett Flow registers the accepted BUFFETT_WORKFLOW_VERSION (0.1.0 + canonical digest)", () => {
+    const buffett = getPlayground(BUFFETT_SYSTEM_FLOW_SKILL_ID)!;
+    expect(buffett.version.skillVersion).toBe("0.1.0");
+    expect(buffett.version.engineVersion).toBe("0.1.0");
+    expect(buffett.version.inputSchemaVersion).toBe("1.0.0");
+    expect(buffett.version.outputSchemaVersion).toBe("1.0.0");
+    // 占位 0.0.0/空 digest 已消除：digest 为规范清单的确定性 sha256 且可独立重算。
+    expect(buffett.version.releaseDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(buffett.version).toEqual(BUFFETT_WORKFLOW_VERSION);
+    expect(buffett.version.releaseDigest).toBe(computeBuffettReleaseDigest());
   });
 
   it("existing /models/blth-dcf route and model id are preserved unchanged", () => {

@@ -20,6 +20,36 @@ export function serverBuffettWorkflowStore(): SupabaseBuffettWorkflowStore {
   return new SupabaseBuffettWorkflowStore(supabaseAdmin());
 }
 
+// ─── 原子限流（WP-2D：复用 consume_run_api_rate_limit RPC，专用独立阈值） ────
+
+const BUFFETT_RATE_LIMITS = {
+  create: { action: "submit", limit: 10, windowSeconds: 60 },
+  detail: { action: "detail", limit: 120, windowSeconds: 60 },
+  transition: { action: "replay", limit: 30, windowSeconds: 60 },
+} as const;
+
+export type BuffettRateAction = keyof typeof BUFFETT_RATE_LIMITS;
+
+/**
+ * 服务端原子限流：复用 migration 0009 的 consume_run_api_rate_limit（受保护
+ * SQL 的动作白名单为 submit/list/detail/replay），但使用 Buffett 专用的
+ * limit/window 边界。计数器不可用即抛错（路由 fail-closed 503）；false → 429。
+ */
+export async function consumeBuffettWorkflowRateLimit(
+  userId: string,
+  action: BuffettRateAction,
+): Promise<boolean> {
+  const bound = BUFFETT_RATE_LIMITS[action];
+  const { data, error } = await supabaseAdmin().rpc("consume_run_api_rate_limit", {
+    p_user_id: userId,
+    p_action: bound.action,
+    p_limit: bound.limit,
+    p_window_seconds: bound.windowSeconds,
+  });
+  if (error || typeof data !== "boolean") throw new Error("buffett rate limit unavailable");
+  return data;
+}
+
 export interface BuffettOwnerContext {
   /** 服务端会话派生（requireUser）；不接受载荷提供的 owner。 */
   userId: string;
