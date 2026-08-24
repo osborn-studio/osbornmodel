@@ -1,0 +1,91 @@
+{
+  "schema": "osborn.cxmt-double-band.characterization.v1",
+  "fixture_kind": "source-workbook-golden",
+  "source": {
+    "files": [
+      { "file": "cxmt-financial-model-v7.4.xlsx", "sha256": "56077620224279fb9e398368f5253401cc02de07e866ec259a9603317230968f" },
+      { "file": "cxmt-assumption-logic-v2.1.docx", "sha256": "0864570995d8c6919e86acba0640ccc0b60e749d9dcfa41eb13289adae498584" }
+    ],
+    "canonical_location": "skills/equity/auditable-valuation-workbench/assets/source/",
+    "sheet_lineage": {
+      "cycle_fcff": "DCF_Valuation!B4:K4 (from Cash_Flow_Forecast!B15:K15)",
+      "cycle_terminal_fcff": "DCF_Valuation!B10",
+      "cycle_bridge": "DCF_Valuation!B9,B12,B13,B16,B18,B20",
+      "paradigm_revenue": "Paradigm_Band!B5:K5",
+      "paradigm_gross_margin": "Paradigm_Band!B6:K6",
+      "paradigm_net_income": "Paradigm_Band!S4:AB4",
+      "paradigm_da_capex": "Paradigm_Band!S5:AB6",
+      "paradigm_wc": "Paradigm_Band!S7:AB7",
+      "paradigm_fcff": "Paradigm_Band!S8:AB8",
+      "paradigm_bridge": "Paradigm_Band!S11,S26,S12,S13,S14,S16,S18",
+      "checks": "Checks!B3:L15"
+    },
+    "extraction_script": "scripts/characterize-cxmt.mjs",
+    "extraction_version": "1.0.0"
+  },
+  "normalized_inputs": {
+    "currency": "CNY",
+    "unit_flow": "亿元",
+    "unit_shares": "亿股",
+    "unit_per_share": "元/股",
+    "periods": ["FY2026E", "FY2027E", "FY2028E", "FY2029E", "FY2030E", "FY2031E", "FY2032E", "FY2033E", "FY2034E", "FY2035E"],
+    "discount_convention": "mid-year",
+    "shared": {
+      "wacc": 0.167512,
+      "g": 0.025,
+      "netDebt": 944.79,
+      "shares": 668.81,
+      "currentPrice": 52.95
+    },
+    "cycle": {
+      "fcff": [-348.222, 1211.197693926, 2637.11361186762, 3929.48751202347, 2999.70698083883, 1796.75268758602, 1420.50691141046, 2198.45769543685, 3310.08935507719, 4512.49007007994],
+      "terminalNormalizedFcff": 2273.66463853848
+    },
+    "paradigm": {
+      "revenue": [2798.25768, 3956.856500986667, 5949.922288128001, 5637.181441052159, 6580.494356099999, 7594.790283755999, 9153.939664674872, 11234.48552963611, 13242.22985926409, 15495.31579277204],
+      "grossMargin": [0.7494512370997942, 0.7949281203911078, 0.8342707766171102, 0.8206763414357436, 0.8522907326713268, 0.8728138679397097, 0.8786194752530669, 0.8871480499346848, 0.8924531581813862, 0.8992847631586853],
+      "opexRatio": 0.19,
+      "tax": [0, 0, 0.05, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12, 0.12],
+      "da": [320, 360, 400, 420, 430, 440, 450, 440, 420, 400],
+      "capex": [400, 300, 280, 300, 320, 350, 380, 350, 320, 320],
+      "wcRatio": 0.039,
+      "terminalGrossMargin": 0.85,
+      "minorityInterestRatio": 0.5
+    }
+  },
+  "expected_outputs": {
+    "cycle": {
+      "sumPvFcff": 10105.052302732,
+      "terminalValue": 16353.0527569744,
+      "pvTerminal": 3475.24404063757,
+      "enterpriseValue": 13580.2963433696,
+      "equityValue": 12635.5063433696,
+      "perShare": 18.8925200630516,
+      "terminalShareOfEv": 0.255903402456628
+    },
+    "paradigm": {
+      "netIncome": [1698.6977208, 2547.7873657992, 3819.6797187145, 3297.62766718198, 3997.73477702808, 4725.03592866128, 5732.92898498025, 7104.22949544462, 8423.92019568344, 9932.65515276791],
+      "fcff": [1509.56567128, 2453.46996226072, 3707.6327494775, 3197.77759098095, 3851.09549714018, 4518.83910759479, 5445.92533805793, 6756.08455978881, 8007.47323117215, 9408.3378368498],
+      "sumPvFcff": 19976.9512071327,
+      "terminalAdjustment": -672.04101264591,
+      "terminalValue": 62834.7384417382,
+      "pvTerminal": 13353.2285108993,
+      "enterpriseValue": 33330.179718032,
+      "equityValue": 16192.694859016,
+      "perShare": 24.2112032700109
+    },
+    "band": { "rule": "ordered-envelope-v1", "lower": 18.8925200630516, "upper": 24.2112032700109 }
+  },
+  "tolerance": { "absolute": 1e-6, "source_anchor_absolute": 1e-4 },
+  "forbidden_stale_anchors": [16.3, 24.01, 33.16],
+  "source_checks": [
+    { "id": "source.cxmt_main_bs_balance", "scope": "source", "severity": "warning", "status": "fail", "blocking": false, "observed": { "aggregate_check_cell": "Checks!B15", "aggregate_passed": false, "forecast_years": 10, "first_forecast_delta": 45418.792262375, "paradigm_simplified_identity_passed": true } },
+    { "id": "source.wacc_reasonability_band", "scope": "source", "severity": "warning", "status": "fail", "blocking": false, "observed": "WACC 16.7512% outside the workbook's own 10%-13% band (Checks!B20 = FALSE)" },
+    { "id": "source.paradigm_status", "scope": "source", "severity": "info", "status": "pass", "blocking": false, "observed": "INITIAL; confirmation rule: 2027 ASP decline < 30% and long-term-contract share > 50%" }
+  ],
+  "known_limits": [
+    "Reproducing cached anchors validates the port, not the economic assumptions.",
+    "Historical anchors 16.30 / 24.01 / 33.16 belong to earlier formula versions and must never mix with this band.",
+    "Nike inputs are a separate USD SOTP case and never feed this CNY model."
+  ]
+}

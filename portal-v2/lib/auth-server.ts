@@ -4,6 +4,7 @@
 import { supabaseServer } from "./supabase/server";
 import {
   resolveEffectiveAccess,
+  resolveModelAccess,
   type AccessGrant,
   type AccessSubject,
   type AccountStatus,
@@ -108,6 +109,22 @@ export async function assertEntitled(kind: string, id: string): Promise<AccessUs
 /** 技能能力守卫：检查 skill:<capability> grant（ADR-006 六能力）。 */
 export async function assertSkill(capability: string): Promise<AccessUser> {
   return assertEntitled("skill", capability);
+}
+
+/**
+ * WP-23 复审修复：模型资源 Skill-first 授权（skill grant 优先，兼容直接/遗留
+ * model grant，见 lib/access/authz.resolveModelAccess）。与 assertEntitled 同一
+ * 错误面（401/403 AccessError），供 compute/runs API 共用。
+ */
+export async function assertModelAccess(modelId: string): Promise<AccessUser> {
+  const client = await supabaseServer();
+  const user = await resolveUserWith(client);
+  if (!user) throw new AccessError(401, "未授权，请先登录");
+  const { grants, memberships } = await fetchAccessContext(client);
+  if (!resolveModelAccess(grants, toSubject(user), modelId, memberships)) {
+    throw new AccessError(403, `该资源需要更高权限（model:${modelId}）`);
+  }
+  return user;
 }
 
 // page-guard 复用的取数（避免它直接读表 / 重造引擎）。

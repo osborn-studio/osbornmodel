@@ -70,6 +70,15 @@ async function savedRun(overrides: Partial<RunDetail> = {}): Promise<RunDetail> 
     errorCode: null,
     errorStage: null,
     safeErrorMessage: null,
+    skillId: null,
+    runtimeKind: "model",
+    parentRunId: null,
+    context: null,
+    versionTuple: null,
+    checks: [],
+    warnings: [],
+    sourceReferences: [],
+    workflowRevision: null,
     ...overrides,
   };
 }

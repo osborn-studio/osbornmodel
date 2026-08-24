@@ -8,12 +8,15 @@ import { join, resolve, relative } from "node:path";
 //   - lib/supabase/admin.ts  —— 定义 supabaseAdmin 本身；
 //   - lib/access/policy-service.ts —— access/grant 事务边界；
 //   - lib/runs/server.ts —— model-run store 的唯一 composition boundary。
+//   - lib/workflows/buffett-system-flow/server.ts —— Buffett workflow 持久化
+//     的唯一 composition boundary（WP-2B；写走 service-role RPC，读按 owner）。
 const PORTAL = resolve(__dirname, "..", "..");
 const ROOTS = ["lib", "app"].map((d) => resolve(PORTAL, d));
 const ALLOW = new Set([
   "lib/supabase/admin.ts",
   "lib/access/policy-service.ts",
   "lib/runs/server.ts",
+  "lib/workflows/buffett-system-flow/server.ts",
 ]);
 
 function walk(dir: string): string[] {

@@ -6,6 +6,7 @@ vi.mock("@/lib/auth-server", async (o) => {
   return {
     ...a,
     assertEntitled: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
+    assertModelAccess: vi.fn(async () => ({ id: "u1", tier: "pro", role: "user" })),
   };
 });
 vi.mock("@/lib/runs/server", () => ({
@@ -23,6 +24,8 @@ import { validateInputs } from "@/lib/engine/validate";
 import { executeDurableRun } from "@/lib/runs/service";
 import { consumeRunRateLimit } from "@/lib/runs/server";
 
+// WP-29 起全部 registry 模型（含 cxmt-double-band）都有 active 发布行，
+// 统一参与「modelVersion=活跃版本」断言。
 const IDS = Object.keys(MODELS);
 
 function post(modelId: string, inputs: Record<string, unknown>) {
@@ -68,6 +71,22 @@ describe("AC-04 compute response — modelVersion 附加，result 字节不变",
     const res = await post("income-hold", {});
     const json = (await res.json()) as { result: unknown };
     expect(json.result).toMatchSnapshot();
+  });
+
+  it("cxmt-double-band（1.0.0 已发布）：modelVersion=1.0.0，result 与直算逐字节一致且复现锚点", async () => {
+    // WP-29：发布行已登记 → modelVersion 来自 registry（active release 单一来源）；
+    // compute 路由（非持久化）照常可用，适配器默认值复现黄金锚点。
+    const res = await post("cxmt-double-band", {});
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { result: { outputs: Record<string, number> }; modelVersion: string | null };
+    expect(json.modelVersion).toBe("1.0.0");
+    expect(json.result.outputs.cyclePerShare).toBeCloseTo(18.8925200630516, 12);
+    expect(json.result.outputs.paradigmPerShare).toBeCloseTo(24.2112032700109, 12);
+    const model = getModel("cxmt-double-band")!;
+    const v = validateInputs(model, {});
+    expect(v.ok).toBe(true);
+    const direct = model.compute((v as { ok: true; data: any }).data);
+    expect(json.result).toEqual(JSON.parse(JSON.stringify(direct)));
   });
 
   it("feature enabled: legacy compute becomes a fail-closed durable-run adapter", async () => {

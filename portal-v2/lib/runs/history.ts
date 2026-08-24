@@ -1,7 +1,7 @@
 import type { ComputeResult, Inputs } from "@/lib/engine/types";
 import { canonicalDigest } from "@/lib/engine/digest";
 import { getModel } from "@/lib/engine/registry";
-import { getRelease, resolveModule } from "@/lib/engine/versions";
+import { getFrozenResultAdapter, getRelease, resolveModule } from "@/lib/engine/versions";
 import type {
   ProvenanceStatus,
   ReplayDiffEntry,
@@ -54,6 +54,22 @@ export interface RunDetail extends RunListItem {
   errorCode: string | null;
   errorStage: string | null;
   safeErrorMessage: string | null;
+  /**
+   * WP-12 持久化、WP-13 修复映射的 skill 审计元数据。
+   * 迁移前的旧 run 保持 null / "model" / [] 等安全默认值。
+   */
+  skillId: string | null;
+  runtimeKind: "model" | "workflow";
+  parentRunId: string | null;
+  context: Record<string, unknown> | null;
+  versionTuple: Record<string, unknown> | null;
+  checks: unknown[];
+  warnings: unknown[];
+  sourceReferences: unknown[];
+  workflowRevision: number | null;
+  /** WP-2E Buffett 工作流 handoff 派生列（migration 0016）；旧 run 为 null。 */
+  parentWorkflowRunId?: string | null;
+  workflowChildRunId?: string | null;
 }
 
 export type HistoryErrorCode =
@@ -230,7 +246,21 @@ export async function replayRun(input: {
   }
 
   const model = getModel(original.modelId);
-  if (!model || model.version !== original.modelVersion || resolution.status !== "live") {
+  if (!model) {
+    throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
+  }
+  // Fix-1（复审修复）：replay 按存储版本路由。active 版本 → live 引擎直算；
+  // 冻结版本 → 冻结重放器：blth-dcf@1.0.0 为 live 计算 + legacy 形状投影，
+  // valuation-model-core@0.9.0 为自包含冻结快照逐位重算（0.10.0 活引擎的结果
+  // 形状/数值均不同，绝不冒充旧版本）。两种路径都比对 outputHash。
+  const frozenAdapter =
+    resolution.status === "frozen"
+      ? getFrozenResultAdapter(original.modelId, original.modelVersion)
+      : undefined;
+  if (resolution.status === "live" && model.version !== original.modelVersion) {
+    throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
+  }
+  if (resolution.status === "frozen" && !frozenAdapter) {
     throw new HistoryError("ARTIFACT_UNAVAILABLE", 409, "模型制品不可用", false);
   }
 
@@ -238,7 +268,9 @@ export async function replayRun(input: {
   try {
     // The registry engines are pure and receive only the retained effective input.
     // No URL, provider, client or fetch capability is passed into this boundary.
-    result = model.compute(original.effectiveInput);
+    result = frozenAdapter
+      ? frozenAdapter(original.effectiveInput, (i) => model.compute(i))
+      : model.compute(original.effectiveInput);
   } catch {
     throw new HistoryError("RUN_NOT_REPLAYABLE", 500, "重放计算失败", false);
   }

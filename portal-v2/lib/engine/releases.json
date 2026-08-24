@@ -10,7 +10,7 @@
     {
       "modelId": "blth-dcf",
       "version": "1.0.0",
-      "status": "active",
+      "status": "retired",
       "supersedes": null,
       "verificationMaturity": {
         "excel_verified": 3,
@@ -25,6 +25,25 @@
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Excel-golden revenue engine (±5% vs v6.38.xlsx); DCF valuation outputs invariant-only."
+    },
+    {
+      "modelId": "blth-dcf",
+      "version": "1.1.0",
+      "status": "active",
+      "supersedes": "1.0.0",
+      "verificationMaturity": {
+        "excel_verified": 3,
+        "characterization": 0,
+        "invariant_only": 5,
+        "uncovered": 3
+      },
+      "inputSchemaVersion": "1.0.0",
+      "outputSchemaVersion": "1.0.0",
+      "engineArtifactDigest": "sha256:b7bc1b205a3444c21e3f08ff106158608b63d4409970af39628d8cafd7621b80",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
+      "releasedAt": "2026-08-20",
+      "changelog": "Review-fix hardening release (WP-28 remediation). Additive audit layer on top of 1.0.0: cross-field validation with typed error codes (WACC_NOT_GREATER_THAN_G / SHARES_NOT_POSITIVE), layered source/engine/run AuditChecks, lineage-aware source golden anchor (default-baseline only; not-run on scenario overrides), five-indication contribution evidence, terminal-share warning. Numeric outputs are byte-identical to 1.0.0 goldens; results additionally carry checks/structuredWarnings/contributions/sources. 1.0.0 remains immutable and replayable via the frozen legacy result-shape projection (replay routes by stored version)."
     },
     {
       "modelId": "msm",
@@ -101,6 +120,63 @@
       "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
       "releasedAt": "2026-07-12",
       "changelog": "Initial versioned release (PROVISIONAL value — pending owner B1). Activated at 0.9.0 on a characterization suite (NOT Excel-verified, ADR-004) covering all 10 outputs — the activation floor for a 0.9.x model."
+    },
+    {
+      "modelId": "valuation-model-core",
+      "version": "0.9.0",
+      "status": "retired",
+      "supersedes": null,
+      "verificationMaturity": {
+        "excel_verified": 0,
+        "characterization": 11,
+        "invariant_only": 0,
+        "uncovered": 0
+      },
+      "inputSchemaVersion": "1.0.0",
+      "outputSchemaVersion": "1.0.0",
+      "engineArtifactDigest": "sha256:aec892a2c5fb22b621e455d2578d5bd7f72be7b1a4175133db2589003256545b",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "8a93e3afc9fcf5098e223f7e41d6a1fc8d1ea10f",
+      "releasedAt": "2026-08-20",
+      "changelog": "Initial characterization release (0.9.0): generic FCFF DCF engine abstracted from valuation-workbench generic-dcf seven-sheet template. Assumption-driven and statement-FCFF input modes, mid-year discounting + Gordon terminal, EV→equity→per-share, constructive balance/cash-bridge deltas (0 by construction), WACC>g and finite-input rejection. Source workbook balance-sheet check failure surfaced as a non-blocking warning only. NOT Excel-verified (ADR-004)."
+    },
+    {
+      "modelId": "valuation-model-core",
+      "version": "0.10.0",
+      "status": "active",
+      "supersedes": "0.9.0",
+      "verificationMaturity": {
+        "excel_verified": 0,
+        "characterization": 9,
+        "invariant_only": 4,
+        "uncovered": 0
+      },
+      "inputSchemaVersion": "1.1.0",
+      "outputSchemaVersion": "1.1.0",
+      "engineArtifactDigest": "sha256:42a5cc184a1694b017fb5726791b9dda38d3919839a84aa465ecacee3b264a39",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "4dfb1a21d7c4601d4a047c82b50d2cc0dc30a3a9",
+      "releasedAt": "2026-08-20",
+      "changelog": "Genuine three-statement release (0.10.0, WP-23 second repair): engine-side explicit balance-sheet / cash-flow roll-forward (working capital, PP&E roll-forward, retained earnings, cash, explicit revolver draw / no sweep), opening balances validated fail-closed, engine.bs_balance and engine.cash_bridge independently computed from both sides. Statement mode now accepts six explicit statement component series (first-class Core-local text-series field contract, shared engine types unchanged; FCFF/revenue/EBIT/D&A/CapEx/ΔWC) with internal FCFF consistency validation and delivers the same truthful schedules — the 0.9.0 'statement scope limited' caveat no longer applies. WACC×g sensitivity is part of the versioned output (clamped to declared bounds, null cells where WACC≤g). Assumption-mode default DCF numbers are economically equivalent to 0.9.0 (EV/equity/perShare byte-identical on the default vector). New input/output schema versions 1.1.0. 0.9.0 remains registered/retired and byte-for-byte replayable via frozen-0.9.0.ts. NOT Excel-verified (ADR-004)."
+    },
+    {
+      "modelId": "cxmt-double-band",
+      "version": "1.0.0",
+      "status": "active",
+      "supersedes": null,
+      "verificationMaturity": {
+        "excel_verified": 0,
+        "characterization": 8,
+        "invariant_only": 2,
+        "uncovered": 0
+      },
+      "inputSchemaVersion": "1.0.0",
+      "outputSchemaVersion": "1.0.0",
+      "engineArtifactDigest": "sha256:9eae20d5bb2945077fe6ab5ce02950cb20675c79ade6c2f05ccb14ae4f980460",
+      "sharedEngineDigest": "sha256:6624fd7be42a3b1021a3aaa73dcca3c6e045825b0b5c4db40e58888dbe51ec0d",
+      "sourceCommitSha": "fa1c97de31488137555fe23a4c443789bfb8d806",
+      "releasedAt": "2026-08-21",
+      "changelog": "Initial versioned release (1.0.0, WP-29): publishes the independently accepted CXMT V7.4 double-band engine/adapter/UI at fa1c97d with zero behavior change. Cycle path (explicit FCFF + Gordon terminal) and paradigm path (revenue-driven FCFF with terminal gross-margin adjustment and minority-interest deduction) remain strictly independent with path-local WACC/g; aggregation is ordered-envelope-v1 only (no hidden weighted average). Characterization suite pins the source-workbook golden anchors (cycle 18.8925200630516, paradigm 24.2112032700109 CNY/share) and both paths' full EV→equity→per-share bridges (8 outputs); the two terminal-share-of-EV outputs are covered by construction invariants only (their pvTerminal/EV components are golden-anchored) and are counted conservatively as invariant_only. NOT Excel-verified (ADR-004). Skill equity.cxmt-double-band@0.1.0 / sourceModelVersion CXMT V7.4; input/output schema versions 1.0.0."
     }
   ],
   "version_decision": "Owner B1/Q5 decision 2026-07-12: blth-dcf=1.0.0 (Excel-golden revenue engine); msm, dc-idc, logistics-dev-core, income-hold=0.9.0 (conservative baseline per docs/evidence/2026-07-12-baseline). Versions represent the current reproducible baseline, NOT model maturity; promotion to 1.0.0 requires each model's golden coverage + acceptance."

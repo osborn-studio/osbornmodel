@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getModel, MODELS } from "@/lib/engine/registry";
+import { getActiveRelease } from "@/lib/engine/versions";
 import {
   RunServiceError,
   applyDefaults,
@@ -68,7 +69,9 @@ describe("run defaults + canonical request preparation", () => {
     expect(a.effectiveInput).toEqual(b.effectiveInput);
   });
 
-  it.each(Object.keys(MODELS))("%s: prepares every declared default and computes a finite canonical result", async (modelId) => {
+  // WP-27：预发布模型（无 active 发布行）在 prepareRun preflight 即被
+  // MODEL_VERSION_UNAVAILABLE 拒绝——durable 契约留给下一个 release 任务。
+  it.each(Object.keys(MODELS).filter((id) => getActiveRelease(id)))("%s: prepares every declared default and computes a finite canonical result", async (modelId) => {
     const model = getModel(modelId)!;
     const prepared = await prepareRun({ model, rawInputs: {}, idempotencyKey: IDEM });
     expect(Object.keys(prepared.effectiveInput)).toHaveLength(model.inputs.length);

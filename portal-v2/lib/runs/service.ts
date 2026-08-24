@@ -1,7 +1,8 @@
 import type { ComputeResult, Inputs, ModelDefinition } from "@/lib/engine/types";
 import { canonicalDigest } from "@/lib/engine/digest";
 import { getActiveRelease, type ReleaseRecord } from "@/lib/engine/versions";
-import { validateInputs } from "@/lib/engine/validate";
+import { validateInputsIncludingTextFields } from "@/lib/engine/text-fields";
+import { crossValidateModel } from "@/lib/engine/cross-field";
 
 export type RunStatus = "succeeded" | "failed";
 export type ProvenanceStatus = "complete" | "partial" | "not_applicable";
@@ -10,6 +11,25 @@ export interface ReplayDiffEntry {
   path: string;
   saved?: unknown;
   replayed?: unknown;
+}
+
+/**
+ * WP-12 附加的 Skill 运行元数据（migration 0010）。全部可选：不提供时
+ * 存储层写 null/默认值，旧行为与旧读取路径完全不变。
+ */
+export interface SkillRunMetadata {
+  skillId: string;
+  runtimeKind?: "model" | "workflow";
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
+  /** WP-2E：Buffett 工作流 handoff 派生列（migration 0016）；旧 run 为 null。 */
+  parentWorkflowRunId?: string | null;
+  workflowChildRunId?: string | null;
 }
 
 export interface StoredRun {
@@ -26,6 +46,19 @@ export interface StoredRun {
   replayUnavailableReason: string | null;
   errorCode: string | null;
   safeErrorMessage: string | null;
+  /** WP-12 skill-context 列；迁移前的旧 run 为 null/默认值。 */
+  skillId?: string | null;
+  runtimeKind?: "model" | "workflow";
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
+  /** WP-2E：Buffett 工作流 handoff 派生列（migration 0016）；旧 run 为 null。 */
+  parentWorkflowRunId?: string | null;
+  workflowChildRunId?: string | null;
 }
 
 export interface RecordRunInput {
@@ -59,6 +92,16 @@ export interface RecordRunInput {
   errorStage: string | null;
   safeErrorMessage: string | null;
   correlationId: string;
+  /** WP-12：可选 skill-context 字段（migration 0010）。 */
+  skillId?: string | null;
+  runtimeKind?: "model" | "workflow" | null;
+  parentRunId?: string | null;
+  context?: Record<string, unknown> | null;
+  versionTuple?: Record<string, unknown> | null;
+  checks?: unknown[];
+  warnings?: unknown[];
+  sourceReferences?: unknown[];
+  workflowRevision?: number | null;
 }
 
 export interface RunStore {
@@ -71,6 +114,8 @@ export type RunErrorCode =
   | "INVALID_REQUEST"
   | "IDEMPOTENCY_KEY_REQUIRED"
   | "INPUT_INVALID"
+  | "WACC_NOT_GREATER_THAN_G"
+  | "SHARES_NOT_POSITIVE"
   | "DATA_SNAPSHOTS_UNSUPPORTED"
   | "MODEL_VERSION_UNAVAILABLE"
   | "RUN_STORE_UNAVAILABLE"
@@ -130,6 +175,8 @@ export interface ExecuteRunInput {
   correlationId: string;
   store: RunStore;
   replayOfRunId?: string | null;
+  /** WP-12：由 playground/workflow 路由注入的 skill 运行元数据；缺省不影响现有模型。 */
+  skill?: SkillRunMetadata;
   telemetry?: (event: RunTelemetryEvent) => void;
 }
 
@@ -191,6 +238,12 @@ export async function prepareRun(input: {
   model: ModelDefinition;
   rawInputs: unknown;
   idempotencyKey: string;
+  /**
+   * WP-13 修复：请求级 skill 元数据参与幂等 requestHash，避免同一
+   * idempotencyKey 在不同 skill 请求间别名复用。缺省时哈希 payload 与
+   * 旧实现逐字节一致（legacy 兼容由 tests/runs/run-service-skill-metadata.test.ts 保证）。
+   */
+  skill?: SkillRunMetadata;
 }): Promise<PreparedRun> {
   const { model, rawInputs, idempotencyKey } = input;
   if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
@@ -213,10 +266,21 @@ export async function prepareRun(input: {
     );
   }
 
-  const validation = validateInputs(model, rawInputs);
+  const validation = validateInputsIncludingTextFields(model, rawInputs);
   if (!validation.ok) {
     throw new RunServiceError(
       "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined, validation.errors,
+    );
+  }
+  // WP-28：跨字段业务约束（如 blth-dcf 的 WACC>g）——有效但违反模型约束 → 422。
+  // Fix-5：透传模型声明的 typed error code（WACC_NOT_GREATER_THAN_G /
+  // SHARES_NOT_POSITIVE），不再一律折叠为 INPUT_INVALID；无专门 code 的违规仍为 INPUT_INVALID。
+  const crossErrors = crossValidateModel(model, validation.data);
+  if (crossErrors.length > 0) {
+    const typed = crossErrors.find((v) => v.code !== "INPUT_INVALID");
+    throw new RunServiceError(
+      typed?.code ?? "INPUT_INVALID", 422, "输入校验失败", "validation", false, undefined,
+      crossErrors.map((v) => v.message),
     );
   }
   const invalidDates = model.inputs
@@ -258,8 +322,25 @@ export async function prepareRun(input: {
   const snapshotSet: unknown[] = [];
   const provenance = { defaultsApplied, status: "not_applicable" };
 
+  // 请求级字段（不含 compute 派生的 checks/warnings/sources）；undefined 字段
+  // 省略，保证相同语义请求产生稳定哈希。
+  const skillIdentity = input.skill
+    ? {
+        skillId: input.skill.skillId,
+        runtimeKind: input.skill.runtimeKind,
+        parentRunId: input.skill.parentRunId ?? undefined,
+        context: input.skill.context ?? undefined,
+        versionTuple: input.skill.versionTuple ?? undefined,
+        workflowRevision: input.skill.workflowRevision ?? undefined,
+      }
+    : undefined;
+
   const [requestHash, inputHash, configHash, snapshotSetHash, provenanceHash] = await Promise.all([
-    canonicalDigest({ dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id }),
+    canonicalDigest(
+      skillIdentity === undefined
+        ? { dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id }
+        : { dataSnapshots: snapshotSet, inputs: submittedInput, modelId: model.id, skill: skillIdentity },
+    ),
     canonicalDigest(effectiveInput),
     canonicalDigest(effectiveConfig),
     canonicalDigest(snapshotSet),
@@ -296,6 +377,63 @@ function durationMs(started: number): number {
 function isIdempotencyConflict(error: unknown): boolean {
   if (!isPlainRecord(error)) return false;
   return error.code === "23505" || String(error.message ?? "").includes("IDEMPOTENCY_CONFLICT");
+}
+
+/** WP-12：把可选 skill 元数据展开进 record 输入；缺省字段保持 undefined。 */
+function skillFields(skill: SkillRunMetadata | undefined) {
+  if (!skill) return {};
+  return {
+    skillId: skill.skillId,
+    runtimeKind: skill.runtimeKind ?? null,
+    parentRunId: skill.parentRunId ?? null,
+    context: skill.context ?? null,
+    versionTuple: skill.versionTuple ?? null,
+    checks: skill.checks ?? [],
+    warnings: skill.warnings ?? [],
+    sourceReferences: skill.sourceReferences ?? [],
+    workflowRevision: skill.workflowRevision ?? null,
+  };
+}
+
+/**
+ * Fix-2（复审修复）：从计算结果自身携带的审计 envelope（WP-28 起 blth-dcf 的
+ * ComputeResult additive 字段）派生 checks / warnings / sourceReferences 与
+ * VersionTuple，写入 durable run 共享存储（migration 0010 列），供
+ * history / replay / 审计报告读取。数值全部来自已计算的 result，不重算。
+ *
+ * 仅当路由提供了 skill 身份（skillId 等）且结果携带审计字段时派生；
+ * 无审计字段的模型行为与 WP-12 完全一致（request 级元数据原样透传）。
+ */
+function withDerivedAuditMetadata(
+  skill: SkillRunMetadata | undefined,
+  release: ReleaseRecord,
+  result: ComputeResult,
+): SkillRunMetadata | undefined {
+  if (!skill) return undefined;
+  const envelope = result as ComputeResult & {
+    checks?: unknown;
+    structuredWarnings?: unknown;
+    sources?: unknown;
+  };
+  const derived = Array.isArray(envelope.checks)
+    || Array.isArray(envelope.structuredWarnings)
+    || Array.isArray(envelope.sources);
+  if (!derived) return skill;
+  const base = (skill.versionTuple ?? {}) as Record<string, unknown>;
+  return {
+    ...skill,
+    versionTuple: {
+      skillVersion: typeof base.skillVersion === "string" ? base.skillVersion : "0.1.0",
+      engineVersion: release.version,
+      inputSchemaVersion: release.inputSchemaVersion,
+      outputSchemaVersion: release.outputSchemaVersion,
+      ...(typeof base.sourceModelVersion === "string" ? { sourceModelVersion: base.sourceModelVersion } : {}),
+      releaseDigest: release.engineArtifactDigest,
+    },
+    checks: Array.isArray(envelope.checks) ? envelope.checks : skill.checks,
+    warnings: Array.isArray(envelope.structuredWarnings) ? envelope.structuredWarnings : skill.warnings,
+    sourceReferences: Array.isArray(envelope.sources) ? envelope.sources : skill.sourceReferences,
+  };
 }
 
 async function executeDurableRunCore(input: ExecuteRunInput, started: number): Promise<ExecuteRunResult> {
@@ -384,6 +522,7 @@ async function executeDurableRunCore(input: ExecuteRunInput, started: number): P
         provenanceStatus: "not_applicable", errorCode: "COMPUTE_FAILED",
         errorStage: "compute", safeErrorMessage: "模型计算失败",
         correlationId: input.correlationId,
+        ...skillFields(input.skill),
       });
     } catch (error) {
       if (isIdempotencyConflict(error)) {
@@ -425,6 +564,7 @@ async function executeDurableRunCore(input: ExecuteRunInput, started: number): P
       replayOfRunId: input.replayOfRunId ?? null, replayResult: "not_requested",
       provenanceStatus: "not_applicable", errorCode: null, errorStage: null,
       safeErrorMessage: null, correlationId: input.correlationId,
+      ...skillFields(withDerivedAuditMetadata(input.skill, prepared.release, result)),
     });
   } catch (error) {
     if (isIdempotencyConflict(error)) {
