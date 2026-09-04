@@ -1,5 +1,12 @@
 import { assertSkill, AccessError } from "@/lib/auth-server";
-import { listUsersWithEmails, approveRegistration, rejectRegistration, type Actor, type UserRowWithEmail } from "@/lib/access/policy-service";
+import {
+  listUsersWithEmails,
+  listRecentUsageEventsWithEmails,
+  approveRegistration,
+  rejectRegistration,
+  type Actor,
+  type UserRowWithEmail,
+} from "@/lib/access/policy-service";
 import { accessAdminEnabled } from "@/lib/access/feature-flags";
 import { redirect } from "next/navigation";
 
@@ -50,8 +57,11 @@ export default async function AdminPage() {
       </main>
     );
   }
-  await requireManager();
+  const actor = await requireManager();
   const users = await listUsersWithEmails();
+  const activity = actor.role === "admin"
+    ? await listRecentUsageEventsWithEmails(actor, "member_activity_review", null, 100)
+    : [];
   return (
     <main style={{ maxWidth: 820, margin: "6vh auto", fontFamily: "system-ui" }}>
       <h1>访问管理控制台</h1>
@@ -88,6 +98,36 @@ export default async function AdminPage() {
           ))}
         </tbody>
       </table>
+      {actor.role === "admin" && (
+        <section style={{ marginTop: 36 }}>
+          <h2 style={{ fontSize: 20, marginBottom: 6 }}>最近活动</h2>
+          <p style={{ color: "#666", fontSize: 13, marginBottom: 14 }}>
+            记录账号、页面路径、功能调用与时间；不记录输入正文、网络地址或浏览器指纹。每次管理员查看也会留审计记录。
+          </p>
+          <div style={{ overflowX: "auto", border: "1px solid #e4e9f1", borderRadius: 12, background: "#fff" }}>
+            <table cellPadding={8} style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid #e4e9f1" }}>
+                  <th>成员</th><th>活动</th><th>位置</th><th>时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activity.map((row) => (
+                  <tr key={row.id} style={{ borderBottom: "1px solid #eef2f8" }}>
+                    <td>{row.user_email ?? `${row.user_id.slice(0, 8)}…`}</td>
+                    <td>{row.event_kind === "page_view" ? "浏览页面" : "功能调用"}</td>
+                    <td><code>{row.route}</code></td>
+                    <td>{new Date(row.created_at).toLocaleString("zh-CN", { timeZone: "America/Los_Angeles" })}</td>
+                  </tr>
+                ))}
+                {activity.length === 0 && (
+                  <tr><td colSpan={4} style={{ color: "#8a97ab", padding: 18 }}>暂无活动记录</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </main>
   );
 }

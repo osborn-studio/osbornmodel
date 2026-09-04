@@ -63,6 +63,12 @@ export default async function AccountPage() {
           </p>
           <ChangePasswordForm />
         </Card>
+
+        <Card title="活动记录说明">
+          <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.75 }}>
+            系统会保存你的页面访问路径、功能调用和时间，用于权限审计、问题排查与产品改进；不会保存输入正文、网络地址或浏览器指纹。管理员查看全员活动时也会留下审计记录。
+          </p>
+        </Card>
       </div>
     </main>
   );
