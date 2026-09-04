@@ -640,6 +640,18 @@ export interface HistoryItemAll {
   created_at: string;
 }
 
+export interface UsageEventRowWithEmail {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  event_kind: "page_view" | "feature_request";
+  route: string;
+  http_method: string;
+  resource_type: string;
+  resource_id: string;
+  created_at: string;
+}
+
 export async function listAllHistoryWith(
   client: any,
   authAdmin: Pick<AuthAdminLike, "listUsers">,
@@ -689,6 +701,61 @@ export async function listAllHistoryWith(
 export async function listAllHistory(actor: Actor, q?: string | null, correlationId?: string | null): Promise<HistoryItemAll[]> {
   const admin = supabaseAdmin();
   return listAllHistoryWith(admin, admin.auth.admin as unknown as AuthAdminLike, actor, q, correlationId);
+}
+
+export async function listRecentUsageEventsWithEmailsWith(
+  client: any,
+  authAdmin: Pick<AuthAdminLike, "listUsers">,
+  actor: Actor,
+  purposeCode: string,
+  correlationId?: string | null,
+  limit = 100,
+): Promise<UsageEventRowWithEmail[]> {
+  if (actor.role !== "admin") {
+    throw new PolicyError("DENY_OWNER_TO_OWNER", "仅 admin 可查看全量活动记录", 403);
+  }
+  if (!purposeCode.trim()) throw new PolicyError("PURPOSE_REQUIRED", "查看活动记录必须提供目的", 400);
+  const { data, error } = await client
+    .from("usage_events")
+    .select("id,user_id,event_kind,route,http_method,resource_type,resource_id,created_at")
+    .order("created_at", { ascending: false })
+    .limit(Math.min(Math.max(limit, 1), 200));
+  if (error) throw new PolicyError("MUTATION_FAILED", "读取活动记录失败", 500, causeOf(error));
+
+  const rows: UsageEventRowWithEmail[] = (data ?? []).map((row: any) => ({ ...row, user_email: null }));
+  try {
+    const { data: users } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
+    const emailById = new Map((users?.users ?? []).map((user) => [user.id, user.email ?? null]));
+    for (const row of rows) row.user_email = emailById.get(row.user_id) ?? null;
+  } catch (error) {
+    logDiagnostic(correlationId ?? null, redact(`activity email mapping failed: ${causeOf(error)}`));
+  }
+
+  await insertAudit(client, {
+    event_type: "usage_activity_read",
+    actor: actor.userId,
+    subject_user_id: null,
+    purpose_code: purposeCode,
+    detail: { count: rows.length, correlation_id: correlationId ?? null },
+  });
+  return rows;
+}
+
+export async function listRecentUsageEventsWithEmails(
+  actor: Actor,
+  purposeCode: string,
+  correlationId?: string | null,
+  limit = 100,
+): Promise<UsageEventRowWithEmail[]> {
+  const admin = supabaseAdmin();
+  return listRecentUsageEventsWithEmailsWith(
+    admin,
+    admin.auth.admin as unknown as AuthAdminLike,
+    actor,
+    purposeCode,
+    correlationId,
+    limit,
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

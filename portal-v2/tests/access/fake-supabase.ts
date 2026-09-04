@@ -86,6 +86,7 @@ export interface AdminStoreSeed {
   memory_items?: Record<string, any>[];
   admin_audit_events?: Record<string, any>[];
   access_stage_policies?: Record<string, any>[];
+  usage_events?: Record<string, any>[];
 }
 
 export function fakeAdminStore(seed: AdminStoreSeed = {}) {
@@ -96,6 +97,7 @@ export function fakeAdminStore(seed: AdminStoreSeed = {}) {
     memory_items: [...(seed.memory_items ?? [])],
     admin_audit_events: [...(seed.admin_audit_events ?? [])],
     access_stage_policies: [...(seed.access_stage_policies ?? [])],
+    usage_events: [...(seed.usage_events ?? [])],
   };
   const state = { failAudit: false, failDelete: new Set<string>(), failUpdate: new Set<string>(), auditErrorMessage: "audit store down" };
   let seq = 0;

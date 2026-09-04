@@ -1,4 +1,4 @@
-// WP-29 修复（独立识别的 release-integrity gap）：迁移 0001-0013 的**字节级**
+// WP-29 修复（独立识别的 release-integrity gap）：已发布迁移的**字节级**
 // SHA-256 不可变性测试。基线哈希是对定稿父提交 fa1c97de31488137555fe23a4c4437
 // 89bfb8d806 上的原始字节（git show 的 blob，无任何语义归一化）计算的字面值。
 // 任何字节改动 —— 哪怕一个空格、换行或注释 —— 都会改变哈希并在此 fail-closed。
@@ -33,6 +33,8 @@ const FROZEN_HASHES: Record<string, string> = {
   // 0001-0015 基线不受影响。
   "0015_buffett_workflow_runs.sql": "cc3304fc468dc8c8ad5aaa78626bebfccaca68289b09defd2d4f5bcdf3aedb23",
   "0016_buffett_model_run_handoff.sql": "3f86d2198cf77c1d27f745798af7470e7cc392d0decfae10bd565160f6ec33ca",
+  // 成员活动审计：只存身份、路径、粗粒度资源与时间，不存输入内容或浏览器指纹。
+  "0017_usage_events.sql": "d6f2e132c1362bba38966e0be9fb05bd42fb503bbaf50353d1bf7da40f1b4399",
 };
 
 function sha256RawBytes(path: string): string {
@@ -41,9 +43,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0016 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5fc191 基线）", () => {
-  it("基线恰好枚举 16 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(16);
+describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5fc191 基线）", () => {
+  it("基线恰好枚举 17 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(17);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -63,6 +65,7 @@ describe("迁移 0001-0016 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5f
       "0014_cxmt_double_band_1_0_0.sql",
       "0015_buffett_workflow_runs.sql",
       "0016_buffett_model_run_handoff.sql",
+      "0017_usage_events.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {

@@ -1,14 +1,15 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, type NextFetchEvent } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { readSupabaseEnv } from "@/lib/supabase/env";
 import { decideGate, isPublicPath, lifecycleMessage, type LifecycleStatus } from "@/lib/access/gate";
+import { classifyFeatureRequest, recordUsageEventWith } from "@/lib/activity";
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.svg).*)"],
 };
 
 // 全站拦截器：刷新 Supabase 会话 cookie（@supabase/ssr 约定），再按 decideGate 决策。
-export async function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest, event: NextFetchEvent) {
   const res = NextResponse.next({ request: req });
   const { url, anonKey } = readSupabaseEnv({
     SUPABASE_URL: process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -37,7 +38,13 @@ export async function proxy(req: NextRequest) {
   }
 
   const decision = decideGate(req.nextUrl.pathname, { hasSession, status });
-  if (decision.action === "pass") return res;
+  if (decision.action === "pass") {
+    const activity = user ? classifyFeatureRequest(req.method, req.nextUrl.pathname) : null;
+    if (activity && user) {
+      event.waitUntil(recordUsageEventWith(supabase, user.id, activity).catch(() => {}));
+    }
+    return res;
+  }
   if (decision.action === "unauthorized") {
     return NextResponse.json({ error: "未授权，请先登录", code: "UNAUTHENTICATED" }, { status: 401 });
   }
