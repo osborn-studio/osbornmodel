@@ -115,7 +115,7 @@ export default async function AdminPage() {
                 {activity.map((row) => (
                   <tr key={row.id} style={{ borderBottom: "1px solid #eef2f8" }}>
                     <td>{row.user_email ?? `${row.user_id.slice(0, 8)}…`}</td>
-                    <td>{row.event_kind === "page_view" ? "浏览页面" : "功能调用"}</td>
+                    <td>{row.event_kind === "page_view" ? "浏览页面" : "功能请求"}</td>
                     <td><code>{row.route}</code></td>
                     <td>{new Date(row.created_at).toLocaleString("zh-CN", { timeZone: "America/Los_Angeles" })}</td>
                   </tr>
