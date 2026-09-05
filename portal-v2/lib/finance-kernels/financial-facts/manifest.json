@@ -1,0 +1,19 @@
+{
+  "sourceCommit": "49c72dd654204251a38de06cdd85e84dde2b287d",
+  "digest": "sha256:b0fd87e88956228f77d2d1e6498fc7d107ffb07e69890665166712cfc254769a",
+  "files": [
+    "analysis-contract.ts",
+    "update-contract.ts",
+    "schema.ts",
+    "index.ts",
+    "runtime.ts",
+    "routes.ts",
+    "fixture.json",
+    "LICENSE"
+  ],
+  "versions": {
+    "finance.data-search": "1.0.0",
+    "finance.earnings-interpretation": "1.0.0",
+    "finance.operating-analysis": "1.0.0"
+  }
+}

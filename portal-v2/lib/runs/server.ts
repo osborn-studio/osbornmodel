@@ -1,3 +1,6 @@
+import { isFactSkill, factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
+import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
+import { financialFactsEnabled } from "@/lib/playground/finance-flags";
 import { savedForecast } from "@/lib/finance-kernels/three-statement/runtime";
 import "server-only";
 import { assertEntitled } from "@/lib/auth-server";
@@ -69,6 +72,12 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
         await assertEntitled("skill", "finance.three-statement-forecast");
         if (!threeStatementEnabled()) throw new Error("FINANCE_THREE_STATEMENT_DISABLED");
         await savedForecast(run, userId);
+      }
+      const factSkill = run && (factSkillForModel(run.modelId) ?? (isFactSkill(run.skillId) ? run.skillId : null));
+      if (run && factSkill) {
+        await assertEntitled("skill", factSkill);
+        if (!financialFactsEnabled(factSkill)) throw new Error("FINANCIAL_FACTS_DISABLED");
+        await savedFacts(run, userId, factSkill);
       }
       return run;
     },

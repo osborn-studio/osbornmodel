@@ -1,3 +1,5 @@
+import { factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
+import { financialFactsEnabled } from "@/lib/playground/finance-flags";
 import { NextRequest } from "next/server";
 import { assertEntitled, requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { replayRun, HistoryError } from "@/lib/runs/history";
@@ -39,6 +41,11 @@ export async function POST(
     // Cross-owner Admin visibility is inspection-only and purpose-audited.
     const original = await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!original) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    const skill = factSkillForModel(original.modelId);
+    if (skill) {
+      await assertEntitled("skill", skill);
+      return Response.json({ error: financialFactsEnabled(skill) ? "Replay this saved run in its finance workbench" : "Financial facts disabled" }, { status: financialFactsEnabled(skill) ? 409 : 503, headers: privateHeaders(id) });
+    }
     await assertEntitled("model", original.modelId);
     const body = await request.json().catch(() => null);
     const idempotencyKey = body && typeof body === "object" && !Array.isArray(body)

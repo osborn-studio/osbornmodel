@@ -1,0 +1,241 @@
+{
+  "facts": [
+    {
+      "id": "revenue-actual",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue",
+      "role": "actual",
+      "value": 120,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / revenue-actual"
+    },
+    {
+      "id": "revenue-prior",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue",
+      "role": "prior",
+      "value": 100,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2025Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / revenue-prior"
+    },
+    {
+      "id": "revenue-consensus",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue",
+      "role": "consensus",
+      "value": 110,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / revenue-consensus"
+    },
+    {
+      "id": "cash",
+      "entity": "Synthetic Industrial Co",
+      "metric": "operating_cash_flow",
+      "role": "actual",
+      "value": 90,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / cash"
+    },
+    {
+      "id": "income",
+      "entity": "Synthetic Industrial Co",
+      "metric": "net_income",
+      "role": "actual",
+      "value": 75,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / income"
+    },
+    {
+      "id": "volume",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue_contribution",
+      "role": "driver",
+      "value": 70,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / volume"
+    },
+    {
+      "id": "price",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue_contribution",
+      "role": "driver",
+      "value": 30,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / price"
+    },
+    {
+      "id": "mix",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue_contribution",
+      "role": "driver",
+      "value": 20,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / mix"
+    },
+    {
+      "id": "other",
+      "entity": "Synthetic Industrial Co",
+      "metric": "revenue_contribution",
+      "role": "driver",
+      "value": 0,
+      "monetary": true,
+      "unit": "millions",
+      "currency": "USD",
+      "period": "2026Q2",
+      "basis": "GAAP-quarter",
+      "as_of": "2026-08-20",
+      "source_document_ids": [
+        "synthetic"
+      ],
+      "source_locator": "Synthetic statement p. 1 / other"
+    }
+  ],
+  "sources": [
+    {
+      "id": "synthetic",
+      "title": "Synthetic teaching fixture, not a real issuer",
+      "locator": "Synthetic statement p. 1",
+      "as_of": "2026-08-20"
+    }
+  ],
+  "query": {
+    "text": "",
+    "filters": {},
+    "limit": 128
+  },
+  "earnings": {
+    "reporting_period": "2026Q2",
+    "metrics": [
+      {
+        "key": "revenue",
+        "actual": "revenue-actual",
+        "prior": "revenue-prior",
+        "consensus": "revenue-consensus",
+        "favorable_direction": "higher"
+      }
+    ],
+    "cash_conversion": {
+      "operating_cash_flow": "cash",
+      "net_income": "income"
+    }
+  },
+  "operating": {
+    "reporting_period": "2026Q2",
+    "reported_total": "revenue-actual",
+    "expected_driver_keys": [
+      "volume",
+      "price",
+      "mix",
+      "other"
+    ],
+    "drivers": [
+      {
+        "key": "volume",
+        "label": "Volume",
+        "kind": "volume",
+        "fact_id": "volume"
+      },
+      {
+        "key": "price",
+        "label": "Price",
+        "kind": "price",
+        "fact_id": "price"
+      },
+      {
+        "key": "mix",
+        "label": "Mix",
+        "kind": "mix",
+        "fact_id": "mix"
+      },
+      {
+        "key": "other",
+        "label": "Other",
+        "kind": "other",
+        "fact_id": "other"
+      }
+    ],
+    "tolerance_ratio": 0.001,
+    "management_claims": [
+      {
+        "text": "Management describes demand as stable (synthetic claim).",
+        "source_document_ids": [
+          "synthetic"
+        ],
+        "source_locator": "Synthetic call p. 2"
+      }
+    ],
+    "analyst_inferences": [
+      {
+        "text": "Analyst requests more segment detail (synthetic inference).",
+        "source_document_ids": [
+          "synthetic"
+        ],
+        "source_locator": "Synthetic analyst note p. 1"
+      }
+    ]
+  }
+}

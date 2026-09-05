@@ -1,5 +1,8 @@
+import { factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
+import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
+import { financialFactsEnabled } from "@/lib/playground/finance-flags";
 import { NextRequest } from "next/server";
-import { requireUser, accessErrorResponse } from "@/lib/auth-server";
+import { requireUser, assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { correlationId, privateHeaders, runHistoryEnabled } from "@/lib/runs/http";
 import { consumeRunRateLimit, serverAdminRunHistory, serverOwnerRunHistory } from "@/lib/runs/server";
 import { HistoryError } from "@/lib/runs/history";
@@ -41,11 +44,17 @@ export async function GET(
       )
       : await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!detail) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    const skill = factSkillForModel(detail.modelId);
+    if (skill) {
+      await assertEntitled("skill", skill);
+      if (!financialFactsEnabled(skill)) return Response.json({ error: "Financial facts disabled" }, { status: 503, headers: privateHeaders(id) });
+      await savedFacts(detail, user.id, skill);
+    }
     return Response.json(
       { schemaVersion: "1.0.0", run: detail },
       { headers: privateHeaders(id) },
     );
   } catch (error) {
-    return historyErrorResponse(error, id);
+    return accessErrorResponse(error) ?? historyErrorResponse(error, id);
   }
 }

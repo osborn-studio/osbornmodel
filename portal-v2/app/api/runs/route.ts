@@ -1,5 +1,8 @@
+import { factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
+import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
+import { financialFactsEnabled } from "@/lib/playground/finance-flags";
 import { NextRequest } from "next/server";
-import { requireUser, accessErrorResponse } from "@/lib/auth-server";
+import { requireUser, assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { encodeRunCursor } from "@/lib/runs/history-store";
 import { correlationId, privateHeaders, runHistoryEnabled } from "@/lib/runs/http";
 import { consumeRunRateLimit, serverAdminRunHistory, serverOwnerRunHistory } from "@/lib/runs/server";
@@ -41,8 +44,20 @@ export async function GET(request: NextRequest) {
     const nextCursor = items.length > query.limit && page.length > 0
       ? encodeRunCursor(page[page.length - 1])
       : null;
+    const visiblePage = [];
+    for (const item of page) {
+      const skill = factSkillForModel(item.modelId);
+      if (!skill) { visiblePage.push(item); continue; }
+      // F4 remains owner-only, even in the legacy administrative index.
+      if (item.userId !== user.id || !financialFactsEnabled(skill)) continue;
+      try { await assertEntitled("skill", skill); } catch { continue; }
+      const detail = await (await serverOwnerRunHistory()).getOwn(user.id, item.id);
+      if (!detail) continue;
+      await savedFacts(detail, user.id, skill);
+      visiblePage.push({ ...item, resultDisplaySummary: detail.resultDisplaySummary });
+    }
     return Response.json(
-      { schemaVersion: "1.0.0", items: page, nextCursor, scope: user.role === "admin" ? "all" : "self" },
+      { schemaVersion: "1.0.0", items: visiblePage, nextCursor, scope: user.role === "admin" ? "all" : "self" },
       { headers: privateHeaders(id) },
     );
   } catch (error) {
