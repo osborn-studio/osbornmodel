@@ -10,7 +10,7 @@ export const GeneratorProvenanceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("llm"), provider: text, model: text, promptVersion: text, promptDigest: digest, originalArtifactId: text }),
 ]);
 export const TrialEventInputSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("export"), format: z.enum(["json", "csv"]) }).strict(),
+  z.object({ kind: z.literal("export"), format: z.enum(["json", "csv", "html"]) }).strict(),
   z.object({ kind: z.literal("feedback"), rating: z.enum(["helpful", "not-helpful"]), comment: z.string().max(2000).default("") }).strict(),
 ]);
 export const TrialEventSchema = z.object({

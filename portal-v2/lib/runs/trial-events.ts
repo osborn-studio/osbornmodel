@@ -1,3 +1,4 @@
+import { savedOnePager } from "@/lib/finance-kernels/company-onepager/runtime";
 import { outputCSV } from "@/lib/finance-kernels/trading-comps/csv";
 import { savedComps } from "@/lib/finance-kernels/trading-comps/runtime";
 import type { RunDetail } from "./history";
@@ -18,11 +19,16 @@ export async function recordTrialEvent(store: TrialEventStore, actorId: string, 
   if (!run || run.id !== runId || run.userId !== actorId) throw new TrialEventError(404, "运行记录不存在");
   if (!run.completedAt) throw new TrialEventError(409, "运行尚未完成");
   if (parsed.data.kind === "export" && (run.status !== "succeeded" || !run.result)) throw new TrialEventError(409, "该运行没有可导出的结果");
+  if (parsed.data.kind === "export" && parsed.data.format === "html" && run.skillId !== "research.company-onepager") throw new TrialEventError(400, "Unsupported export");
   const event = TrialEventSchema.parse({ eventId: crypto.randomUUID(), runId, actorId, occurredAt: new Date().toISOString(), payload: parsed.data });
   // Export means server prepared this saved artifact, not proof of a browser download.
   let artifact: string | null = null;
   if (parsed.data.kind === "export") {
-    if (parsed.data.format === "csv") {
+    if (run.skillId === "research.company-onepager") {
+      if (parsed.data.format !== "html" && parsed.data.format !== "json") throw new TrialEventError(400, "Unsupported export");
+      const saved = await savedOnePager(run, actorId);
+      artifact = parsed.data.format === "html" ? saved.output.html : JSON.stringify(saved, null, 2);
+    } else if (parsed.data.format === "csv") {
       const saved = savedComps(run, actorId);
       artifact = outputCSV(runId, saved.input, saved.output);
     } else artifact = JSON.stringify(run, null, 2);

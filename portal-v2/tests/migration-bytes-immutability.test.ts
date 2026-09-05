@@ -40,6 +40,7 @@ const FROZEN_HASHES: Record<string, string> = {
   "0019_buffett_permanent_revision_conflict.sql": "d0ecaadbb71bbc98aa4ed72c79b9256e3960d4cd093795ea6fc632ed2f08c7c3",
   "0020_trial_run_events.sql": "225c7022dfdea9871a470239b3369e0584cf1d89e6f198f47fdeb15f14d3f525",
   "0021_finance_trading_comps.sql": "32beec5e5c59ab73ab7776034647f67927d6818e3bbabc435dd8777822ef6965",
+  "0022_finance_company_onepager.sql": "190f796d4a34abe34f67bc07232b3b07e9959ea81f89126ff68e857e12357838",
 };
 
 function sha256RawBytes(path: string): string {
@@ -48,9 +49,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0021 字节级 SHA-256 不可变（历史基线保持不变）", () => {
-  it("基线恰好枚举 21 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(21);
+describe("迁移 0001-0022 字节级 SHA-256 不可变（历史基线保持不变）", () => {
+  it("基线恰好枚举 22 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(22);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -75,6 +76,7 @@ describe("迁移 0001-0021 字节级 SHA-256 不可变（历史基线保持不�
       "0019_buffett_permanent_revision_conflict.sql",
       "0020_trial_run_events.sql",
       "0021_finance_trading_comps.sql",
+      "0022_finance_company_onepager.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {

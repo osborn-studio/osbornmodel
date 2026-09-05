@@ -1,0 +1,63 @@
+{
+  "company": {
+    "name": "Demo Photon Systems",
+    "ticker": "DEMO"
+  },
+  "as_of": "2026-09-01",
+  "audience": "internal research review",
+  "summary": {
+    "text": "Synthetic optical-component fixture with an explicitly limited evidence set.",
+    "source_document_ids": ["company-profile"]
+  },
+  "key_metrics": [
+    {
+      "label": "Revenue",
+      "observation": {
+        "value": 120,
+        "unit": "CNYm",
+        "period": "FY2026E",
+        "basis": "synthetic-fixture",
+        "as_of": "2026-09-01",
+        "source_document_ids": ["financial-fixture"]
+      }
+    },
+    {
+      "label": "Gross margin",
+      "observation": {
+        "value": 42,
+        "unit": "%",
+        "period": "FY2026E",
+        "basis": "synthetic-fixture",
+        "as_of": "2026-09-01",
+        "source_document_ids": ["financial-fixture"]
+      }
+    }
+  ],
+  "valuation": [
+    {
+      "label": "Illustrative DCF",
+      "observation": {
+        "value": 18.5,
+        "unit": "CNY/share",
+        "period": "FY2026E",
+        "basis": "synthetic-fixture",
+        "as_of": "2026-09-01",
+        "source_document_ids": ["dcf-fixture"]
+      }
+    }
+  ],
+  "catalysts": [
+    {
+      "text": "Qualification milestone may expand the addressable customer set.",
+      "source_document_ids": ["event-fixture"]
+    }
+  ],
+  "risks": [
+    {
+      "text": "Customer concentration could amplify forecast error.",
+      "source_document_ids": ["risk-fixture"]
+    }
+  ],
+  "open_questions": ["Will qualification convert to production volume?"],
+  "data_gaps": ["Live filings and market data were not used."]
+}
