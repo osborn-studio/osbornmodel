@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { proxyBackend } from "@/lib/backend-proxy";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest | Request) {
@@ -14,5 +15,5 @@ export async function POST(request: NextRequest | Request) {
     throw e;
   }
   const body = await request.text();
-  return proxyBackend("/pitch", { method: "POST", body });
+  return proxyBackend("/pitch", { method: "POST", body, timeoutMs: 240_000 });
 }

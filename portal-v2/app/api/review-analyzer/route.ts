@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { backendActorHeaders, proxyBackend } from "@/lib/backend-proxy";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
+export const maxDuration = 300;
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest | Request) {
@@ -19,5 +20,6 @@ export async function POST(request: NextRequest | Request) {
     method: "POST",
     body,
     headers: backendActorHeaders(user),
+    timeoutMs: 240_000,
   });
 }
