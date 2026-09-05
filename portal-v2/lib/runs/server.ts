@@ -1,7 +1,8 @@
+import { savedForecast } from "@/lib/finance-kernels/three-statement/runtime";
 import "server-only";
 import { assertEntitled } from "@/lib/auth-server";
 import { savedOnePager, validateReferences } from "@/lib/finance-kernels/company-onepager/runtime";
-import { tradingCompsEnabled, companyOnepagerEnabled } from "@/lib/playground/finance-flags";
+import { tradingCompsEnabled, companyOnepagerEnabled, threeStatementEnabled } from "@/lib/playground/finance-flags";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SupabaseRunStore } from "./supabase-store";
 import { SupabaseRunHistoryStore } from "./history-store";
@@ -63,6 +64,11 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
         if (!companyOnepagerEnabled()) throw new Error("FINANCE_COMPANY_ONEPAGER_DISABLED");
         const saved = await savedOnePager(run, userId);
         await validateReferences(saved.input, userId, (owner, id) => history.getOwn(owner, id));
+      }
+      if (run?.skillId === "finance.three-statement-forecast") {
+        await assertEntitled("skill", "finance.three-statement-forecast");
+        if (!threeStatementEnabled()) throw new Error("FINANCE_THREE_STATEMENT_DISABLED");
+        await savedForecast(run, userId);
       }
       return run;
     },
