@@ -5,6 +5,7 @@ import LogoutButton from "@/components/LogoutButton";
 import { BrandMark, Arrow } from "@/components/icons";
 import hub from "@/lib/hub-skills.json";
 import { HUB_ROUTE, DOMAIN_LABEL, DOMAIN_ACCENT } from "@/lib/hub-routes";
+import { APP_RUNTIME, type AppRuntimeKind } from "@/lib/app-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -20,9 +21,9 @@ export default async function SkillHubIndex() {
   return (
     <>
       <header className="sticky top-0 z-20" style={{ background: "rgba(244,246,251,.82)", backdropFilter: "blur(12px)", borderBottom: "1px solid var(--border)" }}>
-        <div className="mx-auto flex items-center justify-between" style={{ maxWidth: 1180, padding: "14px 28px" }}>
+        <div className="mx-auto flex flex-wrap gap-3 items-center justify-between" style={{ maxWidth: 1180, padding: "14px 28px" }}>
           <Link href="/" className="flex items-center gap-3 font-semibold tracking-tight"><BrandMark /> OsbornModel</Link>
-          <div className="flex items-center gap-3.5" style={{ color: "var(--muted)", fontSize: 13 }}>
+          <div className="flex flex-wrap items-center gap-3.5" style={{ color: "var(--muted)", fontSize: 13, overflowWrap: "anywhere" }}>
             <Link href="/" style={{ fontSize: 12, color: "var(--navy)" }}>← 模型目录</Link>
             {user && <span style={{ fontSize: 12, color: "var(--muted)" }}>{user}</span>}
             <LogoutButton />
@@ -35,6 +36,9 @@ export default async function SkillHubIndex() {
         <h1 className="font-semibold tracking-tight" style={{ fontSize: 30, margin: "10px 0 8px" }}>技能全集</h1>
         <p style={{ color: "var(--muted)", maxWidth: "64ch", lineHeight: 1.7, fontSize: 15 }}>
           本门户的每个模型与研究任务，已按 Anthropic Agent Skills 规格标准化为可治理的技能——版本化、评分、evals 门禁、可打包。当前一律 <b>private</b>。点开任一技能查看契约与评分，或直接进入对应工作台。
+        </p>
+        <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 10 }}>
+          运行位置标注在卡片上，均无需启动个人电脑后台。Hub 评分衡量技能材料质量，不代表实时服务状态；浏览器计算的数据不会自动同步到云端。
         </p>
 
         <div className="flex flex-wrap gap-8" style={{ margin: "26px 0", padding: "18px 0", borderTop: "1px solid var(--border)", borderBottom: "1px solid var(--border)" }}>
@@ -51,7 +55,7 @@ export default async function SkillHubIndex() {
               <h2 className="font-semibold tracking-tight" style={{ fontSize: 17 }}>{DOMAIN_LABEL[d] ?? d}</h2>
               <span className="num" style={{ fontSize: 12, color: "var(--soft)" }}>{d} · {skills.filter((s) => s.domain === d).length}</span>
             </div>
-            <div className="grid gap-[14px]" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(320px,1fr))" }}>
+            <div className="grid gap-[14px]" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,320px),1fr))" }}>
               {skills.filter((s) => s.domain === d).map((s) => <SkillCard key={s.id} s={s} />)}
             </div>
           </section>
@@ -73,6 +77,13 @@ function Stat({ label, value, pos }: { label: string; value: string; pos?: boole
 function SkillCard({ s }: { s: Skill }) {
   const acc = DOMAIN_ACCENT[s.domain] ?? "var(--navy)";
   const tool = HUB_ROUTE[s.id];
+  const runtime = APP_RUNTIME[s.id];
+  const labels: Record<AppRuntimeKind, string> = {
+    "cloud-compute": "云端计算", "cloud-workflow": "云端工作流",
+    "cloud-generation": "云端 AI 生成", "cloud-research": "云端研究队列",
+    "browser-compute": "浏览器计算",
+  };
+  const enabled = runtime?.requiredFlags.every(flag => process.env[flag] === "true");
   return (
     <Link href={`/skills/${s.id}`} className="group relative block overflow-hidden rounded-[16px] p-5 transition hover:-translate-y-[3px]"
       style={{ background: "var(--surface)", border: "1px solid var(--border)", boxShadow: "0 18px 36px -26px rgba(15,27,48,.18)" }}>
@@ -84,6 +95,7 @@ function SkillCard({ s }: { s: Skill }) {
       <div className="num" style={{ fontSize: 11, color: acc, letterSpacing: ".04em", marginTop: 3 }}>{s.id}</div>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.6, margin: "11px 0 14px", minHeight: 54 }}>{s.summary}</p>
       <div className="flex flex-wrap items-center gap-[6px]">
+        {runtime && <Tag>{enabled ? labels[runtime.kind] : "运行开关未开放"}</Tag>}
         <Tag>{s.gate}</Tag>
         {s.scripts.length > 0 && <Tag tone="cli">CLI</Tag>}
         <Tag tone="lock">private</Tag>
