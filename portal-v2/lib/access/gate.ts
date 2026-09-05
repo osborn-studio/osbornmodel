@@ -29,6 +29,7 @@ const PUBLIC_PREFIXES = [
   "/reset",
   "/pending",
   "/auth/callback",
+  "/auth/confirm",
   "/api/auth/",
 ];
 

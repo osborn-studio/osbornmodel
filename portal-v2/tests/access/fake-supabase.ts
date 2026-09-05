@@ -1,6 +1,6 @@
 // 共享的假 Supabase 客户端（hermetic：零网络、零真实用户 ID）。
 // 由 guard.test.ts 的 fakeClient 提炼而来，扩展出 auth surface 需要的方法：
-// signInWithPassword / signUp / resetPasswordForEmail / updateUser / signOut / exchangeCodeForSession，
+// signInWithPassword / signUp / resetPasswordForEmail / updateUser / signOut / exchangeCodeForSession / verifyOtp，
 // 以及 from("profiles").select("status"|"tier,role").eq().single()。
 
 export interface FakeAuthResult {
@@ -18,6 +18,7 @@ export interface FakeClientOpts {
   signUp?: FakeAuthResult;
   resetPassword?: FakeAuthResult;
   updateUser?: FakeAuthResult;
+  verifyOtp?: FakeAuthResult;
   // 记录调用参数，便于断言。
   calls?: Record<string, any[]>;
 }
@@ -52,6 +53,10 @@ export function fakeSupabase(opts: FakeClientOpts = {}) {
       exchangeCodeForSession: async (code: string) => {
         record("exchangeCodeForSession", code);
         return { data: {}, error: null };
+      },
+      verifyOtp: async (params: any) => {
+        record("verifyOtp", params);
+        return opts.verifyOtp ?? { data: { user }, error: null };
       },
       signOut: async () => {
         record("signOut");
