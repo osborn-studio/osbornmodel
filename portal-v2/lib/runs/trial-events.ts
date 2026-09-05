@@ -1,3 +1,5 @@
+import { outputCSV } from "@/lib/finance-kernels/trading-comps/csv";
+import { savedComps } from "@/lib/finance-kernels/trading-comps/runtime";
 import type { RunDetail } from "./history";
 import { TrialEventInputSchema, TrialEventSchema, type TrialEvent } from "@/lib/playground/trial-contract";
 
@@ -18,7 +20,13 @@ export async function recordTrialEvent(store: TrialEventStore, actorId: string, 
   if (parsed.data.kind === "export" && (run.status !== "succeeded" || !run.result)) throw new TrialEventError(409, "该运行没有可导出的结果");
   const event = TrialEventSchema.parse({ eventId: crypto.randomUUID(), runId, actorId, occurredAt: new Date().toISOString(), payload: parsed.data });
   // Export means server prepared this saved artifact, not proof of a browser download.
-  const artifact = parsed.data.kind === "export" ? JSON.stringify(run, null, 2) : null;
+  let artifact: string | null = null;
+  if (parsed.data.kind === "export") {
+    if (parsed.data.format === "csv") {
+      const saved = savedComps(run, actorId);
+      artifact = outputCSV(runId, saved.input, saved.output);
+    } else artifact = JSON.stringify(run, null, 2);
+  }
   await store.append(event);
   return { event, artifact };
 }

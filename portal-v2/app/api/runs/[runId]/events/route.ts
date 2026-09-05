@@ -19,7 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
     try { input = JSON.parse(raw); } catch { return Response.json({ error: "无效 JSON" }, { status: 400, headers }); }
     const result = await recordTrialEvent(await serverTrialEventStore(), user.id, runId, input);
     if (result.artifact !== null) {
-      return new Response(result.artifact, { headers: { ...headers, "content-type": "application/json", "content-disposition": `attachment; filename="run-${runId}.json"` } });
+      return new Response(result.artifact, { headers: { ...headers, "content-type": result.event.payload.kind === "export" && result.event.payload.format === "csv" ? "text/csv; charset=utf-8" : "application/json", "content-disposition": `attachment; filename="run-${runId}.${result.event.payload.kind === "export" ? result.event.payload.format : "json"}"` } });
     }
     return Response.json({ eventId: result.event.eventId, runId }, { headers });
   } catch (error) {

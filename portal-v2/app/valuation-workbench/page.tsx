@@ -7,6 +7,8 @@
  *     均未命中 → Upsell。卡片可用性由服务端 grant 引擎逐卡片计算。
  *   * 本页不 import 任何数值公式 / Buffett 内核；旧 API 与旧组件保持原样。
  */
+import TradingComps from "@/components/valuation-workbench/TradingComps";
+import { tradingCompsEnabled } from "@/lib/playground/finance-flags";
 import Link from "next/link";
 import { FinanceNavigation } from "@/components/FinanceNavigation";
 import { redirect } from "next/navigation";
@@ -130,6 +132,7 @@ export default async function ValuationWorkbenchPage({
       </section>
 
       <FinanceNavigation only="valuation" />
+      {tradingCompsEnabled() && (access.cards["equity.trading-comps"] ? <TradingComps /> : <p>可比公司估值：未授权 · 需要 equity.trading-comps Skill grant</p>)}
 
       {/* 预警中心 */}
       <section aria-labelledby="warnings-title" style={{ marginTop: 20 }}>

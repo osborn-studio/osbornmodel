@@ -1,4 +1,6 @@
 import "server-only";
+import { assertEntitled } from "@/lib/auth-server";
+import { tradingCompsEnabled } from "@/lib/playground/finance-flags";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SupabaseRunStore } from "./supabase-store";
 import { SupabaseRunHistoryStore } from "./history-store";
@@ -49,7 +51,14 @@ export async function consumeRunRateLimit(userId: string, action: RunRateAction)
 export async function serverTrialEventStore(): Promise<import("./trial-events").TrialEventStore> {
   const history = await serverOwnerRunHistory();
   return {
-    getOwn: (userId, runId) => history.getOwn(userId, runId),
+    async getOwn(userId, runId) {
+      const run = await history.getOwn(userId, runId);
+      if (run?.skillId === "equity.trading-comps") {
+        await assertEntitled("skill", "equity.trading-comps");
+        if (!tradingCompsEnabled()) throw new Error("FINANCE_TRADING_COMPS_DISABLED");
+      }
+      return run;
+    },
     async append(event) {
       const { error } = await supabaseAdmin().from("trial_run_events").insert({
         id: event.eventId, run_id: event.runId, user_id: event.actorId,

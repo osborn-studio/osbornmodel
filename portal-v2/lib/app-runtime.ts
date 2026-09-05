@@ -32,5 +32,7 @@ export function appRuntimeInventory() {
   return Object.entries(APP_RUNTIME).map(([skillId, runtime]) => ({ skillId, route: HUB_ROUTE[skillId], ...runtime }));
 }
 
-/** F0 introduces no executable apps or live-data claims. */
+/** Finance capabilities extend existing workbenches; the 23-app baseline stays stable. */
 export { FINANCE_WORKBENCHES, FINANCE_CAPABILITIES } from "./playground/finance-registry";
+
+export { financeRuntimeState } from "./playground/finance-flags";

@@ -1,0 +1,22 @@
+{
+  "fixture_scope": "Illustrative deterministic trading comparables; no live company, target price, recommendation, or trade.",
+  "as_of": "2026-09-01",
+  "currency": "USDm",
+  "period_basis": { "ltm": "LTM-2026Q2", "ntm": "NTM-2027Q2" },
+  "peers": [
+    { "ticker": "AAA", "name": "Alpha Systems", "comparable": true, "comparability_reason": "Similar products, margins, and end markets.", "as_of": "2026-09-01", "currency": "USDm", "ltm_period": "LTM-2026Q2", "ntm_period": "NTM-2027Q2", "share_price": 10, "diluted_shares": 10, "debt": 20, "cash": 5, "minority_interest": 0, "preferred_stock": 0, "revenue_ltm": 100, "ebitda_ltm": 20, "revenue_ntm": 120, "ebitda_ntm": 24, "source_document_ids": ["aaa-market", "aaa-filing"] },
+    { "ticker": "BBB", "name": "Beta Networks", "comparable": true, "comparability_reason": "Similar end-market exposure and growth profile.", "as_of": "2026-09-01", "currency": "USDm", "ltm_period": "LTM-2026Q2", "ntm_period": "NTM-2027Q2", "share_price": 20, "diluted_shares": 8, "debt": 10, "cash": 10, "minority_interest": 0, "preferred_stock": 0, "revenue_ltm": 80, "ebitda_ltm": 16, "revenue_ntm": 100, "ebitda_ntm": 20, "source_document_ids": ["bbb-market", "bbb-filing"] },
+    { "ticker": "CCC", "name": "Gamma Components", "comparable": true, "comparability_reason": "Comparable capital intensity and customer mix.", "as_of": "2026-09-01", "currency": "USDm", "ltm_period": "LTM-2026Q2", "ntm_period": "NTM-2027Q2", "share_price": 15, "diluted_shares": 12, "debt": 30, "cash": 15, "minority_interest": 2, "preferred_stock": 0, "revenue_ltm": 130, "ebitda_ltm": 26, "revenue_ntm": 145, "ebitda_ntm": 31, "source_document_ids": ["ccc-market", "ccc-filing"] },
+    { "ticker": "OUT", "name": "Outlier Services", "comparable": false, "comparability_reason": "Different recurring-services business model and negative EBITDA.", "as_of": "2026-09-01", "currency": "USDm", "ltm_period": "LTM-2026Q2", "ntm_period": "NTM-2027Q2", "share_price": 5, "diluted_shares": 5, "debt": 0, "cash": 2, "minority_interest": 0, "preferred_stock": 0, "revenue_ltm": 20, "ebitda_ltm": -2, "revenue_ntm": 25, "ebitda_ntm": -1, "source_document_ids": ["out-market", "out-filing"] }
+  ],
+  "sources": [
+    { "id": "aaa-market", "title": "AAA synthetic market snapshot", "url": "https://example.com/fixtures/aaa-market", "as_of": "2026-09-01", "notes": "Illustrative price and share-count inputs." },
+    { "id": "aaa-filing", "title": "AAA synthetic filing", "url": "https://example.com/fixtures/aaa-filing", "as_of": "2026-06-30", "notes": "Illustrative financial and net-debt inputs." },
+    { "id": "bbb-market", "title": "BBB synthetic market snapshot", "url": "https://example.com/fixtures/bbb-market", "as_of": "2026-09-01", "notes": "Illustrative price and share-count inputs." },
+    { "id": "bbb-filing", "title": "BBB synthetic filing", "url": "https://example.com/fixtures/bbb-filing", "as_of": "2026-06-30", "notes": "Illustrative financial and net-debt inputs." },
+    { "id": "ccc-market", "title": "CCC synthetic market snapshot", "url": "https://example.com/fixtures/ccc-market", "as_of": "2026-09-01", "notes": "Illustrative price and share-count inputs." },
+    { "id": "ccc-filing", "title": "CCC synthetic filing", "url": "https://example.com/fixtures/ccc-filing", "as_of": "2026-06-30", "notes": "Illustrative financial and net-debt inputs." },
+    { "id": "out-market", "title": "OUT synthetic market snapshot", "url": "https://example.com/fixtures/out-market", "as_of": "2026-09-01", "notes": "Illustrative excluded-peer inputs." },
+    { "id": "out-filing", "title": "OUT synthetic filing", "url": "https://example.com/fixtures/out-filing", "as_of": "2026-06-30", "notes": "Illustrative excluded-peer inputs." }
+  ]
+}
