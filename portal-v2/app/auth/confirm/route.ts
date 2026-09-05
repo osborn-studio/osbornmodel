@@ -5,7 +5,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
-const INVITE_TOKEN_HASH = /^[a-f0-9]{64}$/i;
+const INVITE_TOKEN_HASH = /^[A-Za-z0-9_-]{40,128}$/;
 
 function invalidInvite(request: NextRequest) {
   return NextResponse.redirect(new URL("/login?invite=invalid", request.url));

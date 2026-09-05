@@ -145,7 +145,7 @@ describe("AC-A01 auth matrix", () => {
   it("invite token_hash 验证成功且账号 active → 建立会话并进入安全目标", async () => {
     const calls: Record<string, any[]> = {};
     setClient({ calls, userId: "u1", profile: { status: "active" } });
-    const tokenHash = "a".repeat(64);
+    const tokenHash = "a".repeat(56);
     const res = await confirmInvite(new NextRequest(`http://x/auth/confirm?token_hash=${tokenHash}&type=invite&next=/account`));
     expect(calls.verifyOtp?.[0]?.[0]).toEqual({ token_hash: tokenHash, type: "invite" });
     expect(res.headers.get("location")).toBe("http://x/account");
@@ -158,13 +158,13 @@ describe("AC-A01 auth matrix", () => {
     expect(invalid.headers.get("location")).toBe("http://x/login?invite=invalid");
     expect(calls.verifyOtp).toBeUndefined();
 
-    const expired = await confirmInvite(new NextRequest(`http://x/auth/confirm?token_hash=${"b".repeat(64)}&type=invite&next=/account`));
+    const expired = await confirmInvite(new NextRequest(`http://x/auth/confirm?token_hash=${"b".repeat(56)}&type=invite&next=/account`));
     expect(expired.headers.get("location")).toBe("http://x/login?invite=invalid");
   });
 
   it("invite token_hash 验证后仍非 active → 只能进入 pending，且拒绝开放重定向", async () => {
     setClient({ userId: "u1", profile: { status: "pending" } });
-    const res = await confirmInvite(new NextRequest(`http://x/auth/confirm?token_hash=${"c".repeat(64)}&type=invite&next=//evil.example`));
+    const res = await confirmInvite(new NextRequest(`http://x/auth/confirm?token_hash=${"c".repeat(56)}&type=invite&next=//evil.example`));
     expect(res.headers.get("location")).toBe("http://x/pending");
   });
 });
