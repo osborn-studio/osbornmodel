@@ -31,3 +31,6 @@ export const APP_RUNTIME: Record<string, { kind: AppRuntimeKind; dataMode: strin
 export function appRuntimeInventory() {
   return Object.entries(APP_RUNTIME).map(([skillId, runtime]) => ({ skillId, route: HUB_ROUTE[skillId], ...runtime }));
 }
+
+/** F0 introduces no executable apps or live-data claims. */
+export { FINANCE_WORKBENCHES, FINANCE_CAPABILITIES } from "./playground/finance-registry";

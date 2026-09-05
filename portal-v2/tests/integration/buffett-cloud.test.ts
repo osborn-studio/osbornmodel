@@ -17,7 +17,7 @@ describe.skipIf(process.env.CLOUD_DB_INTEGRATION !== "1")("real cloud Buffett RP
       // Database diagnostics only; never print args, credentials or run state.
       if (result.error) console.error(JSON.stringify({ operation: args[0], code: result.error.code, message: result.error.message }));
       return result;
-    }) as typeof client.rpc;
+    }) as unknown as typeof client.rpc;
     const store = new SupabaseBuffettWorkflowStore(client);
     const runId = randomUUID();
     const key = `cloud-db-proof:${randomUUID()}`;

@@ -1,3 +1,4 @@
+import { observeGeneration } from "@/lib/runs/generation-observation";
 import { NextRequest } from "next/server";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { proxyBackend } from "@/lib/backend-proxy";
@@ -15,5 +16,5 @@ export async function POST(request: NextRequest | Request) {
     throw e;
   }
   const body = await request.text();
-  return proxyBackend("/pitch", { method: "POST", body, timeoutMs: 240_000 });
+  return observeGeneration("deck.project-pitch", () => proxyBackend("/pitch", { method: "POST", body, timeoutMs: 240_000 }));
 }

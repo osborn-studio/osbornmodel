@@ -44,3 +44,18 @@ export async function consumeRunRateLimit(userId: string, action: RunRateAction)
   if (error || typeof data !== "boolean") throw new Error("run rate limit unavailable");
   return data;
 }
+
+/** Read authorization uses owner RLS; only the server may append trusted events. */
+export async function serverTrialEventStore(): Promise<import("./trial-events").TrialEventStore> {
+  const history = await serverOwnerRunHistory();
+  return {
+    getOwn: (userId, runId) => history.getOwn(userId, runId),
+    async append(event) {
+      const { error } = await supabaseAdmin().from("trial_run_events").insert({
+        id: event.eventId, run_id: event.runId, user_id: event.actorId,
+        kind: event.payload.kind, payload: event.payload, created_at: event.occurredAt,
+      });
+      if (error) throw new Error("TRIAL_EVENT_WRITE_FAILED");
+    },
+  };
+}

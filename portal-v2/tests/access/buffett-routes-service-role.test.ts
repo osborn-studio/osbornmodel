@@ -20,8 +20,8 @@ function walk(dir: string): string[] {
 describe("Buffett workflow routes never touch service-role credentials", () => {
   const files = walk(ROUTES);
 
-  it("scans the three WP-2D route files", () => {
-    expect(files.map((f) => f.split("/").pop()).sort()).toEqual(["route.ts", "route.ts", "route.ts"]);
+  it("scans the three WP-2D routes and their extracted handlers", () => {
+    expect(files.map((f) => f.split("/").pop()).sort()).toEqual(["_handlers.ts", "route.ts", "route.ts", "route.ts"]);
   });
 
   it("has no supabaseAdmin usage or admin import anywhere under app/api/workflows", () => {

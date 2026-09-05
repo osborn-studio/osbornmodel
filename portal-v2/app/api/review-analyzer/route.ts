@@ -1,3 +1,4 @@
+import { observeGeneration } from "@/lib/runs/generation-observation";
 import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { backendActorHeaders, proxyBackend } from "@/lib/backend-proxy";
@@ -16,10 +17,10 @@ export async function POST(request: NextRequest | Request) {
     throw error;
   }
   const body = await request.text();
-  return proxyBackend("/review-analyzer", {
+  return observeGeneration("ecommerce.review-analyzer", () => proxyBackend("/review-analyzer", {
     method: "POST",
     body,
     headers: backendActorHeaders(user),
     timeoutMs: 240_000,
-  });
+  }));
 }

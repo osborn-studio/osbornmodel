@@ -152,3 +152,6 @@ export function resolveModel(
   if (!model || !model.version) return undefined;
   return { ...model, playground: definition };
 }
+
+// Finance navigation is separate from executable adapters until each release passes its gate.
+export { FINANCE_WORKBENCHES, FINANCE_CAPABILITIES, financeCapabilityRoute } from "./finance-registry";

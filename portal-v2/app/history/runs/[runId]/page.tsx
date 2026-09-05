@@ -15,6 +15,7 @@ export default async function RunDetailPage({ params }: { params: Promise<{ runI
       <RunDetailView
         runId={runId}
         admin={user.role === "admin"}
+        eventsEnabled={process.env.FINANCE_TRIAL_EVENTS_ENABLED === "true"}
         replayEnabled={process.env.RUN_REPLAY_ENABLED === "true"}
       />
     </main>

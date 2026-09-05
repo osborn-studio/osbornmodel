@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FinanceNavigation } from "@/components/FinanceNavigation";
 import { redirect } from "next/navigation";
 import { isAuthenticated, sessionUser } from "@/lib/auth-server";
 import LogoutButton from "@/components/LogoutButton";
@@ -60,6 +61,7 @@ export default async function SkillHubIndex() {
             </div>
           </section>
         ))}
+      <FinanceNavigation />
       </main>
     </>
   );

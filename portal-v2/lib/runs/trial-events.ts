@@ -1,0 +1,24 @@
+import type { RunDetail } from "./history";
+import { TrialEventInputSchema, TrialEventSchema, type TrialEvent } from "@/lib/playground/trial-contract";
+
+export interface TrialEventStore {
+  getOwn(userId: string, runId: string): Promise<RunDetail | null>;
+  append(event: TrialEvent): Promise<void>;
+}
+export class TrialEventError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+/** Actor, timestamp and event id are server-derived. No cross-owner admin shortcut. */
+export async function recordTrialEvent(store: TrialEventStore, actorId: string, runId: string, input: unknown) {
+  const parsed = TrialEventInputSchema.safeParse(input);
+  if (!parsed.success) throw new TrialEventError(400, "无效的运行事件");
+  const run = await store.getOwn(actorId, runId);
+  if (!run || run.id !== runId || run.userId !== actorId) throw new TrialEventError(404, "运行记录不存在");
+  if (!run.completedAt) throw new TrialEventError(409, "运行尚未完成");
+  if (parsed.data.kind === "export" && (run.status !== "succeeded" || !run.result)) throw new TrialEventError(409, "该运行没有可导出的结果");
+  const event = TrialEventSchema.parse({ eventId: crypto.randomUUID(), runId, actorId, occurredAt: new Date().toISOString(), payload: parsed.data });
+  // Export means server prepared this saved artifact, not proof of a browser download.
+  const artifact = parsed.data.kind === "export" ? JSON.stringify(run, null, 2) : null;
+  await store.append(event);
+  return { event, artifact };
+}
