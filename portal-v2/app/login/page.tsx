@@ -102,6 +102,9 @@ export default function LoginPage() {
           内测阶段 · 任意邮箱 + 默认密码 12345678 首次登录即自动开户，首批 3 位自动获得 Owner 席位；
           进入后请在「账户 → 修改密码」更换默认密码。
         </p>
+        <p style={{ marginTop: 10, fontSize: 11.5, lineHeight: 1.7, color: "#5d7089" }}>
+          为保障内部系统安全，登录后会记录账号、页面路径、功能调用与时间；不记录输入正文、网络地址或浏览器指纹。
+        </p>
       </section>
     </main>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, IBM_Plex_Mono, Fraunces } from "next/font/google";
 import "./globals.css";
+import UsageTracker from "@/components/UsageTracker";
 
 const sans = IBM_Plex_Sans({
   subsets: ["latin"],
@@ -32,7 +33,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="zh-CN" className={`${sans.variable} ${mono.variable} ${display.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full">
+        <UsageTracker />
+        {children}
+      </body>
     </html>
   );
 }
