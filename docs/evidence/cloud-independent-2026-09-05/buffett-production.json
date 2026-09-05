@@ -1,0 +1,112 @@
+{
+  "observedAt": "2026-09-05T14:38:16.571Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "buffett:create",
+      "path": "/api/workflows/buffett-system-flow/runs",
+      "status": 201,
+      "passed": true,
+      "ms": 2693,
+      "bytes": 3126,
+      "sha256": "cdde9c8c55bea08bdfce2b101c8bbf92d95c16e81eb128bdc6da8ed328c46020"
+    },
+    {
+      "label": "buffett:idempotency",
+      "path": "/api/workflows/buffett-system-flow/runs",
+      "status": 200,
+      "passed": true,
+      "ms": 1714,
+      "bytes": 3125,
+      "sha256": "ca2fd3e03494c4b3fba0c38065e7803a98c4e340986c18f3966fa3eacd15239d"
+    },
+    {
+      "label": "buffett:owner-history",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7",
+      "status": 200,
+      "passed": true,
+      "ms": 2184,
+      "bytes": 3105,
+      "sha256": "063a9fc71946d0269c63b5dd27fe8062631c24aecec02236731f06c73dcb0556"
+    },
+    {
+      "label": "buffett:cross-user-denied",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7",
+      "status": 404,
+      "passed": true,
+      "ms": 1786,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "buffett:transition",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7/transitions",
+      "status": 200,
+      "passed": true,
+      "ms": 2835,
+      "bytes": 5662,
+      "sha256": "dfd62de6f00c65f08a9e63567b679168abb018433ecdd24b1e09b6d24f31ac41"
+    },
+    {
+      "label": "buffett:second-transition",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7/transitions",
+      "status": 200,
+      "passed": true,
+      "ms": 2187,
+      "bytes": 9080,
+      "sha256": "e2fb5d4e287ce05220345025a184ae1383505bc9fa798edff422c0d7ea00939d"
+    },
+    {
+      "label": "buffett:immutable-replay",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7/transitions",
+      "status": 200,
+      "passed": true,
+      "ms": 1949,
+      "bytes": 5661,
+      "sha256": "2b27fbb6422364502fd68e54358f0fc79215ccf2b6f5202b2e6d2b886aaa8374"
+    },
+    {
+      "label": "buffett:foreign-transition-denied",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7/transitions",
+      "status": 404,
+      "passed": true,
+      "ms": 2155,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "buffett:stale-revision-conflict",
+      "path": "/api/workflows/buffett-system-flow/runs/8a77de31-bdba-42b3-ae68-eaceae45bbc7/transitions",
+      "status": 409,
+      "passed": true,
+      "ms": 1748,
+      "code": "WORKFLOW_REVISION_CONFLICT"
+    },
+    {
+      "label": "valuation-workbench:cxmt-double-band",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 906,
+      "bytes": 3023,
+      "sha256": "41fe7fefaa22e93871014a6670dfb1252d04e5841eff243daad8dec196af7f3b"
+    },
+    {
+      "label": "valuation-workbench:generic-dcf",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 850,
+      "bytes": 1407,
+      "sha256": "e3b338ef126b8ea779e72d1c74bac966614ca78d897d8b028aa2fc6d34627c69"
+    },
+    {
+      "label": "valuation-workbench:nike-china-sotp",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 833,
+      "bytes": 878,
+      "sha256": "7221712b9b4b1ca733e3631447524f52006840d387e6a84c62b4cc270b6aa818"
+    }
+  ],
+  "jobs": []
+}

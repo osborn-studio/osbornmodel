@@ -1,0 +1,115 @@
+{
+  "observedAt": "2026-09-05T14:45:21.226Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "diligence:list",
+      "path": "/api/diligence/jobs",
+      "status": 200,
+      "passed": true,
+      "ms": 2304,
+      "bytes": 1727,
+      "sha256": "055616709e4a5103767f26560b287a0a9a6facb3c57085fb635779e20d9eb71f"
+    },
+    {
+      "label": "ic-memo:list",
+      "path": "/api/research/jobs?taskType=ic-memo",
+      "status": 200,
+      "passed": true,
+      "ms": 1232,
+      "bytes": 281,
+      "sha256": "80d5a6019e4241dddb32a0af39e1cfbb93b1bc207c36e98e3ea5d45d2844d8ee"
+    },
+    {
+      "label": "industry-chain:list",
+      "path": "/api/research/jobs?taskType=industry-chain",
+      "status": 200,
+      "passed": true,
+      "ms": 2093,
+      "bytes": 296,
+      "sha256": "0a826b91c8ea5804babde43ac163f6fac1942c29cdfb146715e2aaecc673bd20"
+    },
+    {
+      "label": "investor-tracking:list",
+      "path": "/api/research/jobs?taskType=investor-tracking",
+      "status": 200,
+      "passed": true,
+      "ms": 1229,
+      "bytes": 314,
+      "sha256": "153fa4b8a0a4c38d1c56a14ae815f75d879d21dfd681d66556e33af70e4d13d2"
+    },
+    {
+      "label": "ma-scan:list",
+      "path": "/api/research/jobs?taskType=ma-scan",
+      "status": 200,
+      "passed": true,
+      "ms": 1222,
+      "bytes": 299,
+      "sha256": "c0f0a46463f966da327e76756411b85c89e8e942b48d707bee1a3bd0e4a9c129"
+    },
+    {
+      "label": "pe-portfolio:list",
+      "path": "/api/research/jobs?taskType=pe-portfolio",
+      "status": 200,
+      "passed": true,
+      "ms": 1245,
+      "bytes": 302,
+      "sha256": "175b22dac3db5cce3d227faef5dd193a370cff4312f1b7715db9784d2a593949"
+    },
+    {
+      "label": "diligence:fixed-cloud-report-match",
+      "path": "/api/diligence/jobs/4f02c00d-2509-4b32-8805-225d0ddbc7b1/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "d54d5785ceef1b31ded03b16759e2a044f2692b2a08c51db4a1d87750dd28728",
+      "bytes": 47501,
+      "passed": true
+    },
+    {
+      "label": "ic-memo:fixed-cloud-report-match",
+      "path": "/api/research/jobs/761f9076-b726-4249-84ac-92d49197bc0c/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "cafcd94c3f57fefb23130cf026db505df9fda637616163249028e1618166590f",
+      "bytes": 48908,
+      "passed": true
+    },
+    {
+      "label": "industry-chain:fixed-cloud-report-match",
+      "path": "/api/research/jobs/44edf801-2073-4cf7-9a29-1cab6e9a1350/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "a114576e45e8a2e65c5c8ef0052a3bc9c911a88e1cb4f3618a3d52b6985d7c7b",
+      "bytes": 64919,
+      "passed": true
+    },
+    {
+      "label": "investor-tracking:fixed-cloud-report-match",
+      "path": "/api/research/jobs/abdc6c32-7945-4f63-b593-38cd65db4f33/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "d8a78986e4bffbb32793f5af3f314d11ed33ca1f5eaef8d832159579ce915184",
+      "bytes": 7789,
+      "passed": true
+    },
+    {
+      "label": "ma-scan:fixed-cloud-report-match",
+      "path": "/api/research/jobs/b435b806-b77a-4a34-a045-0c7f1301cf3a/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "83a71f3a4e5c0de89b975d4ebef23e8966071081107e38a9ffd6e42e9f699fb2",
+      "bytes": 15334,
+      "passed": true
+    },
+    {
+      "label": "pe-portfolio:fixed-cloud-report-match",
+      "path": "/api/research/jobs/fb9b1c78-71f9-430c-9838-ee243b463455/report",
+      "status": 200,
+      "cloudStatus": 200,
+      "sha256": "4fdb36851b087c289340c7c60773f99068638a9226740b17c5b8acaea4898aae",
+      "bytes": 20686,
+      "passed": true
+    }
+  ],
+  "jobs": []
+}

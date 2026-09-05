@@ -1,0 +1,151 @@
+{
+  "observedAt": "2026-09-05T14:35:14.816Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "search:public-source",
+      "path": "/api/search",
+      "status": 200,
+      "passed": true,
+      "ms": 3677,
+      "bytes": 1805,
+      "sha256": "0a18308f8439243d051080009214bc1a560696972602b10042fd371fe6492e5d"
+    },
+    {
+      "label": "review-analyzer:synthetic-run",
+      "path": "/api/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "ms": 9460,
+      "bytes": 4709,
+      "sha256": "7f7dc9fe349995f4945caad81f528c6c9c9a8b094db11fedddda21cf542fd9bf"
+    },
+    {
+      "label": "pitch:synthetic-run",
+      "path": "/api/pitch",
+      "status": 200,
+      "passed": true,
+      "ms": 4330,
+      "bytes": 996,
+      "sha256": "a2aa23ecee5000e60279bf1a2c7c0e9b2e4a77315b714e0b7346dc0a5cdab64f"
+    },
+    {
+      "label": "dcf:public-company-run",
+      "path": "/api/dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 9008,
+      "bytes": 22295,
+      "sha256": "249638755b61216948e367ddd3171a6c7175c39f4bef8cd422537af72b36590d"
+    },
+    {
+      "label": "review-analyzer:synthetic-run",
+      "path": "/api/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "ms": 9319,
+      "bytes": 5047,
+      "sha256": "f2ee7387a7879d0715a28aceaa26190fc45ce2af3ce37071e94e88a7c18f2047"
+    },
+    {
+      "label": "pitch:synthetic-run",
+      "path": "/api/pitch",
+      "status": 200,
+      "passed": true,
+      "ms": 3910,
+      "bytes": 618,
+      "sha256": "7ebff62c37e12154d80bea2e4691901a206feffafa292971b1507f93a0c75bbf"
+    },
+    {
+      "label": "dcf:public-company-run",
+      "path": "/api/dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 6336,
+      "bytes": 21848,
+      "sha256": "376f301969d2316954c48c9d4037874ef0086b544f818729a9df47bd9226d73c"
+    },
+    {
+      "label": "review-analyzer:synthetic-run",
+      "path": "/api/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "ms": 7606,
+      "bytes": 4560,
+      "sha256": "b979e9dd1bc3f143c130de7fdb78b639a63e2b0b39baa032aa2174ec8f06fb87"
+    },
+    {
+      "label": "pitch:synthetic-run",
+      "path": "/api/pitch",
+      "status": 200,
+      "passed": true,
+      "ms": 5653,
+      "bytes": 1763,
+      "sha256": "af5b3ab3815fcd23d15bfb2a7cc966db0295ae68bdc4f05f2debf9b6d270bb06"
+    },
+    {
+      "label": "dcf:public-company-run",
+      "path": "/api/dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 5162,
+      "bytes": 21617,
+      "sha256": "675ca1d3fceb5d6010728ae14e0b89a72774837492eaf7f9eb2330246d414e4e"
+    },
+    {
+      "label": "review-analyzer:synthetic-run",
+      "path": "/api/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "ms": 8316,
+      "bytes": 4882,
+      "sha256": "999275939a7acbba86bba9b65719c7f391439102273cee47c5e8b741c058a6e5"
+    },
+    {
+      "label": "pitch:synthetic-run",
+      "path": "/api/pitch",
+      "status": 200,
+      "passed": true,
+      "ms": 6578,
+      "bytes": 2173,
+      "sha256": "27e013dfba4b03b20db290f8b003426e524865e7e55cbd7f9b12db3f303d0629"
+    },
+    {
+      "label": "dcf:public-company-run",
+      "path": "/api/dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 6377,
+      "bytes": 21843,
+      "sha256": "b8e61df0f59e6b407fc7c615f9e68fd7328cd49dec7c6658f225781e36dd8145"
+    },
+    {
+      "label": "review-analyzer:synthetic-run",
+      "path": "/api/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "ms": 8125,
+      "bytes": 5028,
+      "sha256": "03f99d94df7abd0f47285f27732c7057ca5cccc401481f2fba71548cc58f6cef"
+    },
+    {
+      "label": "pitch:synthetic-run",
+      "path": "/api/pitch",
+      "status": 200,
+      "passed": true,
+      "ms": 4109,
+      "bytes": 743,
+      "sha256": "00a8c9a18387227780b440db1a12fe2b053dc50dff07795d9bef25723fea993a"
+    },
+    {
+      "label": "dcf:public-company-run",
+      "path": "/api/dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 5655,
+      "bytes": 22072,
+      "sha256": "b50771464e311deebb93a6fc12e353b09266137219528e33eea41c976a981702"
+    }
+  ],
+  "jobs": []
+}

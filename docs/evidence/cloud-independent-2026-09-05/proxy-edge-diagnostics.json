@@ -1,0 +1,55 @@
+{
+  "observedAt": "2026-09-05T14:38:16.579Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "diligence:list",
+      "path": "/api/diligence/jobs",
+      "status": 502,
+      "passed": false,
+      "ms": 1293,
+      "code": "BACKEND_UNREACHABLE"
+    },
+    {
+      "label": "ic-memo:list",
+      "path": "/api/research/jobs?taskType=ic-memo",
+      "status": 502,
+      "passed": false,
+      "ms": 1417,
+      "code": "BACKEND_UNREACHABLE"
+    },
+    {
+      "label": "industry-chain:list",
+      "path": "/api/research/jobs?taskType=industry-chain",
+      "status": 502,
+      "passed": false,
+      "ms": 731,
+      "code": "BACKEND_UNREACHABLE"
+    },
+    {
+      "label": "investor-tracking:list",
+      "path": "/api/research/jobs?taskType=investor-tracking",
+      "status": 502,
+      "passed": false,
+      "ms": 723,
+      "code": "BACKEND_UNREACHABLE"
+    },
+    {
+      "label": "ma-scan:list",
+      "path": "/api/research/jobs?taskType=ma-scan",
+      "status": 502,
+      "passed": false,
+      "ms": 1323,
+      "code": "BACKEND_UNREACHABLE"
+    },
+    {
+      "label": "pe-portfolio:list",
+      "path": "/api/research/jobs?taskType=pe-portfolio",
+      "status": 502,
+      "passed": false,
+      "ms": 724,
+      "code": "BACKEND_UNREACHABLE"
+    }
+  ],
+  "jobs": []
+}

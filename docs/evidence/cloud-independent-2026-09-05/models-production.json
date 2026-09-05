@@ -1,0 +1,413 @@
+{
+  "observedAt": "2026-09-05T14:34:09.979Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "msm:metadata",
+      "path": "/api/models/msm",
+      "status": 200,
+      "passed": true,
+      "ms": 1793,
+      "bytes": 6084,
+      "sha256": "48b61618475765f75b6882c85b1f78de464e206488a3e3184fc704c4bd8f849e"
+    },
+    {
+      "label": "msm:compute",
+      "path": "/api/models/msm/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1668,
+      "bytes": 5636,
+      "sha256": "4b48c033766e3efc61855ce9ba1e95556d5b5c950093ece238ff246e54023276"
+    },
+    {
+      "label": "msm:idempotency",
+      "path": "/api/models/msm/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1380,
+      "bytes": 5636,
+      "sha256": "4b48c033766e3efc61855ce9ba1e95556d5b5c950093ece238ff246e54023276"
+    },
+    {
+      "label": "msm:owner-history",
+      "path": "/api/runs/ee942178-70c4-49b2-8a20-7d95e7865590",
+      "status": 200,
+      "passed": true,
+      "ms": 4338,
+      "bytes": 9874,
+      "sha256": "884bddf04214b8ec5e50e46a11d284921edc9763355da47233ca141abc63511f"
+    },
+    {
+      "label": "msm:cross-user-denied",
+      "path": "/api/runs/ee942178-70c4-49b2-8a20-7d95e7865590",
+      "status": 404,
+      "passed": true,
+      "ms": 1207,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "msm:versioned-replay",
+      "path": "/api/runs/ee942178-70c4-49b2-8a20-7d95e7865590/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1879,
+      "bytes": 5636,
+      "sha256": "4b48c033766e3efc61855ce9ba1e95556d5b5c950093ece238ff246e54023276"
+    },
+    {
+      "label": "income-hold:metadata",
+      "path": "/api/models/income-hold",
+      "status": 200,
+      "passed": true,
+      "ms": 857,
+      "bytes": 4305,
+      "sha256": "c4af5f7fb8edd9f83339b25feaff20edbdb706a7d9e006c5c7f759cac34f57d6"
+    },
+    {
+      "label": "income-hold:compute",
+      "path": "/api/models/income-hold/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1568,
+      "bytes": 2449,
+      "sha256": "c9a936680e5959143f13992bdc5d0a178e19600bd9fdcd581f0c7ab0891af4b4"
+    },
+    {
+      "label": "income-hold:idempotency",
+      "path": "/api/models/income-hold/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1084,
+      "bytes": 2449,
+      "sha256": "c9a936680e5959143f13992bdc5d0a178e19600bd9fdcd581f0c7ab0891af4b4"
+    },
+    {
+      "label": "income-hold:owner-history",
+      "path": "/api/runs/dd9513c7-77ad-4998-bbda-29064f9003cd",
+      "status": 200,
+      "passed": true,
+      "ms": 940,
+      "bytes": 5906,
+      "sha256": "b0fc5cdd61d0c5ef5947c626b6fe9f0141952beb00a15bb037e303e0bc142f0d"
+    },
+    {
+      "label": "income-hold:cross-user-denied",
+      "path": "/api/runs/dd9513c7-77ad-4998-bbda-29064f9003cd",
+      "status": 404,
+      "passed": true,
+      "ms": 1147,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "income-hold:versioned-replay",
+      "path": "/api/runs/dd9513c7-77ad-4998-bbda-29064f9003cd/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1745,
+      "bytes": 2449,
+      "sha256": "c9a936680e5959143f13992bdc5d0a178e19600bd9fdcd581f0c7ab0891af4b4"
+    },
+    {
+      "label": "logistics-dev-core:metadata",
+      "path": "/api/models/logistics-dev-core",
+      "status": 200,
+      "passed": true,
+      "ms": 831,
+      "bytes": 7532,
+      "sha256": "0f035c0ac1c91fe8504b1074e3fef4c4f2cc31c2ccea5ea6fdd5211265a48917"
+    },
+    {
+      "label": "logistics-dev-core:compute",
+      "path": "/api/models/logistics-dev-core/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1535,
+      "bytes": 7389,
+      "sha256": "110b6ca38376e1e73a4c4b93b5d0d9c73f8ce9f7edbe721c212f21f54a0ab0f2"
+    },
+    {
+      "label": "logistics-dev-core:idempotency",
+      "path": "/api/models/logistics-dev-core/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1121,
+      "bytes": 7389,
+      "sha256": "110b6ca38376e1e73a4c4b93b5d0d9c73f8ce9f7edbe721c212f21f54a0ab0f2"
+    },
+    {
+      "label": "logistics-dev-core:owner-history",
+      "path": "/api/runs/5e379e84-9953-42f5-a5a3-d13012236b33",
+      "status": 200,
+      "passed": true,
+      "ms": 971,
+      "bytes": 12111,
+      "sha256": "fecd35a9e55c68e1d89d2ca849b863b1f1fabf4bece0ff3023bab76089754b3c"
+    },
+    {
+      "label": "logistics-dev-core:cross-user-denied",
+      "path": "/api/runs/5e379e84-9953-42f5-a5a3-d13012236b33",
+      "status": 404,
+      "passed": true,
+      "ms": 970,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "logistics-dev-core:versioned-replay",
+      "path": "/api/runs/5e379e84-9953-42f5-a5a3-d13012236b33/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1808,
+      "bytes": 7389,
+      "sha256": "110b6ca38376e1e73a4c4b93b5d0d9c73f8ce9f7edbe721c212f21f54a0ab0f2"
+    },
+    {
+      "label": "dc-idc:metadata",
+      "path": "/api/models/dc-idc",
+      "status": 200,
+      "passed": true,
+      "ms": 855,
+      "bytes": 3580,
+      "sha256": "7efd57dbcffefa458124d89d92472c3158a4dfd476e87df3f18bd4db2fa00fdd"
+    },
+    {
+      "label": "dc-idc:compute",
+      "path": "/api/models/dc-idc/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1544,
+      "bytes": 3084,
+      "sha256": "7d32ea0a321a94c6d0b5398ebce86f5cb6a51b0c4c81c8788dc40cd70f48b197"
+    },
+    {
+      "label": "dc-idc:idempotency",
+      "path": "/api/models/dc-idc/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1336,
+      "bytes": 3084,
+      "sha256": "7d32ea0a321a94c6d0b5398ebce86f5cb6a51b0c4c81c8788dc40cd70f48b197"
+    },
+    {
+      "label": "dc-idc:owner-history",
+      "path": "/api/runs/8b4603f6-b25b-481d-920f-f277e1acd6b2",
+      "status": 200,
+      "passed": true,
+      "ms": 986,
+      "bytes": 6215,
+      "sha256": "628679286e9834104a521e3a4034d17abd75c0ef9d23fe0a3bb5caaa291235bd"
+    },
+    {
+      "label": "dc-idc:cross-user-denied",
+      "path": "/api/runs/8b4603f6-b25b-481d-920f-f277e1acd6b2",
+      "status": 404,
+      "passed": true,
+      "ms": 952,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "dc-idc:versioned-replay",
+      "path": "/api/runs/8b4603f6-b25b-481d-920f-f277e1acd6b2/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1765,
+      "bytes": 3084,
+      "sha256": "7d32ea0a321a94c6d0b5398ebce86f5cb6a51b0c4c81c8788dc40cd70f48b197"
+    },
+    {
+      "label": "blth-dcf:metadata",
+      "path": "/api/models/blth-dcf",
+      "status": 200,
+      "passed": true,
+      "ms": 1171,
+      "bytes": 4667,
+      "sha256": "2813c5833cf89da22fb079b38fe3b57d5ec766a15396fc9665534273d4316fcd"
+    },
+    {
+      "label": "blth-dcf:compute",
+      "path": "/api/models/blth-dcf/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1642,
+      "bytes": 5858,
+      "sha256": "7f413a508117ef8a7339a69e561d8b34a5fa29d408903b71238868fcf9a9a7aa"
+    },
+    {
+      "label": "blth-dcf:idempotency",
+      "path": "/api/models/blth-dcf/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1119,
+      "bytes": 5858,
+      "sha256": "7f413a508117ef8a7339a69e561d8b34a5fa29d408903b71238868fcf9a9a7aa"
+    },
+    {
+      "label": "blth-dcf:owner-history",
+      "path": "/api/runs/ee3b8620-4b57-4433-8413-40d157e929ab",
+      "status": 200,
+      "passed": true,
+      "ms": 1167,
+      "bytes": 11654,
+      "sha256": "ce5f6ffcc74a83409befa25892400555f4271d1e443107c395eb7f170a51447b"
+    },
+    {
+      "label": "blth-dcf:cross-user-denied",
+      "path": "/api/runs/ee3b8620-4b57-4433-8413-40d157e929ab",
+      "status": 404,
+      "passed": true,
+      "ms": 960,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "blth-dcf:versioned-replay",
+      "path": "/api/runs/ee3b8620-4b57-4433-8413-40d157e929ab/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1814,
+      "bytes": 5858,
+      "sha256": "7f413a508117ef8a7339a69e561d8b34a5fa29d408903b71238868fcf9a9a7aa"
+    },
+    {
+      "label": "valuation-model-core:metadata",
+      "path": "/api/models/valuation-model-core",
+      "status": 200,
+      "passed": true,
+      "ms": 893,
+      "bytes": 6687,
+      "sha256": "e7b26ee0905e4c74c2df64d002591c61dce1d02f710c8141f31d3bfe3e0112ba"
+    },
+    {
+      "label": "valuation-model-core:compute",
+      "path": "/api/models/valuation-model-core/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1546,
+      "bytes": 10386,
+      "sha256": "c121becc0c522fce90089bb55faef690d576b784a622694c35656ea10cacac2e"
+    },
+    {
+      "label": "valuation-model-core:idempotency",
+      "path": "/api/models/valuation-model-core/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1131,
+      "bytes": 10386,
+      "sha256": "c121becc0c522fce90089bb55faef690d576b784a622694c35656ea10cacac2e"
+    },
+    {
+      "label": "valuation-model-core:owner-history",
+      "path": "/api/runs/c8481468-805e-41c8-9e47-3e0f1d1445b0",
+      "status": 200,
+      "passed": true,
+      "ms": 981,
+      "bytes": 17581,
+      "sha256": "be12da4499cea5f198a129f46b40ce6e0c9f80d37c53c4199dc2f362aa37c755"
+    },
+    {
+      "label": "valuation-model-core:cross-user-denied",
+      "path": "/api/runs/c8481468-805e-41c8-9e47-3e0f1d1445b0",
+      "status": 404,
+      "passed": true,
+      "ms": 998,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "valuation-model-core:versioned-replay",
+      "path": "/api/runs/c8481468-805e-41c8-9e47-3e0f1d1445b0/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 2094,
+      "bytes": 10386,
+      "sha256": "c121becc0c522fce90089bb55faef690d576b784a622694c35656ea10cacac2e"
+    },
+    {
+      "label": "cxmt-double-band:metadata",
+      "path": "/api/models/cxmt-double-band",
+      "status": 200,
+      "passed": true,
+      "ms": 1213,
+      "bytes": 3391,
+      "sha256": "006ab6184c39e162d85ad26414ccd3fd4d534296df84faa8af1c417266e8036f"
+    },
+    {
+      "label": "cxmt-double-band:compute",
+      "path": "/api/models/cxmt-double-band/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1962,
+      "bytes": 14594,
+      "sha256": "759a0ce658c28f5537f7216bc976623c66c9f1d9dd1fe983975cd665aec7baed"
+    },
+    {
+      "label": "cxmt-double-band:idempotency",
+      "path": "/api/models/cxmt-double-band/compute",
+      "status": 200,
+      "passed": true,
+      "ms": 1191,
+      "bytes": 14594,
+      "sha256": "759a0ce658c28f5537f7216bc976623c66c9f1d9dd1fe983975cd665aec7baed"
+    },
+    {
+      "label": "cxmt-double-band:owner-history",
+      "path": "/api/runs/21c8e4a4-0775-4a45-87ee-2c3b372e4a7c",
+      "status": 200,
+      "passed": true,
+      "ms": 1018,
+      "bytes": 22286,
+      "sha256": "f31a884fb1b58da1457d5ab7b0f18fe257187ab9d572f1c4126d474d75574c3d"
+    },
+    {
+      "label": "cxmt-double-band:cross-user-denied",
+      "path": "/api/runs/21c8e4a4-0775-4a45-87ee-2c3b372e4a7c",
+      "status": 404,
+      "passed": true,
+      "ms": 1031,
+      "code": "RUN_NOT_FOUND"
+    },
+    {
+      "label": "cxmt-double-band:versioned-replay",
+      "path": "/api/runs/21c8e4a4-0775-4a45-87ee-2c3b372e4a7c/replay",
+      "status": 201,
+      "passed": true,
+      "ms": 1810,
+      "bytes": 14594,
+      "sha256": "759a0ce658c28f5537f7216bc976623c66c9f1d9dd1fe983975cd665aec7baed"
+    },
+    {
+      "label": "buffett:create",
+      "path": "/api/workflows/buffett-system-flow/runs",
+      "status": 429,
+      "passed": false,
+      "ms": 2090,
+      "code": "RATE_LIMITED"
+    },
+    {
+      "label": "valuation-workbench:cxmt-double-band",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 988,
+      "bytes": 3023,
+      "sha256": "41fe7fefaa22e93871014a6670dfb1252d04e5841eff243daad8dec196af7f3b"
+    },
+    {
+      "label": "valuation-workbench:generic-dcf",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 818,
+      "bytes": 1407,
+      "sha256": "e3b338ef126b8ea779e72d1c74bac966614ca78d897d8b028aa2fc6d34627c69"
+    },
+    {
+      "label": "valuation-workbench:nike-china-sotp",
+      "path": "/api/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "ms": 841,
+      "bytes": 878,
+      "sha256": "7221712b9b4b1ca733e3631447524f52006840d387e6a84c62b4cc270b6aa818"
+    }
+  ],
+  "jobs": []
+}
