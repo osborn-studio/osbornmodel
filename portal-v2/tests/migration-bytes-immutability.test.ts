@@ -35,6 +35,9 @@ const FROZEN_HASHES: Record<string, string> = {
   "0016_buffett_model_run_handoff.sql": "3f86d2198cf77c1d27f745798af7470e7cc392d0decfae10bd565160f6ec33ca",
   // 成员活动审计：只存身份、路径、粗粒度资源与时间，不存输入内容或浏览器指纹。
   "0017_usage_events.sql": "d6f2e132c1362bba38966e0be9fb05bd42fb503bbaf50353d1bf7da40f1b4399",
+  // 0018 仅修复 live PostgreSQL 42702；此前 17 个哈希逐字保留。
+  "0018_buffett_transition_conflict_target.sql": "a58c435cf7a5379f5e8f34089db52ad9c6353c19516c34a66c51686dcccbef7f",
+  "0019_buffett_permanent_revision_conflict.sql": "d0ecaadbb71bbc98aa4ed72c79b9256e3960d4cd093795ea6fc632ed2f08c7c3",
 };
 
 function sha256RawBytes(path: string): string {
@@ -43,9 +46,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5fc191 基线）", () => {
-  it("基线恰好枚举 17 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(17);
+describe("迁移 0001-0019 字节级 SHA-256 不可变（历史基线保持不变）", () => {
+  it("基线恰好枚举 19 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(19);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -66,6 +69,8 @@ describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5f
       "0015_buffett_workflow_runs.sql",
       "0016_buffett_model_run_handoff.sql",
       "0017_usage_events.sql",
+      "0018_buffett_transition_conflict_target.sql",
+      "0019_buffett_permanent_revision_conflict.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {
