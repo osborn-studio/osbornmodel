@@ -5,7 +5,7 @@ describe("decideGate", () => {
   it("放行公开路径（无论有无会话）", () => {
     for (const p of [
       "/login", "/register", "/recover", "/reset", "/pending",
-      "/auth/callback", "/api/auth/login", "/api/auth/logout",
+      "/auth/callback", "/auth/confirm", "/api/auth/login", "/api/auth/logout",
       "/api/auth/register", "/api/auth/recover", "/api/auth/reset",
     ]) {
       expect(decideGate(p, { hasSession: false })).toEqual({ action: "pass" });
