@@ -28,4 +28,10 @@ describe("existing app deployment contract", () => {
       expect(source).toContain('timeoutMs: 240_000');
     }
   });
+  it("all shared cloud proxy routes use the same Node fetch runtime", () => {
+    for (const route of ["search", "dcf/recompute", "research/jobs", "research/jobs/[jobId]", "research/jobs/[jobId]/report", "diligence/jobs", "diligence/jobs/[jobId]", "diligence/jobs/[jobId]/report"]) {
+      const source = readFileSync(resolve(__dirname, `../app/api/${route}/route.ts`), "utf8");
+      expect(source).toContain('runtime = "nodejs"');
+    }
+  });
 });

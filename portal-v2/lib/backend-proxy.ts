@@ -2,7 +2,7 @@ import { researchBackendOrigin } from "./backend-origin";
 
 /**
  * portal → research-backend 服务端代理。
- * 浏览器永不直连后端：本模块只在服务端（edge 路由函数）运行，
+ * 浏览器永不直连后端：本模块只在服务端 Node 路由函数运行，
  * 负责注入 BACKEND_API_KEY 并透传响应。
  */
 export async function proxyBackend(
