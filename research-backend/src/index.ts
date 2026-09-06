@@ -8,6 +8,7 @@ import { Db } from "./db";
 import { runJob } from "./pipeline/run";
 import { PostgresResearchBackend } from "./postgres/backend";
 import { buildLlm, buildSearch } from "./providers/router";
+import { buildFinanceResearchPair } from './providers/finance-research-pair';
 import type { CorpusSearchLike } from "./providers/search/corpus-port";
 import { createSqliteCorpus, ResearchStoreProvider } from "./providers/search/sqlite-corpus";
 import { fencedStorage } from "./queue/fenced-storage";
@@ -103,14 +104,15 @@ async function main(): Promise<void> {
     );
   }
 
-  const { primary, verifier, search } = initOrExit("providers", () => {
+  const { primary, verifier, search, financeResearch } = initOrExit("providers", () => {
     const primary = buildLlm(config.primary);
     const verifier = buildLlm(config.verifier);
     const search = buildSearch(config.search, {
       store: new ResearchStoreProvider(researchStore),
       sink: (query, results) => researchStore.ingest(results, query),
     });
-    return { primary, verifier, search };
+    const financeResearch = buildFinanceResearchPair(config.financeResearch);
+    return { primary, verifier, search, financeResearch };
   });
 
   const instanceId = `${hostname()}#${process.pid}`;
@@ -124,6 +126,7 @@ async function main(): Promise<void> {
         db: fencedForLease(lease.leaseId),
         primary,
         verifier,
+        financeResearch,
         search,
         jobTimeoutMs: config.jobTimeoutMs,
         abort: signal,

@@ -20,6 +20,20 @@ function providers(reviewOverride: Record<string, unknown> = {}, factOverride: R
 }
 
 describe('bounded source-grounded async engine', () => {
+  it('allows three bounded cloud stages within nine minutes but never an unbounded job',async()=>{
+    await expect(runGroundedResearch(input,{...providers(),timeoutMs:540_000})).resolves.toHaveProperty('status','needs-human-review');
+    const deps=providers();
+    await expect(runGroundedResearch(input,{...deps,timeoutMs:540_001})).rejects.toMatchObject({code:'INVALID_BUDGET'});
+    expect(deps.primary.generate).not.toHaveBeenCalled();
+  });
+  it('separates measurement basis from forecast role and publication provenance without loosening comparability',async()=>{
+    const deps=providers();await runGroundedResearch(input,deps);
+    const request=vi.mocked(deps.primary.generate).mock.calls[0][0];
+    const rules=JSON.parse(request.prompt).outputContract.fieldRules;
+    expect(rules.basis).toContain('Role and publication timing are NOT measurement basis');
+    expect(rules.basis).toContain('identical measurement basis');
+    expect(rules.basis).toContain('Never normalize genuinely different accounting');
+  });
   it('retains known entity and period for ratios with both operands missing and scopes unique gaps',async()=>{
     const result=await runGroundedResearch(input,providers());
     const cash=result.calculations.find(c=>c.metric==='cash_conversion')!;

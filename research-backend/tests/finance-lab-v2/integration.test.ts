@@ -22,10 +22,29 @@ function cloudStubs() {
     const parsed = JSON.parse(req.prompt);
     return JSON.stringify({ sourceSafety: 'safe', sourceWarnings: [], findings: parsed.targetIds.map((targetId: string) => ({ targetId, verdict: 'supported', reason: 'Sourced or explicitly unavailable.', sourceIds: ['s'] })), rubric: RESEARCH_METHODS[skillId].obligations.map(kind => ({ kind, verdict: 'insufficient-evidence', reason: 'Honest limited evidence.' })) });
   }) };
-  return { primary, verifier, search: undefined, jobTimeoutMs: 5000 };
+  const legacy = () => ({ name: 'legacy-must-not-be-used', generate: vi.fn(async () => { throw Error('Finance reached legacy provider'); }) });
+  return { financeResearch: { primary, verifier }, primary: legacy(), verifier: legacy(), search: undefined, jobTimeoutMs: 5000 };
 }
 const headers = { Authorization: 'Bearer secret', 'x-osborn-actor-id': 'owner-a', 'x-osborn-actor-role': 'user', 'x-osborn-finance-skill': skillId, 'Content-Type': 'application/json' };
 describe('finance research on existing durable job path', () => {
+  it.each([[60000, 60000], [900000, 540000]])('caps the finance deadline by the job limit: %i → %i', async (jobTimeoutMs, expected) => {
+    const db = new Db(':memory:'); const job = db.createResearchJob(taskType, 'DEMO', JSON.stringify(input), 'owner-a');
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    try {
+      await runJob(job.id, { db, ...cloudStubs(), jobTimeoutMs });
+      expect(timers.mock.calls.some(call => call[1] === expected)).toBe(true);
+      expect(db.getJob(job.id)?.status).toBe('done');
+    } finally { timers.mockRestore(); }
+  });
+  it('fails closed without a finance pair and never falls back to legacy providers', async () => {
+    const db = new Db(':memory:'); const job = db.createResearchJob(taskType, 'DEMO', JSON.stringify(input), 'owner-a');
+    const deps = cloudStubs();
+    await runJob(job.id, { ...deps, db, financeResearch: undefined });
+    expect(db.getJob(job.id)?.status).toBe('failed');
+    expect(db.getJob(job.id)?.error).toContain('PROVIDER_CONFIGURATION_REQUIRED');
+    expect(deps.primary.generate).not.toHaveBeenCalled(); expect(deps.verifier.generate).not.toHaveBeenCalled();
+    expect(db.listSections(job.id)).toEqual([]); expect(db.getReport(job.id)).toBeUndefined();
+  });
   it('registers fourteen exact canonical tasks without changing the legacy six task menu', () => {
     expect(listTasks()).toHaveLength(6);
     for (const id of Object.keys(RESEARCH_METHODS)) expect(getTask(`finance-lab:${id}`)?.id).toBe(`finance-lab:${id}`);
@@ -54,7 +73,8 @@ describe('finance research on existing durable job path', () => {
     expect(db.getReport(job.id)).toContain('AI evidence review; not human verification');
     const oldHash = artifact.result.outputHash;
     await runJob(job.id, deps);
-    expect(deps.primary.generate).toHaveBeenCalledTimes(2);
+    expect(deps.financeResearch.primary.generate).toHaveBeenCalledTimes(2);
+    expect(deps.primary.generate).not.toHaveBeenCalled(); expect(deps.verifier.generate).not.toHaveBeenCalled();
     expect(parseFinanceArtifact(db.listSections(job.id)[0].draft_md, job).result.outputHash).toBe(oldHash);
   });
   it('protects finance metadata, artifact, report, cancel and list even from another admin or service context', async () => {
@@ -96,7 +116,7 @@ describe('finance research on existing durable job path', () => {
   it('lost lease/cancellation stops all artifact writes and does not mark failed', async () => {
     const db = new Db(':memory:'); const job = db.createResearchJob(taskType, 'DEMO', JSON.stringify(input), 'owner-a');
     const controller = new AbortController(); const deps = cloudStubs();
-    deps.primary.generate = vi.fn(async () => { controller.abort(); return '{}'; });
+    deps.financeResearch.primary.generate = vi.fn(async () => { controller.abort(); return '{}'; });
     await runJob(job.id, { db, ...deps, abort: controller.signal });
     expect(db.listSections(job.id)).toEqual([]);
     expect(db.getReport(job.id)).toBeUndefined();
@@ -104,7 +124,7 @@ describe('finance research on existing durable job path', () => {
   });
   it('provider failure records a stable code and never an upstream token or raw source', async () => {
     const db = new Db(':memory:'); const job = db.createResearchJob(taskType, 'DEMO', JSON.stringify(input), 'owner-a'); const deps = cloudStubs();
-    deps.primary.generate = vi.fn(async () => { throw new Error('secret-provider-credential'); });
+    deps.financeResearch.primary.generate = vi.fn(async () => { throw new Error('secret-provider-credential'); });
     await runJob(job.id, { db, ...deps });
     expect(db.getJob(job.id)?.status).toBe('failed');
     expect(db.getJob(job.id)?.error).toContain('PROVIDER_FAILURE');

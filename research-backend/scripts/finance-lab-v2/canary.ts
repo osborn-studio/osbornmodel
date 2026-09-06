@@ -5,7 +5,7 @@ import { loadConfig, type ProviderConfig } from '../../src/config';
 import { buildLlm } from '../../src/providers/router';
 import type { GenerateRequest } from '../../src/providers/types';
 import { canonicalJson, hashValue, parseModelJson, ResearchError, type Fact, type SourcePacket } from '../../src/finance-lab-v2/evidence';
-import { ENGINE_VERSION, runGroundedResearch, type CloudResearchProvider, type ResearchResult } from '../../src/finance-lab-v2/engine';
+import { ENGINE_VERSION, RESEARCH_DEADLINE_MS, runGroundedResearch, type CloudResearchProvider, type ResearchResult } from '../../src/finance-lab-v2/engine';
 import { getResearchSample } from '../../src/finance-lab-v2/samples';
 import { isResearchSkillId, RESEARCH_METHODS, type ResearchSkillId } from '../../src/finance-lab-v2/methods';
 import { validateResearchResult } from '../../src/finance-lab-v2/result';
@@ -18,7 +18,7 @@ export interface CanaryOptions { out: string; skills: ResearchSkillId[]; variant
 const allSkills = Object.keys(RESEARCH_METHODS) as ResearchSkillId[];
 
 export function parseCanaryOptions(args: string[]): CanaryOptions {
-  const options: CanaryOptions = { out: '', skills: [...allSkills], variants: ['baseline', 'perturbed'], concurrency: 1, timeoutMs: 180000, maxRuns: 42, totalTimeoutMs: 5400000 };
+  const options: CanaryOptions = { out: '', skills: [...allSkills], variants: ['baseline', 'perturbed'], concurrency: 1, timeoutMs: RESEARCH_DEADLINE_MS, maxRuns: 42, totalTimeoutMs: 5400000 };
   const seen = new Set<string>();
   for (const arg of args) {
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
@@ -38,7 +38,7 @@ export function parseCanaryOptions(args: string[]): CanaryOptions {
       const number = Number(value);
       if (!Number.isInteger(number) || number < 1) throw new Error('INVALID_CANARY_BUDGET');
       if (key === 'concurrency' && number <= 2) options.concurrency = number;
-      else if (key === 'timeout-ms' && number <= 180000) options.timeoutMs = number;
+      else if (key === 'timeout-ms' && number <= RESEARCH_DEADLINE_MS) options.timeoutMs = number;
       else if (key === 'max-runs' && number <= 42) options.maxRuns = number;
       else if (key === 'total-timeout-ms' && number <= 5400000) options.totalTimeoutMs = number;
       else throw new Error('INVALID_CANARY_OPTIONS');

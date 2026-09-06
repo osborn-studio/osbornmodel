@@ -7,11 +7,13 @@ import type { SectionPlan } from "./sections";
 import { verifySection, type VerifyResult } from "./verify";
 import { getTask } from "../tasks/registry";
 import { financeSkillForTask, runFinanceLabJob } from "../tasks/finance-lab-v2";
+import type { FinanceResearchPair } from '../providers/finance-research-pair';
 
 export interface PipelineDeps {
   db: JobStorageLike;
   primary: LlmProvider;
   verifier: LlmProvider;
+  financeResearch?: FinanceResearchPair;
   search: SearchProvider | undefined;
   jobTimeoutMs: number;
   now?: () => number;

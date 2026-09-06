@@ -68,7 +68,9 @@ describe('real-cloud canary harness, model-free contract only', () => {
     const opts = parseCanaryOptions(['--out=/tmp/canary-new-run', '--skills=equity.stock-analysis', '--concurrency=2']);
     expect(opts.concurrency).toBe(2);
     expect(opts.variants).toEqual(['baseline', 'perturbed']);
-    for (const args of [['--concurrency=3'], ['--timeout-ms=180001'], ['--skills=unknown'], ['--max-runs=43'], ['--run-shell=anything']]) expect(() => parseCanaryOptions(['--out=/tmp/canary-new-run', ...args])).toThrow();
+    expect(opts.timeoutMs).toBe(540000);
+    expect(parseCanaryOptions(['--out=/tmp/canary-new-run','--timeout-ms=540000']).timeoutMs).toBe(540000);
+    for (const args of [['--concurrency=3'], ['--timeout-ms=540001'], ['--skills=unknown'], ['--max-runs=43'], ['--run-shell=anything']]) expect(() => parseCanaryOptions(['--out=/tmp/canary-new-run', ...args])).toThrow();
   });
   it('does not treat reworded headings or changed source hash alone as salient fact sensitivity', () => {
     const previous = { facts: [{ id: 'f1', entity: 'DEMO', metric: 'revenue', period: 'FY2025', unit: 'million', currency: 'USD', basis: 'GAAP', role: 'actual', value: 120, evidence: [{ sourceId: 's', quote: 'Revenue120', sourceHash: 'old' }] }], calculations: [], quarantinedFactIds: [], review: { findings: [] } };

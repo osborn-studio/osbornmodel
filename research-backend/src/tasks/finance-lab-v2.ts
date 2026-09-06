@@ -1,7 +1,7 @@
 import type { JobRow } from '../storage/port';
 import type { PipelineDeps } from '../pipeline/run';
 import type { ResearchTask } from './types';
-import { ENGINE_VERSION, runGroundedResearch, validateResearchInput, type ResearchResult } from '../finance-lab-v2/engine';
+import { ENGINE_VERSION, RESEARCH_DEADLINE_MS, runGroundedResearch, validateResearchInput, type ResearchResult } from '../finance-lab-v2/engine';
 import { renderResearchHtml } from '../finance-lab-v2/render';
 import { canonicalJson, fail, hashValue, record, ResearchError } from '../finance-lab-v2/evidence';
 import { isResearchSkillId, RESEARCH_METHODS, type ResearchSkillId } from '../finance-lab-v2/methods';
@@ -53,13 +53,15 @@ export async function runFinanceLabJob(job: JobRow, deps: PipelineDeps): Promise
   if (lost() || job.status === 'done' || job.status === 'cancelled') return;
   try {
     if (!job.owner_id) fail('OWNER_REQUIRED', 'Finance research jobs require an authenticated owner');
+    const pair = deps.financeResearch;
+    if (!pair?.primary || !pair.verifier) fail('PROVIDER_CONFIGURATION_REQUIRED', 'Finance research requires its explicitly configured cloud model pair');
     const skillId = financeSkillForTask(job.task_type);
     const rawInput: unknown = JSON.parse(job.input_json ?? 'null');
     const checked = getFinanceTask(job.task_type)?.validateInput(rawInput);
     if (!skillId || !checked?.ok) fail('INVALID_FINANCE_INPUT', 'Stored source packet does not match its finance task');
     if (lost()) return;
     await deps.db.updateJob(job.id, { status: 'running', stage: 'evidence-review', progress: 0, error: null });
-    const result = await runGroundedResearch(checked.value, { primary: deps.primary, verifier: deps.verifier, signal: deps.abort, timeoutMs: Math.min(deps.jobTimeoutMs, 180_000) });
+    const result = await runGroundedResearch(checked.value, { primary: pair.primary, verifier: pair.verifier, signal: deps.abort, timeoutMs: Math.min(deps.jobTimeoutMs, RESEARCH_DEADLINE_MS) });
     if (lost()) return;
     const body = { schema: FINANCE_ARTIFACT_SECTION as typeof FINANCE_ARTIFACT_SECTION, jobId: job.id, ownerId: job.owner_id, skillId, version: ENGINE_VERSION, input: checked.value, inputHash: hashValue(checked.value), status: 'done' as const, result };
     const artifact: FinanceArtifact = { ...body, artifactHash: hashValue(body) };
