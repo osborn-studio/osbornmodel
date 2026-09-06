@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { approvedProvider, buildCanaryCases, captureSyntheticResponses, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { approvedProvider, buildCanaryCases, captureSyntheticResponses, classifyTransportFailure, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
 import { validateResearchInput } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 
 describe('real-cloud canary harness, model-free contract only', () => {
+  it('classifies transport status without retaining error messages, bodies or keys',()=>{
+    expect(classifyTransportFailure(new Error('openai-compat 429: secret-key response body'))).toEqual({category:'http',status:429,code:'HTTP_429'});
+    expect(classifyTransportFailure(new Error('fetch failed',{cause:{code:'ECONNRESET',key:'secret'}}))).toEqual({category:'network',status:null,code:'ECONNRESET'});
+    expect(classifyTransportFailure(new Error('unknown secret-key'))).toEqual({category:'unknown',status:null,code:'TRANSPORT_UNCLASSIFIED'});
+  });
   it('retains raw synthetic response text before downstream validation, never raw transport errors', async () => {
     const records:unknown[]=[];
     const provider=captureSyntheticResponses({name:'synthetic',model:'fake',generate:async()=>'{invalid JSON'},async r=>{records.push(r)});

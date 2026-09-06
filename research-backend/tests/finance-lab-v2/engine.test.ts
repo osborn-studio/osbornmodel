@@ -37,6 +37,14 @@ describe('bounded source-grounded async engine', () => {
     expect(reviewRequest.outputContract.exactKinds).toEqual(RESEARCH_METHODS['equity.stock-analysis'].obligations);
     expect(reviewRequest.outputContract.exactTargetIds).toEqual(reviewRequest.targetIds);
   });
+  it('requires gaps mentioned in prose to also be explicitly listed rather than automatically repaired',async()=>{
+    const deps=providers();let index=0;let instruction='';
+    const bad=structuredClone(draft);bad.items[0].statement='现金流调节明细缺失，无法验证盈利质量。';bad.items[0].missingEvidence=[];
+    deps.primary.generate=vi.fn(async request=>{instruction=request.system??'';return JSON.stringify(index++?bad:extraction)});
+    await expect(runGroundedResearch(input,deps)).rejects.toMatchObject({code:'MISSING_COUNTEREVIDENCE'});
+    expect(instruction).toContain('prose does not populate the field');
+    expect(deps.verifier.generate).not.toHaveBeenCalled();
+  });
   it('requests Simplified Chinese explanations without translating source quotes or machine fields', async () => {
     const deps=providers();await runGroundedResearch(input,deps);
     for(const call of [...vi.mocked(deps.primary.generate).mock.calls,...vi.mocked(deps.verifier.generate).mock.calls]) {
