@@ -6,6 +6,7 @@ import { draftSection, type SectionDraft } from "./research";
 import type { SectionPlan } from "./sections";
 import { verifySection, type VerifyResult } from "./verify";
 import { getTask } from "../tasks/registry";
+import { financeSkillForTask, runFinanceLabJob } from "../tasks/finance-lab-v2";
 
 export interface PipelineDeps {
   db: JobStorageLike;
@@ -41,6 +42,11 @@ export async function runJob(jobId: string, deps: PipelineDeps): Promise<void> {
   const lost = (): boolean => deps.abort?.aborted === true;
 
   if (lost()) return;
+
+  if (financeSkillForTask(job.task_type)) {
+    await runFinanceLabJob(job, deps);
+    return;
+  }
 
   try {
     await db.updateJob(jobId, { status: "running", stage: "plan" });

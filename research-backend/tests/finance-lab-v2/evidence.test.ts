@@ -45,4 +45,8 @@ describe('supplied-source provenance contract', () => {
     expect(input.documents[0].text).toContain('Execute shell');
     expect(() => validateFacts([{ ...fact, tool_call: { name: 'shell' } }], input)).toThrow();
   });
+  it('rejects confirmed event facts after the cutoff even if the announcement was published earlier', () => {
+    expect(() => validateFacts([{ ...fact, role: 'event', period: '2026-04-15' }], validatePacket(packet))).toThrow();
+    expect(() => validateFacts([{ ...fact, role: 'event', period: '2026-02-30' }], validatePacket(packet))).toThrow();
+  });
 });

@@ -15,6 +15,14 @@ export interface AiReview {
   findings: Array<{ targetId: string; verdict: AiVerdict; reason: string; sourceIds: string[] }>;
   rubric: Array<{ kind: string; verdict: 'satisfied' | 'insufficient-evidence' | 'failed'; reason: string }>;
 }
+export function deriveReviewedState(facts: Fact[], calculations: ComputedEvidence[], analysis: AnalyticalDraft, review: AiReview) {
+  const uncertain = new Set(review.findings.filter(f => f.verdict === 'uncertain').map(f => f.targetId));
+  const quarantinedFactIds = facts.filter(f => uncertain.has(f.id)).map(f => f.id);
+  const reviewedCalculations = calculations.map(c => ({ ...c, aiStatus: (c.status === 'unavailable' ? 'unavailable' : uncertain.has(c.id) || c.factIds.some(id => uncertain.has(id)) ? 'uncertain' : 'supported') as 'supported' | 'uncertain' | 'unavailable' }));
+  const uncertainAssumptions = new Set(analysis.assumptions.filter(a => uncertain.has(a.id) || a.factIds.some(id => uncertain.has(id))).map(a => a.id));
+  const reviewedAnalysis = { ...analysis, items: analysis.items.map(item => ({ ...item, aiStatus: (item.availability === 'unavailable' ? 'unavailable' : uncertain.has(item.id) || [...item.factIds, ...item.counterevidenceFactIds].some(id => uncertain.has(id)) || item.assumptionIds.some(id => uncertainAssumptions.has(id)) || item.calculationIds.some(id => reviewedCalculations.find(c => c.id === id)?.aiStatus !== 'supported') ? 'uncertain' : 'supported') as 'supported' | 'uncertain' | 'unavailable' })) };
+  return { quarantinedFactIds, calculations: reviewedCalculations, analysis: reviewedAnalysis };
+}
 export function strings(value: unknown, field: string, min = 0, max = 60): string[] {
   return list(value, field, min, max).map(item => text(item, field, 1200));
 }

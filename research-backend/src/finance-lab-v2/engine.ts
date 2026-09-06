@@ -3,7 +3,7 @@ import { canonicalJson, enumeration, fail, hashValue, record, ResearchError, tex
 import { computeResearchAnalytics, type ComputedEvidence } from './analytics';
 import { isResearchSkillId, RESEARCH_METHODS, type ResearchSkillId } from './methods';
 import { getResearchSample } from './samples';
-import { strings, validateAnalysis, validateReview, type AiReview, type AnalyticalDraft } from './report-contract';
+import { deriveReviewedState, strings, validateAnalysis, validateReview, type AiReview, type AnalyticalDraft } from './report-contract';
 export { renderResearchHtml } from './render';
 
 export const ENGINE_VERSION = '2.0.0-supplied-source';
@@ -96,16 +96,13 @@ export async function runGroundedResearch(rawInput: unknown, deps: ResearchDepen
     const analysis = validateAnalysis(await call(deps.primary, SYNTHESIS, { method, packet: input.packet, facts, calculations, extractionGaps }, 9000), input.skillId, facts, calculations);
     const targetIds = [...facts.map(f => f.id), ...calculations.filter(c => c.status === 'calculated').map(c => c.id), ...analysis.assumptions.map(a => a.id), ...analysis.items.map(item => item.id)];
     const review = validateReview(await call(deps.verifier, REVIEW, { method, packet: input.packet, facts, calculations, analysis, targetIds }, 8000), input.skillId, targetIds, input.packet.documents.map(d => d.id));
-    const uncertain = new Set(review.findings.filter(f => f.verdict === 'uncertain').map(f => f.targetId));
-    const quarantinedFactIds = facts.filter(f => uncertain.has(f.id)).map(f => f.id);
-    const reviewedCalculations = calculations.map(c => ({ ...c, aiStatus: (c.status === 'unavailable' ? 'unavailable' : uncertain.has(c.id) || c.factIds.some(id => uncertain.has(id)) ? 'uncertain' : 'supported') as 'supported' | 'uncertain' | 'unavailable' }));
-    const uncertainAssumptions = new Set(analysis.assumptions.filter(a => uncertain.has(a.id) || a.factIds.some(id => uncertain.has(id))).map(a => a.id));
-    const reviewedAnalysis = { ...analysis, items: analysis.items.map(item => ({ ...item, aiStatus: (item.availability === 'unavailable' ? 'unavailable' : uncertain.has(item.id) || [...item.factIds, ...item.counterevidenceFactIds].some(id => uncertain.has(id)) || item.assumptionIds.some(id => uncertainAssumptions.has(id)) || item.calculationIds.some(id => reviewedCalculations.find(c => c.id === id)?.aiStatus !== 'supported') ? 'uncertain' : 'supported') as 'supported' | 'uncertain' | 'unavailable' })) };
+    const reviewed = deriveReviewedState(facts, calculations, analysis, review);
+    const { quarantinedFactIds } = reviewed;
     const missingEvidence = [...new Set([...extractionGaps, ...analysis.missingEvidence, ...analysis.items.flatMap(item => item.missingEvidence), ...calculations.filter(c => c.status === 'unavailable').map(c => `${c.metric}: ${c.reason}`), ...review.rubric.filter(r => r.verdict === 'insufficient-evidence').map(r => `${r.kind}: ${r.reason}`)])];
     const identity = (provider: CloudResearchProvider): ProviderIdentity => ({ name: text(provider.name, 'provider.name', 100), model: provider.model ? text(provider.model, 'provider.model', 150) : null, transportCancellation: !!provider.generateAbortable });
     const result = {
       ...input, schema: 'finance-research-result/v2' as const, status: 'needs-human-review' as const, reviewLabel: 'AI evidence review; not human verification' as const,
-      facts, calculations: reviewedCalculations, analysis: reviewedAnalysis, review, quarantinedFactIds, missingEvidence,
+      facts, calculations: reviewed.calculations, analysis: reviewed.analysis, review, quarantinedFactIds, missingEvidence,
       sourceWarnings: [...new Set([...extractionWarnings, ...review.sourceWarnings])],
       coverage: { factCount: facts.length, sourceCount: input.packet.documents.length, citedSourceCount: new Set(facts.flatMap(f => f.evidence.map(e => e.sourceId))).size, missingEvidenceCount: missingEvidence.length, uncertainFactCount: quarantinedFactIds.length },
       runtime: { engineVersion: ENGINE_VERSION, providerCalls, maxRequestedTokens, primary: identity(deps.primary), verifier: identity(deps.verifier), modelIndependence: (!deps.primary.model || !deps.verifier.model ? 'not-established' : deps.primary.model === deps.verifier.model ? 'same-configured-model' : 'different-configured-models') as ResearchResult['runtime']['modelIndependence'], execution: 'injected-provider-engine' as const, cloudReceiptRequired: true as const },

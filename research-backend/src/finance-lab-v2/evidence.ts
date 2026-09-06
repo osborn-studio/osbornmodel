@@ -78,10 +78,12 @@ export function validateFacts(value: unknown, packet: RetainedPacket): Fact[] {
     if (typeof factValue === 'number' && !Number.isFinite(factValue)) fail('NON_FINITE', 'Fact values must be finite');
     const currency = text(item.currency, 'fact.currency', 3);
     if (!/^[A-Z]{3}$/.test(currency)) fail('INVALID_CURRENCY', 'Facts require explicit currency (XXX for nonmonetary)');
+    const role = enumeration(item.role, FACT_ROLES, 'fact.role');
+    const period = text(item.period, 'fact.period', 80);
+    if (role === 'event' && date(period, 'event.period') > packet.asOf) fail('AFTER_CUTOFF', 'Confirmed event date exceeds the research cutoff');
     return {
       id: text(item.id, 'fact.id', 80), entity: text(item.entity, 'fact.entity', 200), metric: text(item.metric, 'fact.metric', 100),
-      period: text(item.period, 'fact.period', 80), unit: text(item.unit, 'fact.unit', 80), currency, basis: text(item.basis, 'fact.basis', 120),
-      role: enumeration(item.role, FACT_ROLES, 'fact.role'), value: factValue,
+      period, unit: text(item.unit, 'fact.unit', 80), currency, basis: text(item.basis, 'fact.basis', 120), role, value: factValue,
       evidence: list(item.evidence, 'fact.evidence', 1, 4).map(rawEvidence => {
         const citation = record(rawEvidence, ['sourceId', 'locator', 'quote'], 'evidence');
         const sourceId = text(citation.sourceId, 'sourceId', 80);
