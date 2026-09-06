@@ -20,6 +20,34 @@ function providers(reviewOverride: Record<string, unknown> = {}, factOverride: R
 }
 
 describe('bounded source-grounded async engine', () => {
+  it('retains known entity and period for ratios with both operands missing and scopes unique gaps',async()=>{
+    const result=await runGroundedResearch(input,providers());
+    const cash=result.calculations.find(c=>c.metric==='cash_conversion')!;
+    expect(cash).toMatchObject({entity:'DEMO',period:'FY2025',status:'unavailable',factIds:[]});
+    expect(result.missingEvidence).toContain('DEMO | FY2025 | cash_conversion: missing-inputs');
+    const forged=structuredClone(result);forged.missingEvidence.push(forged.missingEvidence[0]);forged.coverage.missingEvidenceCount++;
+    const {outputHash,...body}=forged;void outputHash;forged.outputHash=hashValue(body);
+    expect(()=>validateResearchResult(forged)).toThrow();
+  });
+  it('rejects explicit prose references outside an item but does not parse ordinary numbers',async()=>{
+    const result=await runGroundedResearch(input,providers());
+    for(const reference of ['f999',result.calculations[0].id]){
+      const changed=structuredClone(draft);changed.items[0].statement=`引用 ${reference}；2026年增长20%。`;
+      expect(()=>validateAnalysis(changed,'equity.stock-analysis',result.facts,result.calculations)).toThrow();
+    }
+    const changed=structuredClone(draft);changed.items[0].statement='f1 披露2026年观察；20%仅是此测试的非ID文本。';
+    expect(()=>validateAnalysis(changed,'equity.stock-analysis',result.facts,result.calculations)).not.toThrow();
+  });
+  it('gives extraction and both reasoning stages explicit numeric, counterevidence and contradiction contracts',async()=>{
+    const deps=providers();await runGroundedResearch(input,deps);
+    expect(vi.mocked(deps.primary.generate).mock.calls[0][0].system).toContain('MUST include comparisonPeriod');
+    expect(vi.mocked(deps.primary.generate).mock.calls[0][0].system).toContain('required qualitative premises');
+    for(const request of [vi.mocked(deps.primary.generate).mock.calls[1][0],vi.mocked(deps.verifier.generate).mock.calls[0][0]]){
+      expect(request.system).toContain('consensus delta is never a prior-year growth calculation');
+      expect(request.system).toContain('would weaken the particular item');
+      expect(request.system).toContain('contradictions between assumptions and items');
+    }
+  });
   it('retains exact span-selected raw responses and exposes narrow fence adaptation without weakening retained validation', async()=>{
     const deps=providers();let index=0;
     const span=buildSourceSpans(validatePacket(input.packet))[0];

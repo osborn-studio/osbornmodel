@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { approvedProvider, buildCanaryCases, captureSyntheticResponses, classifyTransportFailure, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { approvedProvider, buildCanaryCases, captureSyntheticResponses, classifyTransportFailure, compareSalientEvidence, observeUnchangedSourceDrift, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
 import { validateResearchInput } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 
 describe('real-cloud canary harness, model-free contract only', () => {
+  it('records non-target extraction drift as nondeterminism, not a semantic or stability pass',()=>{
+    const fact={id:'f1',entity:'DEMO',metric:'business_model',period:'FY2025',unit:'text',currency:'XXX',basis:'disclosure',role:'qualitative',value:'services',evidence:[{sourceId:'same'}]};
+    const previous={packet:{documents:[{id:'same',hash:'h'}]},facts:[fact]};
+    const current={packet:{documents:[{id:'same',hash:'h'}]},facts:[]};
+    expect(observeUnchangedSourceDrift(previous as never,current as never,[])).toMatchObject({classification:'LLM_NONDETERMINISM_OBSERVED',beforeFactCount:1,afterFactCount:0});
+    expect(observeUnchangedSourceDrift(previous as never,{...previous,facts:[{...fact,id:'f9'}]} as never,[])).toMatchObject({classification:'NO_STRUCTURED_DRIFT_OBSERVED'});
+  });
   it('classifies transport status without retaining error messages, bodies or keys',()=>{
     expect(classifyTransportFailure(new Error('openai-compat 429: secret-key response body'))).toEqual({category:'http',status:429,code:'HTTP_429'});
     expect(classifyTransportFailure(new Error('fetch failed',{cause:{code:'ECONNRESET',key:'secret'}}))).toEqual({category:'network',status:null,code:'ECONNRESET'});

@@ -120,6 +120,12 @@ export function buildCanaryCases(skills: string[], variants: Variant[]): CanaryC
   });
 }
 function factKey(f: ResearchResult['facts'][number]): string { return canonicalJson([f.entity, f.metric, f.period, f.unit, f.currency, f.basis, f.role]); }
+export function observeUnchangedSourceDrift(previous:ResearchResult,current:ResearchResult,changedSourceIds:string[]) {
+  const sourceIds=previous.packet.documents.filter(d=>!changedSourceIds.includes(d.id)&&current.packet.documents.some(other=>other.id===d.id&&other.hash===d.hash)).map(d=>d.id);
+  const retained=(result:ResearchResult)=>result.facts.filter(f=>f.evidence.length>0&&f.evidence.every(e=>sourceIds.includes(e.sourceId))).map(f=>canonicalJson([factKey(f),f.value,f.comparisonPeriod??null])).sort();
+  const before=retained(previous),after=retained(current);
+  return {classification:canonicalJson(before)===canonicalJson(after)?'NO_STRUCTURED_DRIFT_OBSERVED':'LLM_NONDETERMINISM_OBSERVED',sourceIds,beforeFactCount:before.length,afterFactCount:after.length,removed:before.filter(f=>!after.includes(f)),added:after.filter(f=>!before.includes(f)),semanticVerdict:'NEEDS_HUMAN_REVIEW',note:'Unchanged-source extraction can vary with model/context. This observation is not a semantic verdict, deterministic stability guarantee or proof that all non-target conclusions were unchanged.'};
+}
 export function compareSalientEvidence(previous: ResearchResult, current: ResearchResult, changedSourceIds: string[]): Check {
   const salient = (result: ResearchResult) => result.facts.filter(f => f.evidence.some(e => changedSourceIds.includes(e.sourceId)));
   const before = salient(previous), after = salient(current);
@@ -162,7 +168,7 @@ export function classifyTransportFailure(error:unknown):TransportFailure {
   if(typeof code==='string'&&['ECONNRESET','ENOTFOUND','ECONNREFUSED','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET'].includes(code))return {category:'network',status:null,code};
   return {category:'unknown',status:null,code:'TRANSPORT_UNCLASSIFIED'};
 }
-interface Receipt { caseId: string; skillId: string; variant: Variant; engineStatus: 'completed' | 'rejected' | 'failed'; code?: string; validationMessage?: string; responseFiles: string[]; transportFailures:TransportFailure[]; elapsedMs: number; providerCalls: number; requestedTokens: number; inputHash: string; outputHash?: string; checks: Check[]; semanticVerdict: 'NEEDS_HUMAN_REVIEW'; resultFile?: string; perturbation: string }
+interface Receipt { caseId: string; skillId: string; variant: Variant; engineStatus: 'completed' | 'rejected' | 'failed'; code?: string; validationMessage?: string; responseFiles: string[]; transportFailures:TransportFailure[]; elapsedMs: number; providerCalls: number; requestedTokens: number; inputHash: string; outputHash?: string; checks: Check[]; extractionDrift?:ReturnType<typeof observeUnchangedSourceDrift>; semanticVerdict: 'NEEDS_HUMAN_REVIEW'; resultFile?: string; perturbation: string }
 interface SyntheticResponse { provider: { name: string; model: string | null }; requestedTokens: number; requestHash: string; responseHash: string; request: GenerateRequest; response: string }
 /** Diagnostic only: caller supplies built-in synthetic cases, never production jobs. */
 export function captureSyntheticResponses(provider: CloudResearchProvider, retain: (record: SyntheticResponse) => Promise<void>, onFailure?:(failure:TransportFailure)=>void): CloudResearchProvider {
@@ -235,6 +241,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const baseline = results.get(`${skill}:baseline`), changed = results.get(`${skill}:perturbed`);
     const receipt = receipts.find(r => r.skillId === skill && r.variant === 'perturbed');
     if (receipt) receipt.checks.push(baseline && changed ? compareSalientEvidence(baseline, changed, cases.find(c => c.skillId === skill && c.variant === 'perturbed')!.changedSourceIds) : { name: 'salient-fact-sensitivity', passed: false, detail: 'Both completed baseline and perturbation results required.' });
+    if(receipt&&baseline&&changed)receipt.extractionDrift=observeUnchangedSourceDrift(baseline,changed,cases.find(c=>c.skillId===skill&&c.variant==='perturbed')!.changedSourceIds);
   }
   const technicalPassed = receipts.length === cases.length && receipts.every(r => r.engineStatus !== 'failed' && r.checks.length > 0 && r.checks.every(c => c.passed));
   const summary = { schema: 'finance14-cloud-canary-receipt/v1', started, finished: new Date().toISOString(), node: process.versions.node, technicalPassed, semanticVerdict: 'NEEDS_HUMAN_REVIEW', deploymentOrTenantIsolationTested: false, fullCloudHostingAttestation: false, totalProviderCalls: receipts.reduce((n, r) => n + r.providerCalls, 0), totalRequestedTokens: receipts.reduce((n, r) => n + r.requestedTokens, 0), receipts: receipts.sort((a, b) => a.caseId.localeCompare(b.caseId)), limitations: ['Synthetic source packets only; no real observations.', 'No heading/keyword match is treated as semantic quality.', 'Independent human/Fable inspection must apply methods.ts rubrics to full retained results.', 'Legacy provider transports cannot be cancelled early; no subsequent calls occur after deadline.', 'Reusing this configured provider process does not prove hosted DB, worker, browser or tenant isolation.'] };

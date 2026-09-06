@@ -64,11 +64,22 @@ export function validateAnalysis(value: unknown, skill: ResearchSkillId, facts: 
     };
     if (result.label === 'assumption' && !result.assumptionIds.length) fail('MISSING_ASSUMPTION', 'An assumption item must identify its explicit assumptions');
     if (result.label === 'inference' && !result.counterevidenceFactIds.length && !result.missingEvidence.length) fail('MISSING_COUNTEREVIDENCE', 'An inference needs counterevidence or an explicit evidence gap');
+    // Only explicit machine references, not arbitrary numbers or their meaning.
+    const declared = new Set([...result.factIds,...result.counterevidenceFactIds,...result.calculationIds]);
+    for (const prose of [result.statement,result.falsifier,...result.missingEvidence]) {
+      const explicit = prose.match(/(?<![A-Za-z0-9_-])(?:calc-[A-Za-z0-9_-]+|f[0-9]+)(?![A-Za-z0-9_-])/g) ?? [];
+      if (explicit.some(id => !declared.has(id))) fail('UNDECLARED_PROSE_REFERENCE', 'An explicit fact or calculation reference is not declared on its analytical item');
+    }
     return result;
   });
   unique(items.map(item => item.kind), 'analytical obligations');
   unique([...factIds, ...assumptions.map(a => a.id), ...items.map(a => a.id), ...calculations.map(c => c.id)], 'all target ids');
   return { items, assumptions, missingEvidence: strings(output.missingEvidence, 'analysis.missingEvidence') };
+}
+export function collectMissingEvidence(extractionGaps:string[], analysis:AnalyticalDraft, calculations:ComputedEvidence[], review:AiReview):string[] {
+  return [...new Set([...extractionGaps,...analysis.missingEvidence,...analysis.items.flatMap(i=>i.missingEvidence),
+    ...calculations.filter(c=>c.status==='unavailable').map(c=>`${c.entity} | ${c.period} | ${c.metric}: ${c.reason}`),
+    ...review.rubric.filter(r=>r.verdict==='insufficient-evidence').map(r=>`${r.kind}: ${r.reason}`)].map(s=>s.trim()))];
 }
 export function validateReview(value: unknown, skill: ResearchSkillId, targetIds: string[], sourceIds: string[]): AiReview {
   const input = record(value, ['sourceSafety', 'sourceWarnings', 'findings', 'rubric'], 'review');

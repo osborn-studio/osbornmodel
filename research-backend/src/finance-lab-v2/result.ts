@@ -2,7 +2,7 @@ import type { ResearchResult } from './engine';
 import { canonicalJson, enumeration, fail, hashValue, list, MODEL_ADAPTER_VERSION, parseModelJson, record, resolveModelFacts, text, validateFacts, validatePacket } from './evidence';
 import { computeResearchAnalytics } from './analytics';
 import { isResearchSkillId } from './methods';
-import { deriveReviewedState, RESEARCH_LIMITATIONS, strings, validateAnalysis, validateReview } from './report-contract';
+import { collectMissingEvidence, deriveReviewedState, RESEARCH_LIMITATIONS, strings, validateAnalysis, validateReview } from './report-contract';
 import { getResearchSample } from './samples';
 
 function same(actual: unknown, expected: unknown, field: string): void {
@@ -28,8 +28,8 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   } else if (output.derivedFromSampleId !== null) fail('INVALID_SAMPLE_LINEAGE', 'User results cannot imply synthetic lineage');
   const rawFacts = list(output.facts, 'facts', 1, 60).map(rawFact => {
     const fact = record(rawFact, ['id', 'entity', 'metric', 'period', 'unit', 'currency', 'basis', 'role', 'value', 'evidence', 'provenanceCheck', 'review', 'comparisonPeriod'], 'fact');
-    const { provenanceCheck: _provenance, review: _review, evidence, ...fields } = fact;
-    return { ...fields, evidence: list(evidence, 'evidence', 1, 4).map(rawCitation => {
+    const fields = Object.fromEntries(Object.entries(fact).filter(([key])=>!['provenanceCheck','review','evidence'].includes(key)));
+    return { ...fields, evidence: list(fact.evidence, 'evidence', 1, 4).map(rawCitation => {
       const cite = record(rawCitation, ['sourceId', 'locator', 'quote', 'sourceHash', 'start', 'end'], 'citation');
       return { sourceId: cite.sourceId, locator: cite.locator, quote: cite.quote };
     }) };
@@ -53,7 +53,7 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   const rawAnalysis = record(output.analysis, ['items', 'assumptions', 'missingEvidence'], 'analysis');
   const items = list(rawAnalysis.items, 'items', 1, 10).map(rawItem => {
     const item = record(rawItem, ['id', 'kind', 'statement', 'label', 'factIds', 'calculationIds', 'assumptionIds', 'counterevidenceFactIds', 'falsifier', 'availability', 'missingEvidence', 'aiStatus'], 'analysis item');
-    const { aiStatus: _status, ...fields } = item; return fields;
+    return Object.fromEntries(Object.entries(item).filter(([key])=>key!=='aiStatus'));
   });
   const analysis = validateAnalysis({ ...rawAnalysis, items }, skillId, facts, calculations);
   same(validateAnalysis(traceResponses[1].value,skillId,facts,calculations),analysis,'raw synthesis to retained analysis');
@@ -69,8 +69,7 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   const extractionGaps = strings(extraction.missingEvidence, 'extraction.missingEvidence');
   const extractionWarnings = strings(extraction.sourceWarnings, 'extraction.sourceWarnings');
   same(tracedExtraction.missingEvidence,extractionGaps,'raw extraction gaps');same(tracedExtraction.sourceWarnings,extractionWarnings,'raw extraction warnings');
-  const requiredGaps = [...extractionGaps, ...analysis.missingEvidence, ...analysis.items.flatMap(i => i.missingEvidence), ...calculations.filter(c => c.status === 'unavailable').map(c => `${c.metric}: ${c.reason}`), ...review.rubric.filter(r => r.verdict === 'insufficient-evidence').map(r => `${r.kind}: ${r.reason}`)];
-  if (requiredGaps.some(gap => !missingEvidence.includes(gap))) fail('INVALID_RETAINED_RESULT', 'Required evidence limitations were removed');
+  same(missingEvidence,collectMissingEvidence(extractionGaps,analysis,calculations,review),'scoped unique evidence limitations');
   const sourceWarnings = strings(output.sourceWarnings, 'sourceWarnings', 0, 120);
   if ([...extractionWarnings, ...review.sourceWarnings,...adapterWarnings].some(warning => !sourceWarnings.includes(warning))) fail('INVALID_RETAINED_RESULT', 'Extraction or reviewer source warnings were removed');
   same(output.limitations, RESEARCH_LIMITATIONS, 'capability limitations');

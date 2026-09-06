@@ -4,8 +4,12 @@ import { validateResearchResult } from '../../src/finance-lab-v2/result';
 import { hashValue } from '../../src/finance-lab-v2/evidence';
 const fixture=JSON.parse(readFileSync(new URL('./fixtures/cloud-accepted-earnings.json',import.meta.url),'utf8'));
 describe('accepted real-cloud synthetic earnings snapshots, not semantic acceptance',()=>{
-  it('revalidates actual baseline and edited source traces with +10 to -5 consensus bridge',()=>{
-    const [baseline,edited]=fixture.results.map(validateResearchResult);
+  it('preserves historical +10 to -5 receipts but rejects their pre-fix gaps and references under the tightened contract',()=>{
+    const [baseline,edited]=fixture.results;
+    for(const result of fixture.results){
+      const {outputHash,...body}=result;expect(hashValue(body)).toBe(outputHash);
+      expect(()=>validateResearchResult(result)).toThrow();
+    }
     expect(baseline.runtime.primary.model).toBe('deepseek-chat');
     expect(baseline.runtime.verifier.model).toBe('qwen-plus');
     expect(baseline.modelTrace.responses).toHaveLength(3);
