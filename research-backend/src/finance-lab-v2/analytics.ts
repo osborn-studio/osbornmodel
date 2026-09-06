@@ -6,9 +6,9 @@ export interface ComputedEvidence {
   value: number | string | null; unit: string; currency: string;
   status: 'calculated' | 'unavailable'; reason: string | null; formula: string;
 }
-function row(metric: string, facts: Fact[], value: number | string | null, unit: string, formula: string, reason: string | null = null): ComputedEvidence {
+function row(metric: string, facts: Fact[], value: number | string | null, unit: string, formula: string, reason: string | null = null, entity?: string): ComputedEvidence {
   if (typeof value === 'number' && !Number.isFinite(value)) { value = null; reason = 'nonfinite-result'; }
-  return { id: `calc-${hashValue({ metric, facts: facts.map(f => f.id), formula }).slice(0, 16)}`, metric, entity: facts[0]?.entity ?? 'unavailable', period: facts[0]?.period ?? 'unavailable',
+  return { id: `calc-${hashValue({ metric, facts: facts.map(f => f.id), formula }).slice(0, 16)}`, metric, entity: entity ?? facts[0]?.entity ?? 'unavailable', period: facts[0]?.period ?? 'unavailable',
     factIds: facts.map(f => f.id), value, unit, currency: unit === 'ratio' || unit === 'count' ? 'XXX' : facts[0]?.currency ?? 'XXX',
     status: value === null ? 'unavailable' : 'calculated', reason: value === null ? reason ?? 'missing-inputs' : null, formula };
 }
@@ -24,6 +24,7 @@ function pair(metric: string, left: Fact[], right: Fact[], operation: 'ratio' | 
   const [a, b] = [left[0], right[0]];
   if (!compatible(a, b, samePeriod)) return row(metric, facts, null, unit, formula, 'incomparable-entity-period-unit-currency-basis');
   if (typeof a.value !== 'number' || typeof b.value !== 'number') return row(metric, facts, null, unit, formula, 'nonnumeric-inputs');
+  if (metric === 'cash_conversion' && b.value <= 0) return row(metric, facts, null, unit, formula, 'nonpositive-net-income-cash-conversion-not-meaningful');
   if (operation === 'ratio' && b.value === 0) return row(metric, facts, null, unit, formula, 'zero-denominator');
   return row(metric, facts, operation === 'ratio' ? a.value / b.value : a.value - b.value, unit, formula);
 }
@@ -56,9 +57,11 @@ function bridges(facts: Fact[], macro: boolean, packet?: RetainedPacket): Comput
   for (const group of groups.values()) {
     const actual = group[0];
     for (const role of ['consensus', 'prior'] as const) {
-      const candidates = facts.filter(f => f.entity === actual.entity && f.metric === actual.metric && f.role === role);
+      const samePeriod = macro || role === 'consensus';
+      const comparisonPeriod = samePeriod ? actual.period : actual.comparisonPeriod;
+      const candidates = facts.filter(f => f.entity === actual.entity && f.metric === actual.metric && f.role === role && f.period === comparisonPeriod);
       const name = macro && role === 'prior' ? 'vintage_revision' : `${role}_delta`;
-      const comparison = pair(`${actual.metric}:${name}`, group, candidates, 'difference', macro || role === 'consensus');
+      const comparison = comparisonPeriod === undefined ? row(`${actual.metric}:${name}`, group, null, actual.unit, 'left - explicitly declared prior period', 'comparison-period-not-declared') : pair(`${actual.metric}:${name}`, group, candidates, 'difference', samePeriod);
       if (packet && comparison.status === 'calculated' && (role === 'consensus' || macro)) {
         const currentDates = sourceDates(group, packet), comparisonDates = sourceDates(candidates, packet);
         if (!currentDates.length || !comparisonDates.length || comparisonDates.at(-1)! >= currentDates[0]) {
@@ -121,7 +124,7 @@ export function computeResearchAnalytics(skillId: ResearchSkillId, facts: Fact[]
   else if (kind === 'industry') rows = comparisons(facts);
   else rows = [...comparisons(facts), ...[...new Set(facts.map(f => f.entity))].sort().map(entity => {
     const evidence = facts.filter(f => f.entity === entity && (f.role === 'actual' || f.role === 'exposure'));
-    return row('research_coverage_score', evidence, new Set(evidence.flatMap(f => f.evidence.map(e => e.sourceId))).size, 'count', 'distinct documents supporting actual/exposure facts; lower means verification priority, never allocation');
+    return row('research_coverage_score', evidence, new Set(evidence.flatMap(f => f.evidence.map(e => e.sourceId))).size, 'count', 'distinct documents supporting actual/exposure facts; lower means verification priority, never allocation', null, entity);
   })];
   if (!rows.length) rows.push(row(`${kind}:coverage`, [], null, 'unavailable', 'No supported comparable inputs', 'missing-task-specific-evidence'));
   // Several unavailable metrics can have no premise IDs. Scope each row to its

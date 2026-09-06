@@ -63,4 +63,20 @@ describe('task-specific deterministic evidence', () => {
     expect(rows.find(row => row.metric === 'clause:4')?.value).toBe('added');
     expect(rows.find(row => row.metric === 'clause:1')?.value).toBe('removed');
   });
+  it('preserves the entity on zero actual/exposure coverage', () => {
+    const rows = computeResearchAnalytics('research.industry-strategy', [fact('a', 'revenue', 10, { entity: 'A' }), fact('b', 'description', 'unquantified business', { entity: 'B', role: 'qualitative' })]);
+    expect(rows.find(row => row.entity === 'B' && row.metric === 'research_coverage_score')).toMatchObject({ value: 0, status: 'calculated' });
+  });
+  it('filters unrelated consensus periods before checking ambiguity', () => {
+    const rows = computeResearchAnalytics('research.earnings-commentary', [fact('a', 'revenue', 120, { period: '2026-Q2' }), fact('c2', 'revenue', 100, { role: 'consensus', period: '2026-Q2' }), fact('c3', 'revenue', 130, { role: 'consensus', period: '2026-Q3' })]);
+    expect(rows.find(row => row.metric === 'revenue:consensus_delta')).toMatchObject({ status: 'calculated', value: 20 });
+  });
+  it('does not guess a cross-period prior when a comparison period is not explicitly declared', () => {
+    const rows = computeResearchAnalytics('research.earnings-commentary', [fact('a', 'revenue', 120, { period: '2026-Q2' }), fact('p', 'revenue', 100, { role: 'prior', period: '2025-Q3' })]);
+    expect(rows.find(row => row.metric === 'revenue:prior_delta')).toMatchObject({ status: 'unavailable', reason: 'comparison-period-not-declared' });
+  });
+  it.each([0, -5])('cash conversion with net income %s is economically unavailable, not a signed ratio', income => {
+    const rows = computeResearchAnalytics('research.company-deep-report', [fact('c', 'operating_cash_flow', 10), fact('n', 'net_income', income)]);
+    expect(rows.find(row => row.metric === 'cash_conversion')).toMatchObject({ status: 'unavailable', value: null, reason: 'nonpositive-net-income-cash-conversion-not-meaningful' });
+  });
 });

@@ -68,12 +68,14 @@ export type FactRole = typeof FACT_ROLES[number];
 export interface Fact {
   id: string; entity: string; metric: string; period: string; unit: string; currency: string; basis: string;
   role: FactRole; value: number | string;
+  /** Only when the supplied evidence explicitly names the comparison period. AI review checks the relation. */
+  comparisonPeriod?: string;
   evidence: Array<{ sourceId: string; locator: string; quote: string; sourceHash: string; start: number; end: number }>;
   provenanceCheck: 'exact-span-only'; review: 'pending-ai-review';
 }
 export function validateFacts(value: unknown, packet: RetainedPacket): Fact[] {
   const facts = list(value, 'facts', 1, 60).map((raw, index) => {
-    const item = record(raw, ['id', 'entity', 'metric', 'period', 'unit', 'currency', 'basis', 'role', 'value', 'evidence'], `facts[${index}]`);
+    const item = record(raw, ['id', 'entity', 'metric', 'period', 'unit', 'currency', 'basis', 'role', 'value', 'evidence', 'comparisonPeriod'], `facts[${index}]`);
     const factValue = typeof item.value === 'number' ? item.value : text(item.value, 'fact.value', 1500);
     if (typeof factValue === 'number' && !Number.isFinite(factValue)) fail('NON_FINITE', 'Fact values must be finite');
     const currency = text(item.currency, 'fact.currency', 3);
@@ -84,6 +86,7 @@ export function validateFacts(value: unknown, packet: RetainedPacket): Fact[] {
     return {
       id: text(item.id, 'fact.id', 80), entity: text(item.entity, 'fact.entity', 200), metric: text(item.metric, 'fact.metric', 100),
       period, unit: text(item.unit, 'fact.unit', 80), currency, basis: text(item.basis, 'fact.basis', 120), role, value: factValue,
+      ...(item.comparisonPeriod === undefined ? {} : { comparisonPeriod: text(item.comparisonPeriod, 'fact.comparisonPeriod', 80) }),
       evidence: list(item.evidence, 'fact.evidence', 1, 4).map(rawEvidence => {
         const citation = record(rawEvidence, ['sourceId', 'locator', 'quote'], 'evidence');
         const sourceId = text(citation.sourceId, 'sourceId', 80);

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runGroundedResearch, renderResearchHtml, type CloudResearchProvider } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
+import { validateResearchResult } from '../../src/finance-lab-v2/result';
+import { hashValue } from '../../src/finance-lab-v2/evidence';
+import { validateAnalysis } from '../../src/finance-lab-v2/report-contract';
 
 const input = { skillId: 'equity.stock-analysis', mode: 'user', packet: {
   entity: 'DEMO', asOf: '2026-03-31', currency: 'USD', question: 'What is supported by this source?',
@@ -86,5 +89,32 @@ describe('bounded source-grounded async engine', () => {
     expect(html).toContain(result.packet.hash);
     expect(html).toContain('No native DOCX');
     expect(html).toContain('pending');
+  });
+  it('retains extraction-only gaps and warnings and refuses their removal from aggregate result', async () => {
+    const result = await runGroundedResearch(input, providers({}, { sourceWarnings: ['Extraction-only warning.'] }));
+    expect(result.extraction).toEqual({ missingEvidence: extraction.missingEvidence, sourceWarnings: ['Extraction-only warning.'] });
+    for (const field of ['missingEvidence', 'sourceWarnings'] as const) {
+      const copy = structuredClone(result);
+      const removed = field === 'missingEvidence' ? extraction.missingEvidence[0] : 'Extraction-only warning.';
+      copy[field] = copy[field].filter(value => value !== removed);
+      copy.coverage.missingEvidenceCount = copy.missingEvidence.length;
+      const { outputHash: _hash, ...body } = copy; copy.outputHash = hashValue(body);
+      expect(() => validateResearchResult(copy)).toThrow();
+    }
+  });
+  it('does not show supported when the same analytical obligation has insufficient evidence', async () => {
+    const rubric = RESEARCH_METHODS['equity.stock-analysis'].obligations.map(kind => ({ kind, verdict: kind === 'valuation-boundary' ? 'insufficient-evidence' : 'satisfied', reason: 'Limited supplied evidence.' }));
+    const result = await runGroundedResearch(input, providers({ rubric }));
+    expect(result.analysis.items.find(item => item.kind === 'valuation-boundary')?.aiStatus).toBe('uncertain');
+  });
+  it('allows references to unavailable arithmetic to explain a gap and propagates uncertainty', async () => {
+    const result = await runGroundedResearch(input, providers());
+    const missing = result.calculations.find(row => row.status === 'unavailable')!;
+    const changed = structuredClone(draft); changed.items[0].calculationIds = [missing.id] as never[];
+    expect(() => validateAnalysis(changed, 'equity.stock-analysis', result.facts, result.calculations)).not.toThrow();
+    const deps = providers();
+    let count = 0; deps.primary.generate = vi.fn(async () => JSON.stringify(count++ === 0 ? extraction : changed));
+    const rerun = await runGroundedResearch(input, deps);
+    expect(rerun.analysis.items[0].aiStatus).toBe('uncertain');
   });
 });

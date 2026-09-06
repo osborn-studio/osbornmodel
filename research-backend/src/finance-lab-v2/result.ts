@@ -10,7 +10,7 @@ function same(actual: unknown, expected: unknown, field: string): void {
 }
 /** Pure boundary for backend retrieval and portal Model retention. Recomputes provenance and arithmetic; does not rerun AI or imply human review. */
 export function validateResearchResult(raw: unknown): ResearchResult {
-  const output = record(raw, ['skillId', 'packet', 'mode', 'derivedFromSampleId', 'schema', 'status', 'reviewLabel', 'facts', 'calculations', 'analysis', 'review', 'quarantinedFactIds', 'missingEvidence', 'sourceWarnings', 'coverage', 'runtime', 'limitations', 'outputHash'], 'research result');
+  const output = record(raw, ['skillId', 'packet', 'mode', 'derivedFromSampleId', 'schema', 'status', 'reviewLabel', 'facts', 'extraction', 'calculations', 'analysis', 'review', 'quarantinedFactIds', 'missingEvidence', 'sourceWarnings', 'coverage', 'runtime', 'limitations', 'outputHash'], 'research result');
   if (output.schema !== 'finance-research-result/v2' || output.status !== 'needs-human-review' || output.reviewLabel !== 'AI evidence review; not human verification') fail('INVALID_RETAINED_RESULT', 'Research result has an unsupported schema or review claim');
   const skillId = text(output.skillId, 'skillId', 100);
   if (!isResearchSkillId(skillId)) fail('UNSUPPORTED_SKILL', 'Unsupported research result skill');
@@ -27,7 +27,7 @@ export function validateResearchResult(raw: unknown): ResearchResult {
     if (output.derivedFromSampleId !== sample.sampleId || (packet.hash === validatePacket(sample.packet).hash) !== (mode === 'sample')) fail('INVALID_SAMPLE_LINEAGE', 'Retained sample lineage is invalid');
   } else if (output.derivedFromSampleId !== null) fail('INVALID_SAMPLE_LINEAGE', 'User results cannot imply synthetic lineage');
   const rawFacts = list(output.facts, 'facts', 1, 60).map(rawFact => {
-    const fact = record(rawFact, ['id', 'entity', 'metric', 'period', 'unit', 'currency', 'basis', 'role', 'value', 'evidence', 'provenanceCheck', 'review'], 'fact');
+    const fact = record(rawFact, ['id', 'entity', 'metric', 'period', 'unit', 'currency', 'basis', 'role', 'value', 'evidence', 'provenanceCheck', 'review', 'comparisonPeriod'], 'fact');
     const { provenanceCheck: _provenance, review: _review, evidence, ...fields } = fact;
     return { ...fields, evidence: list(evidence, 'evidence', 1, 4).map(rawCitation => {
       const cite = record(rawCitation, ['sourceId', 'locator', 'quote', 'sourceHash', 'start', 'end'], 'citation');
@@ -50,10 +50,13 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   same(output.analysis, derived.analysis, 'analysis and propagated uncertainty');
   same(output.quarantinedFactIds, derived.quarantinedFactIds, 'quarantined facts');
   const missingEvidence = strings(output.missingEvidence, 'missingEvidence', 0, 300);
-  const requiredGaps = [...analysis.missingEvidence, ...analysis.items.flatMap(i => i.missingEvidence), ...calculations.filter(c => c.status === 'unavailable').map(c => `${c.metric}: ${c.reason}`), ...review.rubric.filter(r => r.verdict === 'insufficient-evidence').map(r => `${r.kind}: ${r.reason}`)];
+  const extraction = record(output.extraction, ['missingEvidence', 'sourceWarnings'], 'extraction');
+  const extractionGaps = strings(extraction.missingEvidence, 'extraction.missingEvidence');
+  const extractionWarnings = strings(extraction.sourceWarnings, 'extraction.sourceWarnings');
+  const requiredGaps = [...extractionGaps, ...analysis.missingEvidence, ...analysis.items.flatMap(i => i.missingEvidence), ...calculations.filter(c => c.status === 'unavailable').map(c => `${c.metric}: ${c.reason}`), ...review.rubric.filter(r => r.verdict === 'insufficient-evidence').map(r => `${r.kind}: ${r.reason}`)];
   if (requiredGaps.some(gap => !missingEvidence.includes(gap))) fail('INVALID_RETAINED_RESULT', 'Required evidence limitations were removed');
   const sourceWarnings = strings(output.sourceWarnings, 'sourceWarnings', 0, 120);
-  if (review.sourceWarnings.some(warning => !sourceWarnings.includes(warning))) fail('INVALID_RETAINED_RESULT', 'Reviewer source warnings were removed');
+  if ([...extractionWarnings, ...review.sourceWarnings].some(warning => !sourceWarnings.includes(warning))) fail('INVALID_RETAINED_RESULT', 'Extraction or reviewer source warnings were removed');
   same(output.limitations, RESEARCH_LIMITATIONS, 'capability limitations');
   same(output.coverage, { factCount: facts.length, sourceCount: packet.documents.length, citedSourceCount: new Set(facts.flatMap(f => f.evidence.map(e => e.sourceId))).size, missingEvidenceCount: missingEvidence.length, uncertainFactCount: derived.quarantinedFactIds.length }, 'coverage');
   const runtime = record(output.runtime, ['engineVersion', 'providerCalls', 'maxRequestedTokens', 'primary', 'verifier', 'modelIndependence', 'execution', 'cloudReceiptRequired'], 'runtime');
