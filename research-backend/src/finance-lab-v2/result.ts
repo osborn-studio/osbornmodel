@@ -2,7 +2,7 @@ import type { ResearchResult } from './engine';
 import { canonicalJson, enumeration, fail, hashValue, list, record, text, validateFacts, validatePacket } from './evidence';
 import { computeResearchAnalytics } from './analytics';
 import { isResearchSkillId } from './methods';
-import { deriveReviewedState, strings, validateAnalysis, validateReview } from './report-contract';
+import { deriveReviewedState, RESEARCH_LIMITATIONS, strings, validateAnalysis, validateReview } from './report-contract';
 import { getResearchSample } from './samples';
 
 function same(actual: unknown, expected: unknown, field: string): void {
@@ -52,8 +52,9 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   const missingEvidence = strings(output.missingEvidence, 'missingEvidence', 0, 300);
   const requiredGaps = [...analysis.missingEvidence, ...analysis.items.flatMap(i => i.missingEvidence), ...calculations.filter(c => c.status === 'unavailable').map(c => `${c.metric}: ${c.reason}`), ...review.rubric.filter(r => r.verdict === 'insufficient-evidence').map(r => `${r.kind}: ${r.reason}`)];
   if (requiredGaps.some(gap => !missingEvidence.includes(gap))) fail('INVALID_RETAINED_RESULT', 'Required evidence limitations were removed');
-  strings(output.sourceWarnings, 'sourceWarnings');
-  strings(output.limitations, 'limitations', 1, 20);
+  const sourceWarnings = strings(output.sourceWarnings, 'sourceWarnings', 0, 120);
+  if (review.sourceWarnings.some(warning => !sourceWarnings.includes(warning))) fail('INVALID_RETAINED_RESULT', 'Reviewer source warnings were removed');
+  same(output.limitations, RESEARCH_LIMITATIONS, 'capability limitations');
   same(output.coverage, { factCount: facts.length, sourceCount: packet.documents.length, citedSourceCount: new Set(facts.flatMap(f => f.evidence.map(e => e.sourceId))).size, missingEvidenceCount: missingEvidence.length, uncertainFactCount: derived.quarantinedFactIds.length }, 'coverage');
   const runtime = record(output.runtime, ['engineVersion', 'providerCalls', 'maxRequestedTokens', 'primary', 'verifier', 'modelIndependence', 'execution', 'cloudReceiptRequired'], 'runtime');
   if (runtime.engineVersion !== '2.0.0-supplied-source' || runtime.providerCalls !== 3 || runtime.maxRequestedTokens !== 24000 || runtime.execution !== 'injected-provider-engine' || runtime.cloudReceiptRequired !== true) fail('INVALID_RETAINED_RESULT', 'Unsupported runtime/version claims');

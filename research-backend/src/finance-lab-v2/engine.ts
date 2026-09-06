@@ -3,7 +3,7 @@ import { canonicalJson, enumeration, fail, hashValue, record, ResearchError, tex
 import { computeResearchAnalytics, type ComputedEvidence } from './analytics';
 import { isResearchSkillId, RESEARCH_METHODS, type ResearchSkillId } from './methods';
 import { getResearchSample } from './samples';
-import { deriveReviewedState, strings, validateAnalysis, validateReview, type AiReview, type AnalyticalDraft } from './report-contract';
+import { deriveReviewedState, RESEARCH_LIMITATIONS, strings, validateAnalysis, validateReview, type AiReview, type AnalyticalDraft } from './report-contract';
 export { renderResearchHtml } from './render';
 
 export const ENGINE_VERSION = '2.0.0-supplied-source';
@@ -106,7 +106,7 @@ export async function runGroundedResearch(rawInput: unknown, deps: ResearchDepen
       sourceWarnings: [...new Set([...extractionWarnings, ...review.sourceWarnings])],
       coverage: { factCount: facts.length, sourceCount: input.packet.documents.length, citedSourceCount: new Set(facts.flatMap(f => f.evidence.map(e => e.sourceId))).size, missingEvidenceCount: missingEvidence.length, uncertainFactCount: quarantinedFactIds.length },
       runtime: { engineVersion: ENGINE_VERSION, providerCalls, maxRequestedTokens, primary: identity(deps.primary), verifier: identity(deps.verifier), modelIndependence: (!deps.primary.model || !deps.verifier.model ? 'not-established' : deps.primary.model === deps.verifier.model ? 'same-configured-model' : 'different-configured-models') as ResearchResult['runtime']['modelIndependence'], execution: 'injected-provider-engine' as const, cloudReceiptRequired: true as const },
-      limitations: ['Supplied-source research, not autonomous retrieval or live data.', 'AI evidence review is fallible and is not human verification or source authentication.', 'Draft pending human review; no trade, approval, publication or monitoring action.', 'JSON and escaped HTML only. No native DOCX, XLSX or guaranteed one-page pagination.', 'Reopen reuses retained output; regeneration is a new stochastic run, not byte-identical replay.', 'Provider runtime location requires an external cloud receipt; this engine does not prove hosting.'],
+      limitations: [...RESEARCH_LIMITATIONS],
     };
     return { ...result, outputHash: hashValue(result) };
   } finally { clearTimeout(timer); deps.signal?.removeEventListener('abort', abort); }

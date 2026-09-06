@@ -2,6 +2,15 @@ import { enumeration, fail, list, record, text, unique, type Fact } from './evid
 import { RESEARCH_METHODS, type ResearchSkillId } from './methods';
 import type { ComputedEvidence } from './analytics';
 
+export const RESEARCH_LIMITATIONS = [
+  'Supplied-source research, not autonomous retrieval or live data.',
+  'AI evidence review is fallible and is not human verification or source authentication.',
+  'Draft pending human review; no trade, approval, publication or monitoring action.',
+  'JSON and escaped HTML only. No native DOCX, XLSX or guaranteed one-page pagination.',
+  'Reopen reuses retained output; regeneration is a new stochastic run, not byte-identical replay.',
+  'Provider runtime location requires an external cloud receipt; this engine does not prove hosting.',
+] as const;
+
 export interface AnalyticalItem {
   id: string; kind: string; statement: string; label: 'fact' | 'inference' | 'assumption';
   factIds: string[]; calculationIds: string[]; assumptionIds: string[]; counterevidenceFactIds: string[];

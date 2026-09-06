@@ -122,6 +122,8 @@ describe('finance research on existing durable job path', () => {
       (r: typeof result) => { r.review.findings = []; },
       (r: typeof result) => { r.runtime.modelIndependence = 'different-configured-models'; },
       (r: typeof result) => { r.missingEvidence = []; },
+      (r: typeof result) => { r.limitations = ['This report is complete.']; },
+      (r: typeof result) => { r.review.sourceWarnings = ['Source authenticity is uncertain.']; r.sourceWarnings = []; },
     ];
     for (const mutate of mutations) {
       const copy = structuredClone(result); mutate(copy);
