@@ -1,5 +1,6 @@
 import { authorizeFinanceRun } from '@/lib/runs/finance-access';
 import { financeSkillForRun } from '@/lib/runs/finance-integrity';
+import { authorizeFinanceLabHistory } from '@/lib/runs/finance-lab-access';
 import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { correlationId, privateHeaders, runHistoryEnabled } from "@/lib/runs/http";
@@ -43,6 +44,8 @@ export async function GET(
       )
       : await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!detail) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    const financeLab = await authorizeFinanceLabHistory(detail, user.id);
+    if (financeLab) return Response.json({ schemaVersion: '1.0.0', financeLab }, { headers: privateHeaders(id) });
     if (financeSkillForRun(detail)) {
       const history = await serverOwnerRunHistory();
       await authorizeFinanceRun(detail, user.id, (owner, id) => history.getOwn(owner, id));

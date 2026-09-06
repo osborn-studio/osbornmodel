@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getModel } from "@/lib/engine/registry";
+import { financeLabModel } from './finance-lab-routing';
 import type { ComputeResult, Inputs } from "@/lib/engine/types";
 import type { ProvenanceStatus, ReplayDiffEntry } from "./service";
 import type { RunDetail, RunListItem } from "./history";
@@ -103,7 +104,7 @@ function toDetail(row: RunRow, versionOverride?: VersionRow): RunDetail {
     id: row.id,
     userId: row.user_id,
     modelId: row.model_id,
-    modelName: model?.name ?? row.model_id,
+    modelName: model?.name ?? financeLabModel(row.model_id)?.name ?? row.model_id,
     modelVersion: version.version,
     versionStatus: version.status,
     engineArtifactDigest: version.engine_artifact_digest,

@@ -12,8 +12,8 @@ export function setAt(input:Data,path:(string|number)[],value:Value):Data { cons
 export const numeric = (value:string):Value => value.trim()===''?null:Number.isFinite(Number(value))?Number(value):value;
 export const endpoint = (skillId:string) => `/api/finance/lab/${extendedSkill(skillId)?.kind==='research'?'research':'calculations'}?skillId=${encodeURIComponent(skillId)}`;
 export const modeLabel = (mode:Value|undefined) => mode==='sample'?'固定合成样例':mode==='sample_derived'?'样例改编 · 仍为合成数据':mode==='user'?'用户提供 · 来源真实性未核验':'未返回模式';
-export async function request(skillId:string,body?:Data,query=''):Promise<Data> {
- const response=await fetch(endpoint(skillId)+query,{credentials:'same-origin',...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
+export async function request(skillId:string,body?:Data,query='',signal?:AbortSignal):Promise<Data> {
+ const response=await fetch(endpoint(skillId)+query,{credentials:'same-origin',cache:'no-store',signal,...(body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{})});
  const raw=data(await response.json());
  if(!response.ok){const message=typeof raw.error==='string'?raw.error:String(data(raw.error).message??'请求未完成');const details=list(data(raw.error).details??raw.issues).map(i=>`${String(i.path??'')}: ${String(i.message??'')}`).join('；');throw new Error(`${response.status} · ${message}${details?' · '+details:''}`);}
  return raw;

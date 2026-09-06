@@ -9,7 +9,7 @@ import BusinessEditor from './BusinessEditor';
 import ResultViews, { Sources } from './ResultViews';
 import { useLabSession } from './useLabSession';
 import './lab.css';
-export default function FinanceLab({initialSkill,allowedSkills,enabledSkills}:{initialSkill?:string;allowedSkills:string[];enabledSkills:string[]}) {
+export default function FinanceLab({initialSkill,initialRunId,allowedSkills,enabledSkills}:{initialSkill?:string;initialRunId?:string;allowedSkills:string[];enabledSkills:string[]}) {
  const fallback=['research.company-onepager','equity.trading-comps',...allowedSkills].find(id=>allowedSkills.includes(id))??LAB_SKILLS[0].id;
  const [selected,setSelected]=useState(skillById(initialSkill??'')?.id??fallback),[search,setSearch]=useState('');
  const extended=extendedSkill(selected),skill=skillById(selected)!,allowed=enabledSkills.includes(selected)&&allowedSkills.includes(selected);
@@ -18,7 +18,7 @@ export default function FinanceLab({initialSkill,allowedSkills,enabledSkills}:{i
  const session=useLabSession(selected,allowed&&!extended),{s,draft,dirty,validation}=session;
  const draftMode=dirty?'样例改编 / 用户提供':s.saved?(s.saved.trial.mode==='sample'?'固定合成样例':'样例改编 / 用户提供'):JSON.stringify(draft)===JSON.stringify(sampleDraft(selected))?'合成教学数据':'样例改编 / 用户提供';
  useEffect(()=>{const back=()=>{const id=new URLSearchParams(window.location.search).get('skill');setSelected(skillById(id??'')?.id??fallback);};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[fallback]);
- function select(id:string){setSelected(id);const url=new URL(window.location.href);url.pathname='/finance/lab';url.searchParams.set('skill',id);url.hash='';window.history.pushState(null,'',url);}
+ function select(id:string){setSelected(id);const url=new URL(window.location.href);url.pathname='/finance/lab';url.searchParams.set('skill',id);url.searchParams.delete('runId');url.hash='';window.history.pushState(null,'',url);}
  const status=(id:string)=>!enabledSkills.includes(id)?'待开放':!allowedSkills.includes(id)?'未授权':'可运行';
  const formats=selected==='equity.trading-comps'?['csv','json']:skill.family==='review'?['html','json','csv']:['html','json'];
  const history=s.history.filter(h=>selected!=='research.company-update'||h.modelId==='finance-company-update');
@@ -54,7 +54,7 @@ export default function FinanceLab({initialSkill,allowedSkills,enabledSkills}:{i
     <section className="lab-panel lab-history"><div className="lab-panel-heading"><h2>本人保留的运行历史</h2><button disabled={s.busy} onClick={()=>session.refresh()}>刷新历史</button></div><label className="lab-field">读取保存结果<select disabled={s.busy} value={history.some(h=>h.id===s.saved?.runId)?s.saved!.runId:''} onChange={e=>{if(e.target.value)void session.load(e.target.value);}}><option value="">{history.length?'选择一条已保留运行':'暂无保存记录'}</option>{history.map(h=><option value={h.id} key={h.id}>{h.createdAt} · {h.id}</option>)}</select></label></section>
    </>}
    </>}
-   {(extended||lastExtended)&&<div hidden={!extended}><ExtendedWorkspace skillId={extended?selected:lastExtended!} allowed={!!extended&&allowed}/></div>}
+   {(extended||lastExtended)&&<div hidden={!extended}><ExtendedWorkspace skillId={extended?selected:lastExtended!} initialRunId={extended&&selected===initialSkill?initialRunId:undefined} allowed={!!extended&&allowed}/></div>}
    <footer className="lab-footer">Finance Lab v2 · 输入可编辑，保存结果不可变 · 研究训练与人工核查</footer>
   </div></main>
  </div>;

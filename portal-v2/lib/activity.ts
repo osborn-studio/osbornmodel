@@ -1,3 +1,4 @@
+import { FINANCE_LAB_MODELS } from '@/lib/runs/finance-lab-routing';
 export type UsageEventKind = "page_view" | "feature_request";
 
 export interface UsageEventInput {
@@ -35,11 +36,15 @@ export function normalizePageView(pathname: string): UsageEventInput {
   };
 }
 
-export function classifyFeatureRequest(method: string, pathname: string): UsageEventInput | null {
+export function classifyFeatureRequest(method: string, pathname: string, query?: URLSearchParams): UsageEventInput | null {
   const normalizedMethod = method.toUpperCase();
   if (!WRITE_METHODS.has(normalizedMethod)) return null;
   if (!pathname.startsWith("/api/") || EXCLUDED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;
   const route = assertRoute(pathname);
+  const candidate = query?.getAll('skillId').length === 1 ? FINANCE_LAB_MODELS.find(model => model.skillId === query.get('skillId')) : undefined;
+  if (candidate && route === `/api/finance/lab/${candidate.kind === 'research' ? 'research' : 'calculations'}`) {
+    return { event_kind: 'feature_request', route, http_method: normalizedMethod as UsageEventInput['http_method'], resource_type: 'skill', resource_id: candidate.skillId };
+  }
   const parts = route.split("/").filter(Boolean);
   const area = parts[1] ?? "unknown";
   if (area === "models" && parts[2]) {

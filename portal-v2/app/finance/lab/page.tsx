@@ -7,7 +7,7 @@ import { financeRuntimeState } from '@/lib/playground/finance-flags';
 import { FINANCE_CAPABILITIES } from '@/lib/playground/finance-registry';
 import FinanceLab from '@/components/finance-lab/FinanceLab';
 export const dynamic = 'force-dynamic';
-export default async function FinanceLabPage({searchParams}:{searchParams:Promise<{skill?:string|string[]}>}) {
+export default async function FinanceLabPage({searchParams}:{searchParams:Promise<{skill?:string|string[];runId?:string|string[]}>}) {
  const user=await currentUser();
  if(!user)redirect('/login');
  const query=await searchParams;
@@ -15,5 +15,7 @@ export default async function FinanceLabPage({searchParams}:{searchParams:Promis
  const {grants,memberships}=enabledSkills.length?await fetchAccessContext(await supabaseServer()):{grants:[],memberships:[]};
  const subject={userId:user.id,role:user.role,status:user.status};
  const allowedSkills=enabledSkills.filter(id=>resolveEffectiveAccess(grants,subject,'skill',id,memberships));
- return <FinanceLab initialSkill={typeof query.skill==='string'?query.skill:undefined} enabledSkills={enabledSkills} allowedSkills={allowedSkills}/>;
+ const initialSkill=typeof query.skill==='string'?query.skill:undefined;
+ const initialRunId=EXTENDED_SKILLS.some(s=>s.id===initialSkill)&&typeof query.runId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(query.runId)?query.runId:undefined;
+ return <FinanceLab initialSkill={initialSkill} initialRunId={initialRunId} enabledSkills={enabledSkills} allowedSkills={allowedSkills}/>;
 }

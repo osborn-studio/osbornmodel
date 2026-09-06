@@ -6,6 +6,7 @@ import {UpdateError} from '@/lib/finance-kernels/company-update/runtime';
 import {ReviewError} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { FactsError } from "@/lib/finance-kernels/financial-facts/runtime";
 import { getModel } from "@/lib/engine/registry";
+import { financeLabModel } from '@/lib/runs/finance-lab-routing';
 import { HistoryError } from "@/lib/runs/history";
 import { decodeRunCursor, type RunHistoryQuery } from "@/lib/runs/history-store";
 import { privateHeaders } from "@/lib/runs/http";
@@ -40,7 +41,7 @@ function dateBoundary(value: string | null, end: boolean): string | null {
 export function parseRunHistoryQuery(params: URLSearchParams): RunHistoryQuery {
   if ([...params.keys()].some(k => !['modelId', 'from', 'to', 'limit', 'cursor', 'purposeCode'].includes(k) || params.getAll(k).length !== 1)) throw new HistoryRequestError('INVALID_QUERY', 'Invalid query fields');
   const modelId = params.get("modelId");
-  if (modelId && !getModel(modelId) && !Object.values(FINANCE_MODELS).includes(modelId)) {
+  if (modelId && !getModel(modelId) && !financeLabModel(modelId) && !Object.values(FINANCE_MODELS).includes(modelId)) {
     throw new HistoryRequestError("MODEL_NOT_FOUND", "模型不存在");
   }
   const from = dateBoundary(params.get("from"), false);

@@ -1,4 +1,5 @@
 import { authorizeFinanceRun } from './finance-access';
+import { authorizeFinanceLabHistory } from './finance-lab-access';
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SupabaseRunStore } from "./supabase-store";
@@ -53,6 +54,7 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
     async getOwn(userId, runId) {
       const run = await history.getOwn(userId, runId);
       if (run) await authorizeFinanceRun(run, userId, (owner, id) => history.getOwn(owner, id));
+      if (run) await authorizeFinanceLabHistory(run, userId);
       return run;
     },
     getBaselineOwn: (userId, runId) => history.getOwn(userId, runId),

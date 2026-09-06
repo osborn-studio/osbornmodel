@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { MyWork } from "@/components/memory/MyWork";
 import { RunHistory } from "@/components/runs/RunHistory";
 import { listModels } from "@/lib/engine/registry";
+import { FINANCE_LAB_MODELS } from '@/lib/runs/finance-lab-routing';
 
 // 操作记录页：SSR 门禁（未登录跳登录）。admin 由 /api/history 返回全量视图，其他人仅本人。
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function HistoryPage() {
       {process.env.RUN_HISTORY_ENABLED === "true" ? (
         <RunHistory
           admin={user.role === "admin"}
-          models={listModels().map(({ id, name }) => ({ id, name }))}
+          models={[...listModels(), ...FINANCE_LAB_MODELS].map(({ id, name }) => ({ id, name }))}
         />
       ) : (
         <p className="rounded-xl border border-[var(--border)] bg-white p-4 text-[12px] text-[var(--muted)]">可复现运行历史尚未启用。</p>

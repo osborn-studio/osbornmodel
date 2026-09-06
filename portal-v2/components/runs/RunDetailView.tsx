@@ -4,6 +4,7 @@ import Link from "next/link";
 import { RunActions } from "./RunActions";
 import { useEffect, useState } from "react";
 import type { RunDetail } from "@/lib/runs/history";
+import { financeLabModel, financeLabRunLink, financeLabActionLabel } from '@/lib/runs/finance-lab-routing';
 
 function Evidence({ title, value }: { title: string; value: unknown }) {
   return (
@@ -16,6 +17,7 @@ function Evidence({ title, value }: { title: string; value: unknown }) {
 
 export function RunDetailView({ runId, admin, replayEnabled, eventsEnabled = false }: { runId: string; admin: boolean; replayEnabled: boolean; eventsEnabled?: boolean }) {
   const [run, setRun] = useState<RunDetail | null>(null);
+  const [financeLab, setFinanceLab] = useState<ReturnType<typeof financeLabModel>>(undefined);
   const [error, setError] = useState("");
   const [replaying, setReplaying] = useState(false);
   const [replayRunId, setReplayRunId] = useState<string | null>(null);
@@ -26,6 +28,11 @@ export function RunDetailView({ runId, admin, replayEnabled, eventsEnabled = fal
       .then(async (response) => {
         const body = await response.json().catch(() => null);
         if (!response.ok) throw new Error(body?.error ?? "运行详情加载失败");
+        if (body?.financeLab) {
+          const candidate = financeLabModel(body.financeLab.modelId);
+          if (!candidate || candidate.skillId !== body.financeLab.skillId) throw new Error('运行详情响应不完整');
+          setFinanceLab(candidate); return;
+        }
         setRun(body.run);
       })
       .catch((cause) => setError(cause instanceof Error ? cause.message : "运行详情加载失败"));
@@ -54,6 +61,7 @@ export function RunDetailView({ runId, admin, replayEnabled, eventsEnabled = fal
   }
 
   if (error && !run) return <p role="alert" className="rounded-lg border border-[#f0c8cd] bg-[#fff4f5] p-3 text-[12px] text-[var(--negative)]">{error}</p>;
+  if (financeLab) return <section className="rounded-xl border border-[var(--border)] bg-white p-4"><h1 className="text-[22px] font-semibold">{financeLab.name}</h1><p className="my-3 text-sm">此候选运行使用独立的输入与结果合同。请在实验室读取并核验保留证据；不会通过通用重放或导出接口处理。</p><Link className="font-semibold underline" href={financeLabRunLink({ id: runId, modelId: financeLab.id })!}>{financeLabActionLabel(financeLab.kind)}</Link></section>;
   if (!run) return <p className="text-[12px] text-[var(--muted)]">加载运行证据…</p>;
 
   return (

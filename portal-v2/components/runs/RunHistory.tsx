@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { RunListItem } from "@/lib/runs/history";
+import { financeLabModel, financeLabRunLink, financeLabActionLabel } from '@/lib/runs/finance-lab-routing';
 
 const STATUS: Record<string, string> = { succeeded: "成功", failed: "失败" };
 const REPLAY: Record<string, string> = {
@@ -13,6 +14,7 @@ const REPLAY: Record<string, string> = {
 };
 
 function summary(item: RunListItem): string {
+  if (financeLabModel(item.modelId)) return '候选运行记录 · 在实验室核验保留输入、结果与来源';
   if (!item.resultDisplaySummary) return item.status === "failed" ? "运行失败（详情中有安全错误码）" : "无摘要";
   return Object.entries(item.resultDisplaySummary).slice(0, 3)
     .map(([key, value]) => `${key} ${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 4 })}`)
@@ -90,16 +92,16 @@ export function RunHistory({
       {error && <p role="alert" className="mb-3 rounded-lg border border-[#f0c8cd] bg-[#fff4f5] px-3 py-2 text-[12px] text-[var(--negative)]">{error}</p>}
       <div className="grid gap-2">
         {items.map((item) => (
-          <Link key={item.id} href={`/history/runs/${item.id}`} className="block rounded-xl border border-[var(--border)] bg-white p-3 transition hover:border-[#b8c8df] hover:shadow-sm">
+          <Link key={item.id} href={financeLabRunLink(item) ?? `/history/runs/${item.id}`} className="block rounded-xl border border-[var(--border)] bg-white p-3 transition hover:border-[#b8c8df] hover:shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold text-[13px] text-[var(--navy)]">{item.modelName} <span className="num text-[11px] font-normal text-[var(--soft)]">v{item.modelVersion}</span></div>
+              <div className="font-semibold text-[13px] text-[var(--navy)]">{financeLabModel(item.modelId)?.name ?? item.modelName} <span className="num text-[11px] font-normal text-[var(--soft)]">v{item.modelVersion}</span></div>
               <time className="num text-[11px] text-[var(--soft)]">{new Date(item.createdAt).toLocaleString("zh-CN")}</time>
             </div>
             <p className="mt-1 truncate text-[12px] text-[var(--muted)]">{summary(item)}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-[10.5px]">
               <span className={item.status === "succeeded" ? "pos" : "neg"}>{STATUS[item.status]}</span>
-              <span className="text-[var(--muted)]">来源：{item.provenanceStatus === "not_applicable" ? "本地确定性模型（无需外部来源）" : item.provenanceStatus}</span>
-              <span className={item.replayResult === "drifted" || item.replayResult === "unavailable" ? "neg" : "text-[var(--muted)]"}>{REPLAY[item.replayResult]}</span>
+              <span className="text-[var(--muted)]">来源：{financeLabModel(item.modelId) ? '请在实验室核验保留证据' : item.provenanceStatus === "not_applicable" ? "本地确定性模型（无需外部来源）" : item.provenanceStatus}</span>
+              <span className={item.replayResult === "drifted" || item.replayResult === "unavailable" ? "neg" : "text-[var(--muted)]"}>{financeLabModel(item.modelId) ? financeLabActionLabel(financeLabModel(item.modelId)!.kind) : REPLAY[item.replayResult]}</span>
               {admin && <span className="num text-[var(--soft)]">用户 {item.userId.slice(0, 8)}…</span>}
             </div>
           </Link>
