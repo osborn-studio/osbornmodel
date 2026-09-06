@@ -1,3 +1,6 @@
+import PortfolioReview from '@/components/finance/PortfolioReview';
+import {SKILLS as REVIEW_SKILLS} from '@/lib/finance-kernels/portfolio-review/schema';
+import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
 import FinancialFacts from "@/components/finance/FinancialFacts";
 import { SKILLS } from "@/lib/finance-kernels/financial-facts/schema";
 import { financialFactsEnabled } from "@/lib/playground/finance-flags";
@@ -16,10 +19,14 @@ export default async function FinancePage() {
   const onepager = companyOnepagerEnabled() ? await pageAccess("skill", "research.company-onepager") : null;
   const factAccess = await Promise.all(SKILLS.map(async skill => ({ skill, enabled: financialFactsEnabled(skill), access: financialFactsEnabled(skill) ? await pageAccess("skill", skill) : null })));
   const allowedSkills = factAccess.filter(s=>s.enabled && s.access?.ok).map(s=>s.skill);
+  const reviewAccess=await Promise.all(REVIEW_SKILLS.map(async skill=>({skill,enabled:portfolioReviewEnabled(skill),access:portfolioReviewEnabled(skill)?await pageAccess("skill",skill):null})));
+  const reviewAllowed=reviewAccess.filter(s=>s.enabled&&s.access?.ok).map(s=>s.skill);
   return <main className="mx-auto max-w-6xl px-6 py-10">
     <nav aria-label="金融工作台导航" className="flex flex-wrap gap-5 text-sm"><Link href="/">模型目录</Link><Link href="/skills">Skill Hub</Link><Link href="/history">运行历史</Link><Link href="/diligence">已有公司尽调</Link></nav>
     <h1 className="mt-8 text-3xl font-semibold">金融工作台</h1>
     <FinanceNavigation />
+    {reviewAllowed.length>0 && <PortfolioReview allowedSkills={reviewAllowed}/>}
+    {reviewAccess.filter(s=>s.enabled&&!s.access?.ok).map(s=><p key={s.skill}>{s.skill}：未授权 · 需要对应 Skill grant</p>)}
     {allowedSkills.length > 0 && <FinancialFacts allowedSkills={allowedSkills} />}
     {factAccess.filter(s=>s.enabled && !s.access?.ok).map(s=><p key={s.skill}>{s.skill}：未授权 · 需要对应 Skill grant</p>)}
     {forecast && (forecast.ok ? <ThreeStatement /> : <p>三表预测：未授权 · 需要 finance.three-statement-forecast Skill grant</p>)}

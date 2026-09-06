@@ -1,3 +1,6 @@
+import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
+import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
+import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
 import { factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
 import { financialFactsEnabled } from "@/lib/playground/finance-flags";
 import { NextRequest } from "next/server";
@@ -41,6 +44,8 @@ export async function POST(
     // Cross-owner Admin visibility is inspection-only and purpose-audited.
     const original = await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!original) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    const reviewSkill=reviewSkillForModel(original.modelId) ?? (isReviewSkill(original.skillId)?original.skillId:null);
+    if(reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))return Response.json({error:'Portfolio review disabled'},{status:503});await savedReview(original,user.id,reviewSkill);return Response.json({error:'Replay this retained run in its finance workbench'},{status:409});}
     const skill = factSkillForModel(original.modelId);
     if (skill) {
       await assertEntitled("skill", skill);

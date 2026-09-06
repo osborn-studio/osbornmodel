@@ -1,3 +1,6 @@
+import {outputCSV as reviewCSV} from '@/lib/finance-kernels/portfolio-review/csv';
+import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
+import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { isFactSkill, factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
 import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
 import { savedForecast } from "@/lib/finance-kernels/three-statement/runtime";
@@ -20,16 +23,22 @@ export async function recordTrialEvent(store: TrialEventStore, actorId: string, 
   if (!parsed.success) throw new TrialEventError(400, "无效的运行事件");
   const run = await store.getOwn(actorId, runId);
   if (!run || run.id !== runId || run.userId !== actorId) throw new TrialEventError(404, "运行记录不存在");
+  const reviewSkill=reviewSkillForModel(run.modelId) ?? (isReviewSkill(run.skillId)?run.skillId:null);
+  if(reviewSkill)await savedReview(run,actorId,reviewSkill);
   const factSkill = factSkillForModel(run.modelId) ?? (isFactSkill(run.skillId) ? run.skillId : null);
   if (factSkill) await savedFacts(run, actorId, factSkill);
   if (!run.completedAt) throw new TrialEventError(409, "运行尚未完成");
   if (parsed.data.kind === "export" && (run.status !== "succeeded" || !run.result)) throw new TrialEventError(409, "该运行没有可导出的结果");
-  if (parsed.data.kind === "export" && parsed.data.format === "html" && run.skillId !== "research.company-onepager" && run.skillId !== "finance.three-statement-forecast" && !factSkill) throw new TrialEventError(400, "Unsupported export");
+  if (parsed.data.kind === "export" && parsed.data.format === "html" && run.skillId !== "research.company-onepager" && run.skillId !== "finance.three-statement-forecast" && !factSkill && !reviewSkill) throw new TrialEventError(400, "Unsupported export");
   const event = TrialEventSchema.parse({ eventId: crypto.randomUUID(), runId, actorId, occurredAt: new Date().toISOString(), payload: parsed.data });
   // Export means server prepared this saved artifact, not proof of a browser download.
   let artifact: string | null = null;
   if (parsed.data.kind === "export") {
-    if (factSkill) {
+    if (reviewSkill) {
+      if(!['html','json','csv'].includes(parsed.data.format))throw new TrialEventError(400,'Unsupported export');
+      const saved=await savedReview(run,actorId,reviewSkill);
+      artifact=parsed.data.format==='html'?saved.output.html:parsed.data.format==='csv'?reviewCSV(saved):JSON.stringify(saved,null,2);
+    } else if (factSkill) {
       if (parsed.data.format !== "html" && parsed.data.format !== "json") throw new TrialEventError(400, "Unsupported export");
       const saved = await savedFacts(run, actorId, factSkill);
       artifact = parsed.data.format === "html" ? saved.output.html : JSON.stringify(saved, null, 2);

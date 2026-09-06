@@ -1,3 +1,6 @@
+import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
+import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
+import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { isFactSkill, factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
 import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
 import { financialFactsEnabled } from "@/lib/playground/finance-flags";
@@ -79,6 +82,8 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
         if (!financialFactsEnabled(factSkill)) throw new Error("FINANCIAL_FACTS_DISABLED");
         await savedFacts(run, userId, factSkill);
       }
+      const reviewSkill=run && (reviewSkillForModel(run.modelId) ?? (isReviewSkill(run.skillId)?run.skillId:null));
+      if(run && reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))throw Error('PORTFOLIO_REVIEW_DISABLED');await savedReview(run,userId,reviewSkill);}
       return run;
     },
     async append(event) {

@@ -1,3 +1,6 @@
+import {reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
+import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
+import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
 import { factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
 import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
 import { financialFactsEnabled } from "@/lib/playground/finance-flags";
@@ -46,6 +49,15 @@ export async function GET(request: NextRequest) {
       : null;
     const visiblePage = [];
     for (const item of page) {
+      const reviewSkill=reviewSkillForModel(item.modelId);
+      if(reviewSkill){
+        if(item.userId!==user.id || !portfolioReviewEnabled(reviewSkill))continue;
+        try {await assertEntitled('skill',reviewSkill);} catch {continue;}
+        const detail=await (await serverOwnerRunHistory()).getOwn(user.id,item.id);
+        if(!detail)continue;
+        await savedReview(detail,user.id,reviewSkill);
+        visiblePage.push({...item,resultDisplaySummary:detail.resultDisplaySummary});continue;
+      }
       const skill = factSkillForModel(item.modelId);
       if (!skill) { visiblePage.push(item); continue; }
       // F4 remains owner-only, even in the legacy administrative index.

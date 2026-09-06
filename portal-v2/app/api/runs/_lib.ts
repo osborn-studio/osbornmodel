@@ -1,3 +1,4 @@
+import {ReviewError} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { FactsError } from "@/lib/finance-kernels/financial-facts/runtime";
 import { getModel } from "@/lib/engine/registry";
 import { HistoryError } from "@/lib/runs/history";
@@ -67,7 +68,7 @@ export function validRunId(value: string): boolean {
 }
 
 export function historyErrorResponse(error: unknown, correlationId: string): Response {
-  if (error instanceof FactsError) return Response.json({ error: error.message, correlationId, retriable: false }, { status: error.status, headers: privateHeaders(correlationId) });
+  if (error instanceof FactsError || error instanceof ReviewError) return Response.json({ error: error.message, correlationId, retriable: false }, { status: error.status, headers: privateHeaders(correlationId) });
   if (error instanceof HistoryRequestError) {
     const status = error.code === "MODEL_NOT_FOUND" ? 404 : 400;
     return Response.json(

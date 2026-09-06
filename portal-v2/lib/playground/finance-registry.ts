@@ -21,6 +21,7 @@ export const FINANCE_CAPABILITIES = [
 ] as const satisfies readonly { skillId: string; workbench: FinanceWorkbenchId; title: string; phase: string }[];
 export type FinanceCapabilityId = typeof FINANCE_CAPABILITIES[number]["skillId"];
 export function financeCapabilityRoute(skillId: string): string | undefined {
+  if (["equity.transaction-comps", "finance.portfolio-diagnosis", "finance.investment-review"].includes(skillId)) return "/finance#portfolio-review";
   const capability = FINANCE_CAPABILITIES.find(c => c.skillId === skillId);
   return FINANCE_WORKBENCHES.find(w => w.id === capability?.workbench)?.route;
 }

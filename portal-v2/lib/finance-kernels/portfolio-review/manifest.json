@@ -1,0 +1,24 @@
+{
+  "sourceCommit": "49c72dd654204251a38de06cdd85e84dde2b287d",
+  "digest": "sha256:3683c7613d4424926ba7be736e6e9596f18f9232e3b9f52ba6c8ed5dd16e109f",
+  "files": [
+    "transaction.ts",
+    "diagnosis.ts",
+    "pnl.ts",
+    "review.ts",
+    "types.ts",
+    "schema.ts",
+    "index.ts",
+    "csv.ts",
+    "runtime.ts",
+    "routes.ts",
+    "fixture.json",
+    "transaction-comps-demo.json",
+    "LICENSE"
+  ],
+  "versions": {
+    "equity.transaction-comps": "1.0.0",
+    "finance.portfolio-diagnosis": "1.0.0",
+    "finance.investment-review": "1.0.0"
+  }
+}
