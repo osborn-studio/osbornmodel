@@ -1,8 +1,10 @@
 # Finance playground F0–F6 final cross-phase closure audit
 
-Audit date: 2026-09-06 UTC (2026-09-05 PDT). Requested branch `codex/cloud-independent-playground` and this osstack-managed worktree both started at `f213f4b0e3c48e13635fb1bd3665733a3ad16b50`. Worktree branch: `osstack/loop/loop_f02230f9-0f8f-4d80-824b-49acceb07823/task_4e799e46-e29de6a2`. Initial worktree was clean. `OSSTACK_ITERATION_FEEDBACK_FILE` was unset.
+Original audit: 2026-09-06 UTC (2026-09-05 PDT), task `task_4e799e46`. Requested branch `codex/cloud-independent-playground` and that osstack-managed worktree both started at `f213f4b0e3c48e13635fb1bd3665733a3ad16b50`. Worktree branch: `osstack/loop/loop_f02230f9-0f8f-4d80-824b-49acceb07823/task_4e799e46-e29de6a2`. Initial worktree was clean. `OSSTACK_ITERATION_FEEDBACK_FILE` was unset.
 
-**Disposition:** identified application-code blockers have been repaired and regression tested. This is a code-level acceptance, not an unconditional production closure: the normal production build, dependency advisory scan, real-browser check, and socket-dependent backend tests encounter environment restrictions described below. No live database acceptance is claimed. Leave these changes uncommitted for osstack verification and merge.
+Reconciliation: task `task_7e40178c`, 2026-09-06 UTC (2026-09-05 PDT). Requested branch `codex/cloud-independent-playground` and reconciliation worktree `osstack/loop/loop_f02230f9-0f8f-4d80-824b-49acceb07823/task_7e40178c-5d33656a` both started clean at `b2ecbe08fa0f06a857c104ea4146dfbd851aa4b0`, containing the accepted prior closure changes. `OSSTACK_ITERATION_FEEDBACK_FILE` is unset in this reconciliation. Only this handoff is updated.
+
+**Disposition:** application-code closure is accepted by the authoritative post-change osstack-host verifier: clean installs, portal lint, the **normal Next production build**, full portal tests, backend build and the **unchanged full backend suite** passed together with exit code **0**. The prior task was accepted by Fable 5.1 (as reported in the reconciliation request); the inspected osstack record identifies the verifier adapter as `claude-cli`, reports zero verification issues, and passes both command and artifact evaluations. The original handoff preceded that outer verifier, so its sandbox build/socket failures were not the final acceptance status. The fresh sandbox attempts below reproduce those environment limits without superseding the host pass. Dependency advisory checks and real-browser QA remain unverified; no live database acceptance or production rollout is claimed. Leave this documentation change uncommitted for osstack artifact verification and merge.
 
 ## Blocking findings repaired
 
@@ -16,7 +18,7 @@ Tests were not disabled or weakened. Existing route expectations were updated to
 
 ## Exact ten-skill acceptance matrix
 
-All rows are **PASS in inspected implementation and hermetic tests**, subject to the environment gates below. “Own” means authenticated owner-only immutable history/detail, exact current skill authorization, fail-closed flags, verified saved artifacts, idempotent saves and response-loss recovery, dedicated replay/refresh, export events and persisted feedback evidence. No row enables a live provider. Every flag requires literal `true`, plus all four shared flags: `RUN_PERSISTENCE_ENABLED`, `RUN_HISTORY_ENABLED`, `RUN_REPLAY_ENABLED`, `FINANCE_TRIAL_EVENTS_ENABLED`.
+All rows remain **PASS in inspected implementation and hermetic tests**, with the authoritative host verification and remaining evidence limits distinguished below. “Own” means authenticated owner-only immutable history/detail, exact current skill authorization, fail-closed flags, verified saved artifacts, idempotent saves and response-loss recovery, dedicated replay/refresh, export events and persisted feedback evidence. No row enables a live provider. Every flag requires literal `true`, plus all four shared flags: `RUN_PERSISTENCE_ENABLED`, `RUN_HISTORY_ENABLED`, `RUN_REPLAY_ENABLED`, `FINANCE_TRIAL_EVENTS_ENABLED`.
 
 | Exact skill entitlement | Workbench / actual input route | Exact flag | API `/api/finance/…` | Modes / request bound | Retained run / artifact / feedback |
 |---|---|---|---|---|---|
@@ -84,39 +86,60 @@ All six kernels pin source commit `49c72dd654204251a38de06cdd85e84dde2b287d`. Pr
 
 Production source scans found no desktop/tunnel origin, process runner or filesystem skill-source dependency in portal request paths or finance code. Remaining backend `node:fs` reads load the packaged runtime manifest, managed-container CA and bridge-expiry operational metadata; none loads a developer skill repository. Loopback handling in the PostgreSQL utility is development-only; production configuration now refuses it before pool construction. Finance kernels contain no fetch or arbitrary runner. Browser Supabase receives only the public key; service-role/backend/provider keys stay in server composition.
 
-## Verification commands and results
+## Verification chronology and results
 
-Every npm command used:
+### Authoritative post-change osstack-host acceptance
+
+The local osstack state at `/Volumes/AIMATE_WORK/Developer/CodeX/OsbornModel/cloud-independent-worktree/LOOP-STATE.json`, `completed_tasks[task_id=task_4e799e46]`, records `outcome: success`, `verify_issue_count: 0`, `verify_commands[0].exit_code: 0`, and `duration_ms: 48804`. Both required evaluations pass: `verify-command-1` and `verify-artifact` (52 changed files). The recorded accepted `worktree_commit` is `b2ecbe08fa0f06a857c104ea4146dfbd851aa4b0`. A task-specific snapshot of that record is retained with the reconciliation logs below. The older release proof's `verify-results.json` references a different task (`task_0b0140cb`), so it is not used as evidence for this closure task.
+
+The exact recorded command is:
+
+```sh
+cd portal-v2 && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm ci --cache /private/tmp/osstack-finance-npm-cache && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm run lint && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm run build && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm test && cd ../research-backend && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm ci --cache /private/tmp/osstack-finance-backend-npm-cache && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm run build && PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH npm test
+```
+
+Because this chain uses `&&` and exits 0, both clean installs, portal lint, the normal Next/Turbopack build, the full portal suite, backend build and the full socket-dependent backend suite all passed on the osstack host. It uses no offline-font mock, webpack substitution or test exclusions. The stored command summary does not preserve Vitest totals; no host test count is inferred from the exit code. Exact freshly observed totals are reported separately below. This host command did not include npm audits or browser verification.
+
+### Fresh Node 22.23.1 sandbox rerun
+
+Commands were run individually so the sandbox build failure did not prevent the full test suites or audits from being attempted. Every npm command used:
 
 ```sh
 export PATH=/Volumes/AIMATE_WORK/osborn-runtime/node-v22.23.1-darwin-arm64/bin:$PATH
 node --version # v22.23.1
 ```
 
-| Command / verification | Result |
+Rerun interval: **2026-09-06 01:32:36–01:36:16 UTC**, against the accepted `b2ecbe08` application bytes.
+
+| Command / verification | Fresh sandbox result |
 |---|---|
-| `npm --prefix portal-v2 ci` | PASS; clean install, 453 packages. |
-| `npm --prefix research-backend ci` | PASS; clean install, 111 packages, native SQLite usable under the pinned ABI. |
-| `npm --prefix portal-v2 run lint` | PASS; 0 errors, 191 existing warnings. |
-| `npm --prefix portal-v2 test` | **2,276 passed, 1 existing conditional cloud skip; 205 passing files, 1 skipped file.** This is 287 additional closure cases over the 1,989-pass baseline. |
-| `npm --prefix portal-v2 run build` | Attempted twice with normal Next/Turbopack; blocked by Google Fonts fetch failures (Fraunces, IBM Plex Mono/Sans). No normal production-build pass claimed. |
-| From `portal-v2`: `NEXT_FONT_GOOGLE_MOCKED_RESPONSES="$PWD/tests/portfolio-review/offline-font-responses.cjs" npm run build -- --webpack` | Diagnostic only: compilation, TypeScript, page generation and route inventory pass. This does not verify real font delivery or the normal build. |
-| `npm --prefix research-backend run build` | PASS (`tsc --noEmit`). |
-| `npm --prefix research-backend test` | **531 passed, 10 existing conditional skips, 13 failed; 61 passing files, 3 skipped files, 2 failing files; 10 associated unhandled socket errors.** The two socket-dependent files fail on `listen EPERM` and consequent hook timeouts; full pass not claimed. |
-| `npm --prefix research-backend test -- --exclude tests/rm2-shadow-smoke.test.ts --exclude tests/production-refusal.e2e.test.ts` | **527 passed, 10 existing conditional skips; 61 passing files, 3 skipped files.** Separate diagnostic only; full tests remain unchanged and were run first. |
-| `npm --prefix portal-v2 audit --json`; `npm --prefix research-backend audit --json` | Both attempted; registry DNS `ENOTFOUND registry.npmjs.org`. No vulnerability count or clean advisory result is claimed. |
-| From `portal-v2`: `node tests/company-update/browser.verify.mjs` | Attempted; Chromium startup fails at macOS MachPortRendezvous `bootstrap_check_in`, permission denied. No live UI/screenshot pass. |
-| Real React server rendering + DOM assertions | All ten capability links target unique real controls; all draft panels require human review; all 23 baseline routes preserved. Existing interactive DOM tests pass. |
-| `git diff --check` | PASS. No lockfile changes; clean installs require no retained dependency changes. |
+| `npm --prefix portal-v2 ci` | Exit 0; clean install, **453 packages**. |
+| `npm --prefix portal-v2 run lint` | Exit 0; **0 errors, 191 existing warnings**. |
+| `npm --prefix portal-v2 run build` | Exit 1; normal Next 16.2.12/Turbopack attempted without overrides; Google Fonts connection failures for Fraunces, IBM Plex Mono and IBM Plex Sans. **Sandbox limitation; the same normal build passed in the authoritative host chain above.** |
+| `npm --prefix portal-v2 test` | Exit 0; **2,276 passed, 1 existing conditional cloud skip; 205 passing files, 1 skipped file (2,277 tests / 206 files total).** This remains 287 additional closure cases over the 1,989-pass baseline. |
+| `npm --prefix research-backend ci` | Exit 0; clean install, **111 packages**, native SQLite usable under the pinned ABI. |
+| `npm --prefix research-backend run build` | Exit 0 (`tsc --noEmit`). |
+| `npm --prefix research-backend test` | Exit 1; **531 passed, 10 existing conditional skips, 13 failed; 61 passing files, 3 skipped files, 2 failing files (554 tests / 66 files total); 10 unhandled socket errors.** Failures are confined to `tests/rm2-shadow-smoke.test.ts` and `tests/production-refusal.e2e.test.ts`: `listen EPERM` and consequent timeouts. **The unchanged full suite passed on the osstack host; these sandbox failures are not a new application blocker.** |
+| `npm --prefix portal-v2 audit --json` | Exit 1; audit endpoint unreachable: `getaddrinfo ENOTFOUND registry.npmjs.org`. No advisory result or vulnerability count obtained. |
+| `npm --prefix research-backend audit --json` | Exit 1; same registry DNS failure. No advisory result or vulnerability count obtained. |
+| React server rendering + DOM assertions within full portal tests | PASS; all ten capability links target unique real controls and require human review; exact 23 F0 app IDs/routes and matching `APP_RUNTIME` IDs preserved. This is not browser verification. |
+| Migration and vendored-source checks | PASS; all **26** frozen migration hashes; raw-byte F0 comparison for **0001–0020**; **6** manifests / **42** listed files, **6** exact MIT notices, **25** documented source-blob hash entries and **106** matching extracted declarations, including F6's exact source prefix. |
+| `git diff --check`; `git diff --exit-code HEAD -- portal-v2 research-backend` | PASS; only this handoff changed. Application code, all tests, SQL, vendored sources, manifests, release digests and both lockfiles remain unchanged. |
+
+### Earlier sandbox attempts retained as history
+
+Before the outer host verifier, the original task observed the same 2,276-pass portal result and the same 531-pass / 13-fail / 10-skip backend result, plus Google Fonts build failures and registry DNS failures. Its separate offline-font/webpack diagnostic passed compilation, TypeScript and page generation, and its excluded-socket diagnostic reported 527 passed / 10 skipped. Those diagnostic commands were not rerun here and are not the basis for host acceptance. The original Chromium attempt failed at macOS MachPortRendezvous `bootstrap_check_in`; no browser attempt or browser pass is added by this reconciliation.
 
 Closure tests include exact grants/revocation, shared/per-skill flags, owner/admin isolation, model/skill mismatch, forged artifacts/hashes/summaries, draft/blocked versions, rate limiting before parsing/resolution, and prevention of generic replay execution. Dedicated phase suites cover strict bounds, idempotency races, response-loss recovery, saved exports/feedback, synthetic/upload modes and F6 lineage. A separate regression writer reproduced the generic-route gaps before the fixes; final coverage uses real kernels and store-shaped fixtures with mocked auth/storage boundaries.
 
-Ephemeral raw logs: `/private/tmp/final-portal-v2-ci.log`, `/private/tmp/final-research-backend-ci.log`, `/private/tmp/final-portal-tests-final.log`, `/private/tmp/final-portal-lint-final.log`, `/private/tmp/final-normal-build.log`, `/private/tmp/final-diagnostic-build-final.log`, `/private/tmp/final-backend-build-final.log`, `/private/tmp/final-backend-tests-final.log`, `/private/tmp/final-backend-bounded-final.log`, `/private/tmp/final-portal-v2-audit.log`, `/private/tmp/final-research-backend-audit.log`, `/private/tmp/final-browser.log`, `/private/tmp/final-provenance.log`, `/private/tmp/final-source-declarations.log`, `/private/tmp/final-production-scan.log`. Logs are local evidence and are not needed at runtime.
+Fresh ephemeral evidence is under `/private/tmp/closure-reconciliation-task_7e40178c/`: `results.json` records each exact command, UTC timestamps and exit code; `portal-ci.log`, `portal-lint.log`, `portal-build.log`, `portal-tests.log`, `backend-ci.log`, `backend-build.log`, `backend-tests.log`, `portal-audit.log` and `backend-audit.log` contain complete command output. `osstack-prior-task.json` snapshots the authoritative prior task record; `integrity.log` and `source-declarations.log` record the independent byte/source checks. These local logs are not runtime dependencies.
+
+Earlier task logs remain historical evidence at `/private/tmp/final-portal-tests-final.log`, `/private/tmp/final-normal-build.log`, `/private/tmp/final-diagnostic-build-final.log`, `/private/tmp/final-backend-tests-final.log`, `/private/tmp/final-backend-bounded-final.log`, `/private/tmp/final-portal-v2-audit.log`, `/private/tmp/final-research-backend-audit.log` and `/private/tmp/final-browser.log`. Their sandbox failures must not be substituted for the later host verifier's recorded exit 0.
 
 ## Unresolved verification gates and non-blocking limitations
 
-Environment-dependent gates remain open: run the normal Next build and npm advisory checks with permitted network access; run the unchanged backend full suite with socket permission; complete real-browser QA in an environment that permits Chromium startup. The live database/RLS/trigger round trip and production flags were intentionally not exercised. These are explicit limits on closure evidence, not passing checks or instructions to activate production.
+The **normal Next production build and full backend suite are closed by the authoritative post-change osstack-host pass**. Their failures in this sandbox remain reproducibility limits of this environment. Still unverified: npm dependency advisory results (both fresh attempts failed on registry DNS), real-browser QA, and a live database/RLS/trigger round trip. Production flag activation and deployment were not performed. None of these is implied by the host build/test acceptance, and no production action is requested by this handoff.
 
 Non-blocking product limitations are unchanged: synthetic or user-supplied facts only; no independent source verification, FX conversion or automatic imputation; annual bounded forecast methodology; missing data explicitly unavailable; no causal inference from operating contributions or review windows; shared-workbench selectors; F6’s two-write demo and bounded lineage. Generic replay deliberately redirects users to dedicated finance replay behavior via a 409 response. Legacy lint warnings remain. New managed endpoint allowlists intentionally reject custom proxy domains until reviewed; optional embeddings fall back to FTS.
 
-**No production database migration, production flag activation, trade action, external notification, or deployment occurred. No production data was modified. No commit was created.** All changes remain in the working tree for osstack to verify and merge.
+**No production database migration, production database validation, production flag activation, trade action, external notification, or deployment occurred in this reconciliation. No production data was modified, no browser verification is claimed, and no commit was created by this task.** The earlier application changes are already in the osstack-accepted `b2ecbe08` commit; this handoff-only reconciliation remains uncommitted in the working tree for osstack artifact verification and merge.
