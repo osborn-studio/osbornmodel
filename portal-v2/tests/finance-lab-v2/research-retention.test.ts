@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { createResearchRetention, RESEARCH_RELEASE_DIGEST } from '../../lib/finance-lab-v2/research-retention/service';
-import { runGroundedResearch } from '../../../research-backend/src/finance-lab-v2/engine';
-import { RESEARCH_METHODS } from '../../../research-backend/src/finance-lab-v2/methods';
-import { hashValue } from '../../../research-backend/src/finance-lab-v2/evidence';
+import { runGroundedResearch } from '../../lib/finance-lab-v2/research-source/finance-lab-v2/engine';
+import { RESEARCH_METHODS } from '../../lib/finance-lab-v2/research-source/finance-lab-v2/methods';
+import { hashValue } from '../../lib/finance-lab-v2/research-source/finance-lab-v2/evidence';
 import type { RunDetail } from '../../lib/runs/history';
 import type { RecordRunInput, StoredRun } from '../../lib/runs/service';
 
