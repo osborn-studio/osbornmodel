@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { computeResearchAnalytics } from '../../src/finance-lab-v2/analytics';
+import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
+import type { Fact } from '../../src/finance-lab-v2/evidence';
+
+function fact(id: string, metric: string, value: number | string, extra: Partial<Fact> = {}): Fact {
+  return { id, entity: 'DEMO', metric, value, period: 'FY2025', unit: 'million', currency: 'USD', basis: 'GAAP annual', role: 'actual',
+    evidence: [{ sourceId: 'release', locator: 'p.1', sourceHash: 'a'.repeat(64), quote: String(value), start: 0, end: 1 }], provenanceCheck: 'exact-span-only', review: 'pending-ai-review', ...extra };
+}
+describe('task-specific deterministic evidence', () => {
+  it('defines exactly fourteen research methods with different analytical obligations', () => {
+    expect(Object.keys(RESEARCH_METHODS)).toHaveLength(14);
+    expect(new Set(Object.values(RESEARCH_METHODS).map(method => method.obligations.join('|'))).size).toBe(14);
+    expect(RESEARCH_METHODS['research.diligence-report'].obligations).toContain('contradiction-register');
+  });
+  it('computes company margins and cash conversion, responsive to source changes', () => {
+    const input = [fact('r', 'revenue', 120), fact('o', 'operating_income', 24), fact('n', 'net_income', 12), fact('c', 'operating_cash_flow', 18)];
+    const output = computeResearchAnalytics('research.company-deep-report', input);
+    expect(output.find(row => row.metric === 'operating_margin')).toMatchObject({ value: 0.2, factIds: ['o', 'r'] });
+    expect(output.find(row => row.metric === 'cash_conversion')).toMatchObject({ value: 1.5 });
+    expect(computeResearchAnalytics('research.company-deep-report', [fact('r', 'revenue', 150), ...input.slice(1)]).find(row => row.metric === 'operating_margin')?.value).toBe(0.16);
+  });
+  it('refuses mixed currency, basis, zero denominators and overflow in calculations', () => {
+    for (const extra of [{ currency: 'HKD' }, { basis: 'non-GAAP' }, { value: 0 }]) {
+      const rows = computeResearchAnalytics('equity.stock-analysis', [fact('o', 'operating_income', 24), fact('r', 'revenue', 120, extra)]);
+      expect(rows.find(row => row.metric === 'operating_margin')).toMatchObject({ value: null, status: 'unavailable' });
+    }
+    expect(computeResearchAnalytics('equity.stock-analysis', [fact('o', 'operating_income', 1e308), fact('r', 'revenue', 1e-308)]).find(row => row.metric === 'operating_margin')).toMatchObject({ value: null, status: 'unavailable' });
+  });
+  it('earnings consensus surprise is distinct from guidance, and mismatched periods do not compare', () => {
+    const actual = fact('a', 'revenue', 120);
+    const consensus = fact('c', 'revenue', 100, { role: 'consensus' });
+    expect(computeResearchAnalytics('research.earnings-commentary', [actual, consensus]).find(row => row.metric === 'revenue:consensus_delta')).toMatchObject({ value: 20 });
+    expect(computeResearchAnalytics('research.earnings-commentary', [actual, { ...consensus, role: 'guidance' }]).find(row => row.metric === 'revenue:consensus_delta')).toMatchObject({ value: null });
+    expect(computeResearchAnalytics('research.earnings-commentary', [actual, { ...consensus, period: 'FY2024' }]).find(row => row.metric === 'revenue:consensus_delta')).toMatchObject({ value: null });
+  });
+  it('does not select arbitrarily among contradictory financial facts', () => {
+    expect(computeResearchAnalytics('equity.stock-analysis', [fact('r1', 'revenue', 120), fact('r2', 'revenue', 130), fact('o', 'operating_income', 24)]).find(row => row.metric === 'operating_margin')).toMatchObject({ value: null, reason: 'ambiguous-inputs' });
+  });
+  it('macro vintage revisions are separate from cross-period growth', () => {
+    const input = [fact('m1', 'GDP', 3, { role: 'prior', period: '2025-Q4', currency: 'XXX', unit: 'percent', basis: 'quarterly SA annualized' }), fact('m2', 'GDP', 3.1, { period: '2025-Q4', currency: 'XXX', unit: 'percent', basis: 'quarterly SA annualized' })];
+    expect(computeResearchAnalytics('research.macro-report', input).find(row => row.metric === 'GDP:vintage_revision')?.value).toBeCloseTo(0.1);
+  });
+  it('policy changes compare clause texts across two supplied versions and retain missing clauses', () => {
+    const input = [fact('p1', 'clause:1', 'old rule', { role: 'policy', period: 'v1' }), fact('p2', 'clause:1', 'new rule', { role: 'policy', period: 'v2' }), fact('p3', 'clause:3', 'removed rule', { role: 'policy', period: 'v1' }), fact('p4', 'clause:4', 'added rule', { role: 'policy', period: 'v2' })];
+    const rows = computeResearchAnalytics('research.policy-report', input);
+    expect(rows.find(row => row.metric === 'clause:1')).toMatchObject({ value: 'changed', factIds: ['p1', 'p2'] });
+    expect(rows.find(row => row.metric === 'clause:3')?.value).toBe('removed');
+    expect(rows.find(row => row.metric === 'clause:4')?.value).toBe('added');
+  });
+});
