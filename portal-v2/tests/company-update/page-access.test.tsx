@@ -22,5 +22,5 @@ it("actual finance page uses skill grants, explicit deny and the same feature fl
   expect(await render()).not.toContain("运行固定样例");
   auth.fetchAccessContext.mockResolvedValue({ grants: [grant], memberships: [] });
   vi.stubEnv("FINANCE_COMPANY_UPDATE_ENABLED", "false"); expect(await render()).not.toContain("运行固定样例");
-  auth.isAuthenticated.mockResolvedValue(false); await expect(render()).rejects.toThrow("redirect:/login");
+  auth.currentUser.mockResolvedValue(null); await expect(render()).rejects.toThrow("redirect:/login");
 });

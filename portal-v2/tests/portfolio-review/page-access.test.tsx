@@ -25,7 +25,7 @@ it("per-skill page grants are independent, explicit deny wins and flags match ca
     auth.fetchAccessContext.mockResolvedValue({grants:[grant,{...grant,effect:'deny'}],memberships:[]});expect(await render()).not.toContain('2 / 云端运行');
     auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});vi.stubEnv(flags[i],'false');expect(await render()).not.toContain('2 / 云端运行');vi.stubEnv(flags[i],'true');
   }
-  auth.isAuthenticated.mockResolvedValue(false);await expect(render()).rejects.toThrow('redirect:/login');
+  auth.currentUser.mockResolvedValue(null);await expect(render()).rejects.toThrow('redirect:/login');
 });
 it('F5 capability catalog routes and cards use exactly the matching skill flag',async()=>{
  const {financeCapabilityRoute,FINANCE_CAPABILITIES}=await import('@/lib/playground/finance-registry');
