@@ -23,10 +23,15 @@ export const candlestickAnalysis = {
   calculate(raw: unknown) {
     const input = candlestickInputSchema.parse(raw);
     validateSources(input, input.bars.map(b => b.sourceId));
-    try { new Intl.DateTimeFormat("en", { timeZone: input.timezone }); } catch { throw new Error("invalid_timezone"); }
+    let cutoffMarketDate: string;
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", { timeZone: input.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(input.asOf));
+      const part = (type: string) => parts.find(p => p.type === type)!.value;
+      cutoffMarketDate = `${part("year")}-${part("month")}-${part("day")}`;
+    } catch { throw new Error("invalid_timezone"); }
     const bars = [...input.bars].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
     if (new Set(bars.map(b => b.date)).size !== bars.length) throw new Error("duplicate_bar_date");
-    for (const bar of bars) if (bar.date > input.asOf.slice(0, 10)) throw new Error("after_cutoff: bar date exceeds asOf");
+    for (const bar of bars) if (bar.date >= cutoffMarketDate) throw new Error("after_cutoff: daily bars must be strictly before the market-local asOf date; same-day close availability is unknown");
     let peak = bars[0].close;
     let maxDrawdown = 0;
     const returns: number[] = [];
@@ -42,7 +47,7 @@ export const candlestickAnalysis = {
     const meanReturn = returns.reduce((s, r) => s + r, 0) / returns.length;
     const sampleVolatility = returns.length > 1 ? Math.sqrt(returns.reduce((s, r) => s + (r - meanReturn) ** 2, 0) / (returns.length - 1)) : null;
     return output("equity.candlestick-analysis", input, {
-      symbol: input.symbol, currency: input.currency, interval: input.interval, timezone: input.timezone, adjustment: input.adjustment,
+      symbol: input.symbol, currency: input.currency, interval: input.interval, timezone: input.timezone, adjustment: input.adjustment, cutoffMarketDate,
       firstDate: bars[0].date, lastDate: bars.at(-1)!.date, totalReturn: bars.at(-1)!.close / bars[0].close - 1,
       maxDrawdown, meanPeriodReturn: meanReturn, periodReturnSampleVolatility: sampleVolatility,
       meanVolume: bars.reduce((s, b) => s + b.volume, 0) / bars.length,
@@ -50,6 +55,7 @@ export const candlestickAnalysis = {
       "Chronologically sorted supplied daily bars. Returns are close-to-close; sample volatility uses n-1 over available adjacent-bar returns and is not annualized. Missing trading sessions are not inferred.",
       "Drawdown is close-based, not intraday. Moving average uses supplied bars, not calendar days. No buy/sell signals or predictive pattern claims.",
       "Adjustment metadata is user-declared, not independently verified. Unadjusted returns may include split/dividend effects; all bars must use the same declared basis.",
+      "Date-only daily bars must be strictly before the asOf calendar date in the supplied market timezone. Same-day bars are rejected because no close/publication timestamp is supplied; source availability is not independently verified.",
     ]);
   },
 };
@@ -96,6 +102,7 @@ export const stockMonitoring = {
     }));
     return output("equity.stock-monitoring", input, { symbol: input.symbol, currency: input.currency, adjustment: input.adjustment, mode: "on_demand_simulation", firedEvents: rows.filter(r => r.status === "fired").length, insufficientDataEvents: rows.filter(r => r.status === "insufficient_data").length, notificationAction: "none", schedulingAction: "none", tradeAction: "none" }, [{ id: "simulation", rows }], [
       "On-demand rule simulation only; no monitor activation, persistence, delivery, scheduling or trading. Repeated identical runs return the same log and send nothing.",
+      "Price variables only; no EPS/fundamental rules or cooldown. Unsupported rule fields are rejected, not interpreted as missing fundamental evidence.",
       "Crossing rules require a preceding supplied point; price-level rules may fire at multiple points. Comparisons are strict; equality is not a trigger. Adjacent-point returns use the supplied sequence, with no assumed sampling frequency.",
     ]);
   },

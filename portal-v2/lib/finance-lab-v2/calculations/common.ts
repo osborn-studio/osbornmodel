@@ -43,7 +43,7 @@ export function validateSources(context: Context, refs: string[]): void {
 export function output(skillId: string, context: Context, summary: CalculationOutput["summary"], tables: CalculationOutput["tables"], warnings: string[], checks: CalculationOutput["checks"] = []): CalculationOutput {
   return calculationOutputSchema.parse({
     skillId, version: "2.0.0", status: "candidate", summary, tables,
-    checks: [{ code: "finite_output", passed: true, detail: "All numeric outputs must be finite; missing or ineligible values remain null." }, ...checks],
+    checks: [{ code: "finite_output", passed: true, detail: "Enforced by output schema: all numeric summary/table values are finite; unavailable values are null. Not independent financial verification." }, ...checks],
     warnings: ["Supplied-input candidate only; no live retrieval, investment advice or production-release claim.", ...(context.inputMode === "synthetic" ? ["Synthetic invented data; not actual financial observations."] : []), ...warnings],
     provenance: { inputMode: context.inputMode, asOf: context.asOf, sources: context.sources },
   });
