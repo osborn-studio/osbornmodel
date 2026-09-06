@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { runGroundedResearch, renderResearchHtml, type CloudResearchProvider } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 import { validateResearchResult } from '../../src/finance-lab-v2/result';
-import { hashValue } from '../../src/finance-lab-v2/evidence';
+import { buildSourceSpans, hashValue, validatePacket } from '../../src/finance-lab-v2/evidence';
 import { validateAnalysis } from '../../src/finance-lab-v2/report-contract';
 
 const input = { skillId: 'equity.stock-analysis', mode: 'user', packet: {
@@ -20,6 +20,23 @@ function providers(reviewOverride: Record<string, unknown> = {}, factOverride: R
 }
 
 describe('bounded source-grounded async engine', () => {
+  it('retains exact span-selected raw responses and exposes narrow fence adaptation without weakening retained validation', async()=>{
+    const deps=providers();let index=0;
+    const span=buildSourceSpans(validatePacket(input.packet))[0];
+    deps.primary.generate=vi.fn(async()=> '```json\n'+JSON.stringify(index++===0?{...extraction,facts:[{...extraction.facts[0],evidence:[{sourceId:'s',spanId:span.spanId}]}]}:draft)+'\n```');
+    const result=await runGroundedResearch(input,deps);
+    expect(result.modelTrace.responses).toHaveLength(3);
+    expect(result.modelTrace.responses[0].raw).toContain(span.spanId);
+    expect(result.modelTrace.warnings).toHaveLength(2);
+    expect(validateResearchResult(result)).toEqual(result);
+    const forged=structuredClone(result);forged.modelTrace.responses[0].raw=forged.modelTrace.responses[0].raw.replace(span.spanId,'span-tampered');
+    forged.modelTrace.responses[0].hash=hashValue(forged.modelTrace.responses[0].raw);
+    const {outputHash:_old,...body}=forged;forged.outputHash=hashValue(body);
+    expect(()=>validateResearchResult(forged)).toThrow();
+    const reviewRequest=JSON.parse(vi.mocked(deps.verifier.generate).mock.calls[0][0].prompt);
+    expect(reviewRequest.outputContract.exactKinds).toEqual(RESEARCH_METHODS['equity.stock-analysis'].obligations);
+    expect(reviewRequest.outputContract.exactTargetIds).toEqual(reviewRequest.targetIds);
+  });
   it('requests Simplified Chinese explanations without translating source quotes or machine fields', async () => {
     const deps=providers();await runGroundedResearch(input,deps);
     for(const call of [...vi.mocked(deps.primary.generate).mock.calls,...vi.mocked(deps.verifier.generate).mock.calls]) {

@@ -46,6 +46,50 @@ export interface RetainedPacket extends Omit<SourcePacket, 'documents'> {
   documents: Array<SourceDocument & { hash: string; authenticity: 'user-supplied-unverified' }>;
   hash: string;
 }
+export const MODEL_ADAPTER_VERSION = 'exact-source-spans-and-single-json-fence/v1';
+export interface ModelResponseTrace { stage: 'extraction' | 'synthesis' | 'review'; raw: string; hash: string; outerFenceRemoved: boolean }
+export function parseModelJson(raw: string): { value: unknown; outerFenceRemoved: boolean } {
+  const trimmed=raw.trim();
+  const fenced=/^```(?:json)?\r?\n([\s\S]*)\r?\n```$/.exec(trimmed);
+  try { return {value:JSON.parse(fenced?fenced[1]:trimmed),outerFenceRemoved:!!fenced}; }
+  catch { fail('INVALID_MODEL_JSON','Cloud research did not return a single valid JSON object'); }
+}
+export interface SourceSpan { spanId:string; sourceId:string; locator:string; sourceHash:string; start:number; end:number; quote:string }
+export function buildSourceSpans(packet:RetainedPacket):SourceSpan[] {
+  const spans:SourceSpan[]=[];
+  for(const document of packet.documents) for(let cursor=0;cursor<document.text.length;cursor+=2500) {
+    const quote=document.text.slice(cursor,cursor+2500);
+    // Identical repeated chunks are one selectable text span. Canonical citation
+    // validation uses the first exact occurrence, never a model-supplied offset.
+    const start=document.text.indexOf(quote),end=start+quote.length;
+    const spanId=`span-${hashValue({sourceId:document.id,sourceHash:document.hash,start,end}).slice(0,24)}`;
+    if(!spans.some(s=>s.spanId===spanId))spans.push({spanId,sourceId:document.id,locator:document.locator,sourceHash:document.hash,start,end,quote});
+  }
+  return spans;
+}
+/** LLM-output adapter only; user packet/fact schemas stay strict. No value, role,
+ * date, unit, entity or currency is inferred, repaired, or projected away. */
+export function resolveModelFacts(raw:unknown,packet:RetainedPacket):Fact[] {
+  const spans=buildSourceSpans(packet);
+  const facts=list(raw,'facts',1,60).map(value=>{
+    if(!value||typeof value!=='object'||Array.isArray(value))fail('INVALID_INPUT','fact must be an object');
+    const item=value as Record<string,unknown>;
+    const evidence=list(item.evidence,'fact.evidence',1,4).map(value=>{
+      if(value&&typeof value==='object'&&Object.hasOwn(value,'spanId')){
+        const pair=record(value,['sourceId','spanId'],'span reference');
+        const sourceId=text(pair.sourceId,'sourceId',80),spanId=text(pair.spanId,'spanId',80);
+        const span=spans.find(s=>s.sourceId===sourceId&&s.spanId===spanId);
+        if(!span)fail('UNKNOWN_SOURCE_SPAN','Source/span pair is not registered in the retained packet');
+        return {sourceId,locator:span.locator,quote:span.quote};
+      }
+      // Backward-compatible exact quotations are still independently checked;
+      // ellipses, paraphrases and unknown annotation keys remain errors.
+      return value;
+    });
+    return {...item,evidence};
+  });
+  return validateFacts(facts,packet);
+}
 export function validatePacket(value: unknown): RetainedPacket {
   const input = record(value, ['entity', 'asOf', 'currency', 'question', 'documents'], 'packet');
   const asOf = date(input.asOf, 'asOf');
