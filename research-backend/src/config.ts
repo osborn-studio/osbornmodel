@@ -144,7 +144,7 @@ export function loadConfig(env: Env = process.env): Config {
   if (production) {
     // Production endpoints are managed services, never configurable desktop bridges.
     for (const p of [cfg.primary, cfg.verifier]) {
-      const allowed = p.provider === 'anthropic' ? ['https://api.anthropic.com'] : ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1'];
+      const allowed = p.provider === 'anthropic' ? ['https://api.anthropic.com'] : ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1', 'https://dashscope.aliyuncs.com/compatible-mode/v1'];
       if (p.baseUrl && !allowed.includes(p.baseUrl.replace(/\/$/, ''))) throw new Error('Production provider must use an approved cloud endpoint');
     }
     if (cfg.storageBackend === 'postgres') {
