@@ -1,4 +1,5 @@
 import { FINANCE_LAB_MODELS } from '@/lib/runs/finance-lab-routing';
+import { LAB_SKILLS } from '@/lib/finance-lab/catalog';
 export type UsageEventKind = "page_view" | "feature_request";
 
 export interface UsageEventInput {
@@ -34,6 +35,12 @@ export function normalizePageView(pathname: string): UsageEventInput {
     resource_type: "page",
     resource_id: route === "/" ? "home" : route.slice(1, 121),
   };
+}
+
+/** Skill navigation is separate from generic pathname views; never retain query strings or inputs. */
+export function normalizeFinanceLabPageView(route: unknown, skillId: unknown): UsageEventInput {
+  if (route !== '/finance/lab' || typeof skillId !== 'string' || !LAB_SKILLS.some(skill => skill.id === skillId)) throw new Error('INVALID_ACTIVITY_ROUTE');
+  return { event_kind: 'page_view', route, http_method: 'GET', resource_type: 'skill', resource_id: skillId };
 }
 
 export function classifyFeatureRequest(method: string, pathname: string, query?: URLSearchParams): UsageEventInput | null {

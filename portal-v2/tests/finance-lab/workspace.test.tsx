@@ -15,11 +15,16 @@ async function mount(initialSkill = 'equity.trading-comps', allowedSkills = ['eq
   await act(async () => root.render(<StrictMode><FinanceLab initialSkill={initialSkill} allowedSkills={allowedSkills} enabledSkills={allowedSkills}/></StrictMode>));
 }
 const button = (name: string) => [...host.querySelectorAll('button')].find(b => b.textContent === name)!;
+function financePost([url,init]:[string,RequestInit?]) {
+ if(init?.method!=='POST')return false;
+ if(url!=='/api/activity')return true;
+ const body=JSON.parse(String(init.body));expect(Object.keys(body).sort()).toEqual(['route','skillId']);expect(body.route).toBe('/finance/lab');expect(LAB_SKILLS.some(s=>s.id===body.skillId)).toBe(true);return false;
+}
 const saved = { runId: 'saved-a', input: sampleDraft('equity.trading-comps'), output: { status: 'succeeded', peers: [], statistics: {}, excluded: [], gaps: [] }, trial: { mode: 'sample', version: { engineVersion: '1.0.0' } }, replayResult: 'not_requested' };
 it('mount never submits; saved result survives edits and feedback binds the saved run', async () => {
   const fetcher = vi.fn(async (_url: string, init?: RequestInit) => Response.json(init?.method === 'POST' ? saved : { runs: [] }));
   vi.stubGlobal('fetch', fetcher); await mount();
-  expect(fetcher.mock.calls.filter(c => c[1]?.method === 'POST')).toHaveLength(0);
+  expect(fetcher.mock.calls.filter(financePost)).toHaveLength(0);
   await act(async () => button('运行固定样例').click());
   expect(host.textContent).toContain('saved-a');
   await act(async () => (host.querySelector('[data-path="peers.0.comparable"]') as HTMLInputElement).click());
@@ -38,7 +43,7 @@ it('503 retries preserve idempotency key; 422/429 are actionable and recoverable
   status = 422; await act(async () => button('重试').click()); expect(host.textContent).toContain('输入未通过校验');
   status = 429; await act(async () => button('重试').click()); expect(host.textContent).toContain('请求过于频繁');
   status = 0; await act(async () => button('重试').click()); expect(host.textContent).toContain('saved-a');
-  const bodies = fetcher.mock.calls.filter(c => c[1]?.method === 'POST').map(c => JSON.parse(String(c[1]?.body)));
+  const bodies = fetcher.mock.calls.filter(financePost).map(c => JSON.parse(String(c[1]?.body)));
   expect(new Set(bodies.map(b => b.idempotencyKey)).size).toBe(1);
 });
 it('an exact unavailable deep link cannot run or fetch; all 29 remain discoverable', async () => {
@@ -49,7 +54,7 @@ it('an exact unavailable deep link cannot run or fetch; all 29 remain discoverab
 });
 it('ignores late run response after switching skill and isolates results', async () => {
   let resolve!: (r: Response) => void;
-  vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => init?.method === 'POST' ? new Promise<Response>(r => { resolve = r; }) : Promise.resolve(Response.json({ runs: [] }))));
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => url==='/api/activity'?Promise.resolve(new Response(null,{status:204})):init?.method === 'POST' ? new Promise<Response>(r => { resolve = r; }) : Promise.resolve(Response.json({ runs: [] }))));
   await mount(); await act(async () => button('运行固定样例').click());
   await act(async () => (host.querySelector('button[data-skill="research.company-onepager"]') as HTMLButtonElement).click());
   await act(async () => resolve(Response.json(saved)));
@@ -65,7 +70,7 @@ for(const skill of LAB_SKILLS.filter(s=>s.ready&&s.family!=='update'))it(`${skil
  vi.stubGlobal('fetch',fetcher);await mount(skill.id,[skill.id]);
  await inputValue(skill.exercise.path.join('.'),String(skill.exercise.value));
  await act(async()=>button('运行当前输入').click());
- const post=fetcher.mock.calls.find(c=>c[1]?.method==='POST');expect(post).toBeDefined();
+ const post=fetcher.mock.calls.find(financePost);expect(post).toBeDefined();
  const request=JSON.parse(String(post![1]?.body));
  const value=skill.exercise.path.reduce((v,k)=>v[k],request.input);
  expect(value).toEqual(skill.exercise.value);expect(request.mode).toBe('upload');
@@ -79,9 +84,9 @@ it('company update explicitly initializes sample then reruns against the same re
  const baselineId='11111111-1111-4111-8111-111111111111',previous=adaptOnePager(onepagerSample,baselineId),current=demoCurrent(previous);
  const fixture={runId:'update-a',input:{baselineRunId:baselineId,baseline:{runId:baselineId,snapshot:previous},current},output:updateOutput(previous,current),trial:{mode:'sample',version:{engineVersion:'1.0.0'}}};
  const fetcher=vi.fn(async(_url:string,init?:RequestInit)=>Response.json(init?.method==='POST'?fixture:{runs:[]}));vi.stubGlobal('fetch',fetcher);await mount('research.company-update',['research.company-update']);
- expect(button('运行当前输入').disabled).toBe(true);expect(fetcher.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);
+ expect(button('运行当前输入').disabled).toBe(true);expect(fetcher.mock.calls.filter(financePost)).toHaveLength(0);
  await act(async()=>button('运行固定样例').click());await inputValue('current.metrics.0.observation.value','140');await act(async()=>button('运行当前输入').click());
- const body=JSON.parse(String(fetcher.mock.calls.filter(c=>c[1]?.method==='POST').at(-1)![1]?.body));
+ const body=JSON.parse(String(fetcher.mock.calls.filter(financePost).at(-1)![1]?.body));
  expect(body.input.baselineRunId).toBe(baselineId);expect(body.input.current.metrics[0].observation.value).toBe(140);expect(body).not.toHaveProperty('mode');expect(body.input).not.toHaveProperty('baseline');
 });
 it('history read, export and replay always use a saved run despite draft changes',async()=>{
@@ -96,7 +101,7 @@ it('history read, export and replay always use a saved run despite draft changes
  await inputValue('peers.0.share_price','99');
  await act(async()=>button('导出 CSV').click());
  await act(async()=>button('重放已保存运行').click());
- const posts=fetcher.mock.calls.filter(c=>c[1]?.method==='POST').map(c=>JSON.parse(String(c[1]?.body)));
+ const posts=fetcher.mock.calls.filter(financePost).map(c=>JSON.parse(String(c[1]?.body)));
  expect(posts[0]).toEqual({action:'export',runId:'saved-a',format:'csv'});
  expect(posts[1]).toMatchObject({action:'replay',runId:'saved-a'});expect(posts[1]).not.toHaveProperty('input');
  expect((host.querySelector('[data-path="peers.0.share_price"]') as HTMLInputElement).value).toBe('99');

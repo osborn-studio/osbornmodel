@@ -1,4 +1,4 @@
-// Hermetic hydrated React/Chromium UI test. Synthetic GET fixtures only: not cloud, auth or provider proof.
+// Hermetic hydrated React/Chromium UI test. Synthetic GET fixtures and exact telemetry only: not cloud, auth or provider proof.
 // FINANCE_LAB_BROWSER_TEST=1 node node_modules/vitest/vitest.mjs run tests/finance-lab-v2/extended-workspace.browser.test.tsx
 import { readFileSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,7 +19,7 @@ it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen e
   const css = readFileSync('components/finance-lab/lab.css', 'utf8') + readFileSync('components/finance-lab-v2/extended.css', 'utf8');
   const screenshots = mkdtempSync(join(tmpdir(), 'finance-lab-extended-browser-'));
   const browser = await chromium.launch({ headless: true });
-  const errors: string[] = [], posts: string[] = [], unexpected: string[] = [], observations: unknown[] = [];
+  const errors: string[] = [], posts: string[] = [], unexpected: string[] = [], observations: unknown[] = [], telemetry: string[] = [];
   const calculations = [dcfWorkbook, sensitivityAnalysis, candlestickAnalysis, macroTracker, stockMonitoring];
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -27,6 +27,10 @@ it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen e
     page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(message.text()); });
     await page.route('**/*', async route => {
       const request = route.request(), url = new URL(request.url());
+      if (request.method() === 'POST' && url.origin === 'http://127.0.0.1:39871' && url.pathname === '/api/activity' && !url.search) {
+        const body=request.postDataJSON();expect(Object.keys(body).sort()).toEqual(['route','skillId']);expect(body.route).toBe('/finance/lab');expect(ids).toContain(body.skillId);telemetry.push(body.skillId);
+        return route.fulfill({status:204,body:''});
+      }
       if (request.method() !== 'GET') { posts.push(request.url()); return route.abort(); }
       if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}${css}</style><body><p style="margin:0;padding:8px;background:#fff3cd">隔离浏览器测试 · 仅合成 GET 教学材料 · 非云端验证</p><div id="root"></div></body></html>` });
       if (url.pathname.startsWith('/api/')) {
@@ -103,9 +107,10 @@ it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen e
     await selectSkill('research.company-onepager');
     await browserExpect(page.locator('.lab-workspace input[data-path]').first()).toHaveValue(`${originalDraft} Hermetic`);
     expect(observations).toHaveLength(57);
+    expect(new Set(telemetry)).toEqual(new Set([...EXTENDED_SKILLS.map(s=>s.id),'research.company-onepager']));
     expect(errors).toEqual([]); expect(posts).toEqual([]); expect(unexpected).toEqual([]);
   } finally {
-    console.info(JSON.stringify({ proof: 'hermetic synthetic GET UI only', screenshots, errors, posts, unexpected, observations }));
+    console.info(JSON.stringify({ proof: 'hermetic synthetic GET UI plus exact allowlisted telemetry only', screenshots, errors, posts, unexpected, observations, telemetry }));
     await browser.close();
   }
 }, 120_000);

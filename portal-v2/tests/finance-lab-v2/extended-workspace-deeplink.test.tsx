@@ -5,11 +5,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import FinanceLab from '@/components/finance-lab/FinanceLab';
 import { dcfWorkbook } from '@/lib/finance-lab-v2/calculations';
 import { EXTENDED_SKILLS } from '@/lib/finance-lab-v2/catalog';
+import { LAB_SKILLS } from '@/lib/finance-lab/catalog';
 import { getResearchSample } from '../../../research-backend/src/finance-lab-v2/samples';
 const skillId = 'equity.dcf-workbook', runId = '11111111-1111-4111-8111-111111111111';
 const savedInput = { ...dcfWorkbook.sample, wacc: .15 };
 const saved = { runId, input: savedInput, output: dcfWorkbook.calculate(savedInput), meta: { mode: 'sample_derived', version: '2.0.0', inputHash: 'test', outputHash: 'test' } };
 let root: Root, host: HTMLDivElement;
+function financePost([url,init]:[string,RequestInit?]) {
+ if(init?.method!=='POST')return false;
+ if(url!=='/api/activity')return true;
+ const body=JSON.parse(String(init.body));expect(Object.keys(body).sort()).toEqual(['route','skillId']);expect(body.route).toBe('/finance/lab');expect(LAB_SKILLS.some(s=>s.id===body.skillId)).toBe(true);return false;
+}
 afterEach(async () => { if (root) await act(async () => root.unmount()); host?.remove(); vi.unstubAllGlobals(); });
 async function mount(initialSkill=skillId) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -33,7 +39,7 @@ it('loads a saved run with GET only; StrictMode abort and a late response cannot
   await act(async () => (host.querySelector(`[data-skill="${skillId}"]`) as HTMLButtonElement).click());
   expect((host.querySelector('[data-path="wacc"]') as HTMLInputElement).value).toBe('0.2');
   expect(reads).toHaveLength(readCount); expect(host.textContent).toContain(runId);
-  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  expect(fetcher.mock.calls.some(financePost)).toBe(false);
   expect(reads.filter(r => !r.signal?.aborted)).toHaveLength(0); // Successful initial read is cleaned up after its loaded marker is set.
 });
 it('owner denial is visible and never fabricates a saved result', async () => {
@@ -43,7 +49,7 @@ it('owner denial is visible and never fabricates a saved result', async () => {
   expect(host.querySelector('.lab-run-identity')).toBeNull(); expect(host.textContent).not.toContain('云端已保存');
   await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent==='重新读取此保留运行')!.click());
   expect(fetcher.mock.calls.filter(([url])=>url.includes('&runId='))).toHaveLength(3);
-  expect(fetcher.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+  expect(fetcher.mock.calls.some(financePost)).toBe(false);
 });
 it.each(EXTENDED_SKILLS.filter(s=>s.kind==='research'))('$id loads retained source packets via GET without retaining or reanalyzing implicitly',async skill=>{
   const sample=getResearchSample(skill.id),packet={...sample.packet,question:'保留的合成测试问题，不代表模型生成。'};
@@ -53,5 +59,5 @@ it.each(EXTENDED_SKILLS.filter(s=>s.kind==='research'))('$id loads retained sour
   expect((host.querySelector('[data-path="question"]') as HTMLTextAreaElement).value).toBe(packet.question);
   expect((host.querySelector('[data-path="documents.0.text"]') as HTMLTextAreaElement).value).toBe(packet.documents[0].text);
   expect(host.textContent).toContain(runId);expect(host.textContent).toContain('用保留材料重新分析');
-  expect(fetcher.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
+  expect(fetcher.mock.calls.some(financePost)).toBe(false);
 });

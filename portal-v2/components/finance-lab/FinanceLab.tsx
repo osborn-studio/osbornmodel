@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { GROUPS, LAB_SKILLS, skillById } from '@/lib/finance-lab/catalog';
 import { sampleDraft } from '@/lib/finance-lab/model';
@@ -13,6 +13,14 @@ export default function FinanceLab({initialSkill,initialRunId,allowedSkills,enab
  const fallback=['research.company-onepager','equity.trading-comps',...allowedSkills].find(id=>allowedSkills.includes(id))??LAB_SKILLS[0].id;
  const [selected,setSelected]=useState(skillById(initialSkill??'')?.id??fallback),[search,setSearch]=useState('');
  const extended=extendedSkill(selected),skill=skillById(selected)!,allowed=enabledSkills.includes(selected)&&allowedSkills.includes(selected);
+ const lastViewedSkill=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!allowed){lastViewedSkill.current=null;return;}
+  if(lastViewedSkill.current===selected||!skillById(selected))return;
+  // Ref survives StrictMode's effect re-run; a genuine A → B → A visit is recorded again.
+  lastViewedSkill.current=selected;
+  void fetch('/api/activity',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',keepalive:true,body:JSON.stringify({route:'/finance/lab',skillId:selected})}).catch(()=>{});
+ },[allowed,selected]);
  const [lastExtended,setLastExtended]=useState<string|null>(extended?selected:null);
  useEffect(()=>{if(extended)setLastExtended(selected);},[extended,selected]);
  const session=useLabSession(selected,allowed&&!extended),{s,draft,dirty,validation}=session;
