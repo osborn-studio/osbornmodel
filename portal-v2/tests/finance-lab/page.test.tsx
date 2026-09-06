@@ -1,0 +1,15 @@
+import {beforeEach,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({authenticated:vi.fn(),access:vi.fn(),state:vi.fn()}));
+vi.mock('@/lib/auth-server',()=>({isAuthenticated:mocks.authenticated}));
+vi.mock('@/lib/access/page-guard',()=>({pageAccess:mocks.access}));
+vi.mock('@/lib/playground/finance-flags',()=>({financeRuntimeState:mocks.state}));
+vi.mock('next/navigation',()=>({redirect:(path:string)=>{throw Error('redirect:'+path);}}));
+vi.mock('@/components/finance-lab/FinanceLab',()=>({default:()=>null}));
+import Page from '@/app/finance/lab/page';
+import LegacyPage from '@/app/finance/page';
+import {financeCapabilityRoute} from '@/lib/playground/finance-registry';
+beforeEach(()=>{vi.clearAllMocks();mocks.authenticated.mockResolvedValue(true);mocks.state.mockReturnValue({state:'available'});mocks.access.mockResolvedValue({ok:true});});
+it('unauthenticated members redirect before grants are checked',async()=>{mocks.authenticated.mockResolvedValue(false);await expect(Page({searchParams:Promise.resolve({})})).rejects.toThrow('redirect:/login');expect(mocks.access).not.toHaveBeenCalled();});
+it('inactive or denied users receive no runnable skills',async()=>{mocks.access.mockResolvedValue({ok:false});const page=await Page({searchParams:Promise.resolve({skill:'equity.trading-comps'})});expect(page.props.allowedSkills).toEqual([]);expect(page.props.initialSkill).toBe('equity.trading-comps');expect(mocks.access).toHaveBeenCalledTimes(10);});
+it('server flags prevent grant checks and exact deep links reach the new lab',async()=>{mocks.state.mockReturnValue({state:'planned'});const page=await Page({searchParams:Promise.resolve({})});expect(page.props.enabledSkills).toEqual([]);expect(mocks.access).not.toHaveBeenCalled();expect(financeCapabilityRoute('equity.trading-comps')).toBe('/finance/lab?skill=equity.trading-comps');expect(financeCapabilityRoute('bogus')).toBeUndefined();});
+it('legacy entry redirects to Lab and preserves a canonical skill query',async()=>{await expect(LegacyPage({searchParams:Promise.resolve({skill:'research.company-update'})})).rejects.toThrow('redirect:/finance/lab?skill=research.company-update');});

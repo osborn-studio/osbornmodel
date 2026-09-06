@@ -21,17 +21,6 @@ export const FINANCE_CAPABILITIES = [
 ] as const satisfies readonly { skillId: string; workbench: FinanceWorkbenchId; title: string; phase: string }[];
 export type FinanceCapabilityId = typeof FINANCE_CAPABILITIES[number]["skillId"];
 export function financeCapabilityRoute(skillId: string): string | undefined {
-  const routes: Partial<Record<FinanceCapabilityId, string>> = {
-    'equity.trading-comps': '/valuation-workbench#trading-comps',
-    'research.company-onepager': '/finance#company-onepager',
-    'research.company-update': '/finance#company-update',
-    'finance.three-statement-forecast': '/finance#three-statement',
-    'finance.data-search': '/finance#financial-facts',
-    'finance.earnings-interpretation': '/finance#financial-facts',
-    'finance.operating-analysis': '/finance#financial-facts',
-    'equity.transaction-comps': '/finance#portfolio-review',
-    'finance.portfolio-diagnosis': '/finance#portfolio-review',
-    'finance.investment-review': '/finance#portfolio-review',
-  };
-  return Object.hasOwn(routes, skillId) ? routes[skillId as FinanceCapabilityId] : undefined;
+  return FINANCE_CAPABILITIES.some(skill => skill.skillId === skillId)
+    ? `/finance/lab?skill=${encodeURIComponent(skillId)}` : undefined;
 }

@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { renderToReadableStream } from 'react-dom/server';
-import { JSDOM } from 'jsdom';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { FINANCE_CAPABILITIES, financeCapabilityRoute } from '@/lib/playground/finance-registry';
 import { FINANCE_MODELS } from '@/lib/runs/finance-integrity';
 import { existsSync } from 'node:fs';
@@ -10,8 +10,7 @@ const auth = vi.hoisted(() => ({currentUser:vi.fn(),fetchAccessContext:vi.fn(),i
 vi.mock('@/lib/auth-server', () => auth);
 vi.mock('@/lib/supabase/server', () => ({supabaseServer:async()=>({})}));
 vi.mock('next/navigation', () => ({redirect:(path:string)=>{throw new Error('redirect:'+path);}}));
-import Finance from '@/app/finance/page';
-import Valuation from '@/app/valuation-workbench/page';
+import Finance from '@/app/finance/lab/page';
 beforeEach(() => {
  for (const f of [...skills.map(s=>s[1]),...commonFlags]) vi.stubEnv(f,'true');
  auth.currentUser.mockResolvedValue({id:'member-a',role:null,status:'active',tier:'free'});
@@ -19,23 +18,20 @@ beforeEach(() => {
  auth.fetchAccessContext.mockResolvedValue({grants:skills.map(([id])=>({resourceKind:'skill',resourceId:id,effect:'allow'})),memberships:[]});
 });
 afterEach(()=>vi.unstubAllEnvs());
-it('all ten catalog links reach one real input panel, with no duplicate anchors',async()=>{
- const pages = {
-  '/finance':new JSDOM(await new Response(await renderToReadableStream(await Finance())).text()).window.document,
-  '/valuation-workbench':new JSDOM(await new Response(await renderToReadableStream(await Valuation({searchParams:Promise.resolve({})}))).text()).window.document,
- };
- for (const document of Object.values(pages)) {
-  const ids=[...document.querySelectorAll('[id]')].map(e=>e.id);
-  expect(new Set(ids).size).toBe(ids.length);
- }
+it('all ten catalog links reach one selected Lab workspace with no duplicate anchors',async()=>{
  for (const capability of FINANCE_CAPABILITIES) {
   const route=financeCapabilityRoute(capability.skillId)!;
-  const [page,anchor]=route.split('#');
-  const target=pages[page as keyof typeof pages].getElementById(anchor);
-  expect(target,capability.skillId).not.toBeNull();
-  expect(target!.querySelector('textarea,input,button'),capability.skillId).not.toBeNull();
-  expect(target!.textContent).toMatch(/人工复核与确认|human-review-required/);
-  expect(pages['/finance'].querySelector(`a[href="${route}"]`),capability.skillId).not.toBeNull();
+  const url=new URL(route,'https://example.test');
+  expect(url.pathname).toBe('/finance/lab');
+  const page=document.createElement('div');
+  page.innerHTML=renderToStaticMarkup(await Finance({searchParams:Promise.resolve({skill:url.searchParams.get('skill')!})}));
+  expect(page.querySelectorAll('h1')).toHaveLength(1);
+  expect(page.querySelector('h1')?.textContent).toBe(capability.title);
+  expect(page.querySelector(`button[data-skill="${capability.skillId}"]`)?.getAttribute('aria-current')).toBe('page');
+  expect(page.querySelector('main textarea,main input,main button')).not.toBeNull();
+  expect(page.textContent).toContain('人工核查');
+  const ids=[...page.querySelectorAll('[id]')].map(e=>e.id);
+  expect(new Set(ids).size).toBe(ids.length);
   const endpoint=capability.skillId==='finance.three-statement-forecast'?'three-statement':capability.skillId.split('.')[1];
   expect(existsSync(resolve(__dirname,`../../app/api/finance/${endpoint}/route.ts`))).toBe(true);
   expect(FINANCE_MODELS[capability.skillId]).toBeTruthy();

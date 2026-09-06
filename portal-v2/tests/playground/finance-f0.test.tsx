@@ -55,7 +55,8 @@ describe("F0 catalog-route-card parity", () => {
     expect(FINANCE_WORKBENCHES.filter(w => w.kind === "tool")).toHaveLength(1);
     const html = renderToStaticMarkup(<FinanceNavigation />);
     for (const capability of FINANCE_CAPABILITIES) {
-      expect(html.split(capability.skillId)).toHaveLength(2);
+      // Canonical id occurs once in the label and once in its exact selected-skill URL.
+      expect(html.split(capability.skillId)).toHaveLength(3);
       expect(html).toContain(`href="${financeCapabilityRoute(capability.skillId)}"`);
     }
     expect(html).not.toContain("<button");
