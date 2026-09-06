@@ -38,8 +38,8 @@ Unit/HTTP tests inject dependencies, not a production environment escape hatch. 
 
 Seed five distinct model IDs from `MODEL_IDS` in `contract.ts`, all version/input-schema/output-schema `2.0.0`, environment `production`. An active database row enables runtime only under all application flags and exact existing skill grants; seeding is not a public-release claim. Engine/shared digest:
 
-`sha256:5987bc59d788d7d36be7cb56a383cbdd1427dac75d5f3592abaa96f02ae2de9e`
+`sha256:be4da61abc01f77b362c0b55d4ff34b1cdc1e3d374359e083e96ea4a26e72d80`
 
-The newly written implementation source commit is `1ebd6d2722cecf460b71ab1607230ec5d5a96bac`. The audited upstream reference is separately `49c72dd654204251a38de06cdd85e84dde2b287d`, not the source of copied code. The owned identity test reconstructs the digest from the exact five calculation TypeScript files. No migration, grants, first-ten registry/schema, hosting configuration, or deployment was changed by this server increment.
+The reviewed implementation source commit is `6e7ab759844fffe37b82da9209f5a24d4638ea2a`. The audited upstream reference is separately `49c72dd654204251a38de06cdd85e84dde2b287d`, not the source of copied code. The owned identity test reconstructs the digest from the exact five calculation TypeScript files. No migration, grants, first-ten registry/schema, hosting configuration, or deployment was changed by this server increment. This supersedes the pre-release candidate digest; snapshots using the old digest are rejected as version conflicts, never silently reinterpreted under the changed calculation.
 
 No metadata run-ID rewrite trigger is needed: run IDs are returned by the existing SQL store and appear in the validated saved envelope, while the namespaced manifest binds the actor/skill/model/input/output/mode/replay identities. If the root adds further database-side metadata constraints, align them with `metadataSchema`; do not reuse the first-ten financeTrial trigger.

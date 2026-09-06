@@ -3,7 +3,7 @@ import { dcfWorkbook, sensitivityAnalysis, candlestickAnalysis, macroTracker, st
 
 export const VERSION = "2.0.0";
 // Build-time digest of sorted [{path,sha256}] for the five calculation TypeScript files.
-export const KERNEL_DIGEST = "sha256:5987bc59d788d7d36be7cb56a383cbdd1427dac75d5f3592abaa96f02ae2de9e";
+export const KERNEL_DIGEST = "sha256:be4da61abc01f77b362c0b55d4ff34b1cdc1e3d374359e083e96ea4a26e72d80";
 export const calculationDescriptors = {
   "equity.dcf-workbook": dcfWorkbook,
   "finance.sensitivity-analysis": sensitivityAnalysis,
