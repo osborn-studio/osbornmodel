@@ -17,7 +17,7 @@ export const EXTENDED_SKILLS = [
   { id: 'research.thematic-report', title: '专题研究', kind: 'research', group: 'company', purpose: '检验主题变化如何通过真实收入、订单或投资影响企业。', boundary: '名称沾边不等于已有业务敞口。', exercise: '删除某企业的主题收入证据，检查它是否从直接受益者降为待验证或可选敞口。' },
   { id: 'research.policy-report', title: '政策研究', kind: 'research', group: 'data', purpose: '逐项比较政策版本、适用范围、生效时间及经营影响。', boundary: '用户提交的文件真实性未认证；节选缺失不证明条款已废止，不构成法律意见。', exercise: '给出两版存在差异的条款，检查变更表是否同时引用前后版本，并保留实施不确定性。' },
   { id: 'research.macro-report', title: '宏观报告', kind: 'research', group: 'data', purpose: '结合指标口径和数据版本形成有条件的宏观解释。', boundary: '修订不等于增长，单个指标不足以支持全面方向判断。', exercise: '提交同一观察期的两个版本，检查报告是否把差额称为修订而不是新增经济增长。' },
-  { id: 'research.industry-strategy', title: '行业策略', kind: 'research', group: 'company', purpose: '按材料覆盖和情景条件组织行业比较及待核查重点。', boundary: '研究核查优先级不是投资吸引力评分，也不是组合权重。', exercise: '削减某行业的证据覆盖，检查其核查优先级而非投资建议是否变化。' },
+  { id: 'research.industry-strategy', title: '行业策略', kind: 'research', group: 'company', purpose: '比较行业材料覆盖，并按用户明确给定的评分、权重与情景组织研究排序。', boundary: '用户假设下的研究排序不是投资吸引力评级、收益预测或组合权重；未提供的评分与约束不会自动补齐。', exercise: '调整材料中的需求与估值权重，核对条件排序是否变化；再删去一项必要评分，确认该项显示不可计算。' },
   { id: 'research.diligence-report', title: '尽职调查报告', kind: 'research', group: 'company', purpose: '建立问题树、证据冲突、重要风险和有针对性的补件清单。', boundary: '不宣称尽调已完成；审计、法律问题仍需专业人员复核。', exercise: '添加两份对同一事项说法冲突的材料，检查冲突登记和解决该问题的补件请求。' },
 ] as const;
 export type ExtendedSkill = typeof EXTENDED_SKILLS[number];
