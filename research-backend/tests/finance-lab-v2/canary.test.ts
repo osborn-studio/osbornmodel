@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { approvedProvider, buildCanaryCases, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { approvedProvider, buildCanaryCases, captureSyntheticResponses, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
 import { validateResearchInput } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 
 describe('real-cloud canary harness, model-free contract only', () => {
+  it('retains raw synthetic response text before downstream validation, never raw transport errors', async () => {
+    const records:unknown[]=[];
+    const provider=captureSyntheticResponses({name:'synthetic',model:'fake',generate:async()=>'{invalid JSON'},async r=>{records.push(r)});
+    expect(await provider.generate({system:'bounded',prompt:'synthetic source',maxTokens:10})).toBe('{invalid JSON');
+    expect(records).toMatchObject([{response:'{invalid JSON',provider:{name:'synthetic',model:'fake'},requestedTokens:10}]);
+    expect(JSON.stringify(records)).not.toContain('apiKey');
+    const failed=captureSyntheticResponses({name:'synthetic',generate:async()=>{throw Error('secret transport error')}},async r=>{records.push(r)});
+    await expect(failed.generate({prompt:'synthetic'})).rejects.toThrow();
+    expect(records).toHaveLength(1);
+  });
   it('accepts configured official DashScope only, not lookalikes or arbitrary endpoints', () => {
     const config = { provider: 'openai-compat' as const, model: 'qwen-plus', apiKey: 'synthetic-never-sent', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1' };
     expect(approvedProvider(config).model).toBe('qwen-plus');

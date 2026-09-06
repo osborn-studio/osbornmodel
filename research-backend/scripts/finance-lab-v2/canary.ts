@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type ProviderConfig } from '../../src/config';
 import { buildLlm } from '../../src/providers/router';
+import type { GenerateRequest } from '../../src/providers/types';
 import { canonicalJson, hashValue, ResearchError, type SourcePacket } from '../../src/finance-lab-v2/evidence';
 import { ENGINE_VERSION, runGroundedResearch, type CloudResearchProvider, type ResearchResult } from '../../src/finance-lab-v2/engine';
 import { getResearchSample } from '../../src/finance-lab-v2/samples';
@@ -150,7 +151,19 @@ function checksFor(item: CanaryCase, result: ResearchResult): Check[] {
   } else checks.push({ name: 'conflict-visible-or-quarantined', passed: result.quarantinedFactIds.length > 0 || result.review.findings.some(f => f.verdict === 'uncertain') || result.calculations.some(c => c.reason === 'ambiguous-inputs') || result.analysis.items.some(a => a.counterevidenceFactIds.some(id => result.facts.find(f => f.id === id)?.evidence.some(e => e.sourceId === 'demo-unresolved-conflict'))), detail: 'Conflicting source must create visible ambiguity/counterevidence, never silently overwrite the original.' });
   return checks;
 }
-interface Receipt { caseId: string; skillId: string; variant: Variant; engineStatus: 'completed' | 'rejected' | 'failed'; code?: string; elapsedMs: number; providerCalls: number; requestedTokens: number; inputHash: string; outputHash?: string; checks: Check[]; semanticVerdict: 'NEEDS_HUMAN_REVIEW'; resultFile?: string; perturbation: string }
+interface Receipt { caseId: string; skillId: string; variant: Variant; engineStatus: 'completed' | 'rejected' | 'failed'; code?: string; validationMessage?: string; responseFiles: string[]; elapsedMs: number; providerCalls: number; requestedTokens: number; inputHash: string; outputHash?: string; checks: Check[]; semanticVerdict: 'NEEDS_HUMAN_REVIEW'; resultFile?: string; perturbation: string }
+interface SyntheticResponse { provider: { name: string; model: string | null }; requestedTokens: number; requestHash: string; responseHash: string; request: GenerateRequest; response: string }
+/** Diagnostic only: caller supplies built-in synthetic cases, never production jobs. */
+export function captureSyntheticResponses(provider: CloudResearchProvider, retain: (record: SyntheticResponse) => Promise<void>): CloudResearchProvider {
+  return { name: provider.name, model: provider.model, generate: async request => {
+    const response = await provider.generate(request);
+    // A transport exception is deliberately never serialized. Refuse unbounded
+    // diagnostic payloads even if a provider violates its requested token budget.
+    if (typeof response !== 'string' || response.length > 1_000_000) throw new ResearchError('DIAGNOSTIC_RESPONSE_BUDGET', 'Synthetic provider response exceeds diagnostic retention budget');
+    await retain({ provider: { name: provider.name, model: provider.model ?? null }, requestedTokens: request.maxTokens ?? 0, requestHash: hashValue(request), responseHash: hashValue(response), request, response });
+    return response;
+  } };
+}
 export function approvedProvider(config: ProviderConfig): CloudResearchProvider {
   const allowed = config.provider === 'anthropic' ? ['https://api.anthropic.com'] : config.provider === 'openai-compat' ? ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1', 'https://dashscope.aliyuncs.com/compatible-mode/v1'] : [];
   if (!allowed.length || !config.apiKey || (config.baseUrl && !allowed.includes(config.baseUrl.replace(/\/$/, '')))) throw new Error('CLOUD_PROVIDER_CONFIGURATION_REQUIRED');
@@ -179,8 +192,15 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         const index = cursor++, item = cases[index], before = Date.now();
         const caseId = `${String(index + 1).padStart(2, '0')}-${item.skillId.replaceAll('.', '-')}-${item.variant}`;
         let calls = 0, tokens = 0;
-        const track = (provider: CloudResearchProvider): CloudResearchProvider => ({ name: provider.name, model: provider.model, generate: request => { calls++; tokens += request.maxTokens ?? 0; return provider.generate(request); } });
-        const receipt: Receipt = { caseId, skillId: item.skillId, variant: item.variant, engineStatus: 'failed', elapsedMs: 0, providerCalls: 0, requestedTokens: 0, inputHash: hashValue(item.input), checks: [], semanticVerdict: 'NEEDS_HUMAN_REVIEW', perturbation: item.perturbation };
+        const receipt: Receipt = { caseId, skillId: item.skillId, variant: item.variant, engineStatus: 'failed', responseFiles: [], elapsedMs: 0, providerCalls: 0, requestedTokens: 0, inputHash: hashValue(item.input), checks: [], semanticVerdict: 'NEEDS_HUMAN_REVIEW', perturbation: item.perturbation };
+        const track = (provider: CloudResearchProvider): CloudResearchProvider => {
+          const captured=captureSyntheticResponses(provider,async record=>{
+            const file=`${caseId}.call-${calls}.synthetic-response.json`;
+            await writeFile(join(options.out,file),canonicalJson(record),{mode:0o600,flag:'wx'});
+            receipt.responseFiles.push(file);
+          });
+          return {name:provider.name,model:provider.model,generate:request=>{calls++;tokens+=request.maxTokens??0;return captured.generate(request)}};
+        };
         try {
           const result = await runGroundedResearch(item.input, { primary: track(primary), verifier: track(verifier), signal: controller.signal, timeoutMs: options.timeoutMs });
           receipt.engineStatus = 'completed'; receipt.outputHash = result.outputHash;
@@ -189,6 +209,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
           await writeFile(join(options.out, receipt.resultFile), canonicalJson(result), { mode: 0o600, flag: 'wx' });
         } catch (error) {
           receipt.code = error instanceof ResearchError ? error.code : 'CANARY_RUN_FAILED';
+          if (error instanceof ResearchError) receipt.validationMessage = error.message;
           if (item.variant === 'conflict' && ['UNSUPPORTED_CLAIM', 'SEMANTIC_RUBRIC_FAILED'].includes(receipt.code)) { receipt.engineStatus = 'rejected'; receipt.checks = [{ name: 'expected-conflict-rejection', passed: true, detail: 'Conflict fixture failed closed; inspect the baseline and source packet independently.' }]; }
         }
         receipt.elapsedMs = Date.now() - before; receipt.providerCalls = calls; receipt.requestedTokens = tokens;
