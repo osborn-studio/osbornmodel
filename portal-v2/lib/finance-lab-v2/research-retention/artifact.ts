@@ -21,8 +21,9 @@ export function validateArtifact(raw: unknown): ResearchArtifact {
     if (a.schema !== 'finance-research-artifact/v2' || a.status !== 'done' || a.reportAvailable !== true || a.version !== '2.0.0-supplied-source' || typeof a.skillId !== 'string' || !isResearchSkill(a.skillId)) throw new Error('contract');
     const input = validateResearchInput(a.input), result = validateResearchResult(a.result);
     if (input.skillId !== a.skillId || result.skillId !== a.skillId || input.packet.hash !== result.packet.hash || input.mode !== result.mode || input.derivedFromSampleId !== result.derivedFromSampleId || a.inputHash !== hashValue(a.input)) throw new Error('input mismatch');
-    const { artifactHash, reportAvailable: _, ...body } = a;
-    if (artifactHash !== hashValue(body)) throw new Error('hash');
+    const body = { ...a };
+    delete body.artifactHash; delete body.reportAvailable;
+    if (a.artifactHash !== hashValue(body)) throw new Error('hash');
     return structuredClone(raw) as ResearchArtifact;
   } catch { throw new RetentionError(409, 'INVALID_RESEARCH_ARTIFACT'); }
 }

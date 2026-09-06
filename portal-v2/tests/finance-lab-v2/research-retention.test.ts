@@ -67,16 +67,16 @@ describe('completed research retention in model_runs', () => {
   it('rejects rehashed forged evidence and numerical summaries, not just stale hashes', async () => {
     for (const mutate of [(a: Awaited<ReturnType<typeof artifact>>) => { a.result.facts[0].evidence[0].sourceHash = 'a'.repeat(64); }, (a: Awaited<ReturnType<typeof artifact>>) => { a.result.coverage.factCount = 99; }]) {
       const a = await artifact(); mutate(a);
-      const { outputHash: _, ...body } = a.result; a.result.outputHash = hashValue(body);
-      const { artifactHash: __, reportAvailable: ___, ...base } = a; a.artifactHash = hashValue(base);
+      a.result.outputHash = hashValue(Object.fromEntries(Object.entries(a.result).filter(([key]) => key !== 'outputHash')));
+      a.artifactHash = hashValue(Object.fromEntries(Object.entries(a).filter(([key]) => !['artifactHash', 'reportAvailable'].includes(key))));
       await expect(harness().service.retain(owner, skill, a)).rejects.toThrow();
     }
   });
   it('rejects a changed valid artifact using the same job identity', async () => {
     const h = harness(), a = await artifact(); await h.service.retain(owner, skill, a);
     const b = await artifact(); b.jobId = a.jobId; b.result.runtime.primary.name = 'another-runtime';
-    const { outputHash: _, ...result } = b.result; b.result.outputHash = hashValue(result);
-    const { artifactHash: __, reportAvailable: ___, ...body } = b; b.artifactHash = hashValue(body);
+    b.result.outputHash = hashValue(Object.fromEntries(Object.entries(b.result).filter(([key]) => key !== 'outputHash')));
+    b.artifactHash = hashValue(Object.fromEntries(Object.entries(b).filter(([key]) => !['artifactHash', 'reportAvailable'].includes(key))));
     await expect(h.service.retain(owner, skill, b)).rejects.toMatchObject({ status: 409 }); expect(h.inputs).toHaveLength(1);
   });
   it('fails closed for cross-owner/skill reads and independently tampered stored columns', async () => {

@@ -6,20 +6,21 @@ export interface ComputedEvidence {
   value: number | string | null; unit: string; currency: string;
   status: 'calculated' | 'unavailable'; reason: string | null; formula: string;
 }
-function row(metric: string, facts: Fact[], value: number | string | null, unit: string, formula: string, reason: string | null = null, entity?: string): ComputedEvidence {
+function row(metric: string, facts: Fact[], value: number | string | null, unit: string, formula: string, reason: string | null = null, entity?: string, period?: string): ComputedEvidence {
   if (typeof value === 'number' && !Number.isFinite(value)) { value = null; reason = 'nonfinite-result'; }
-  return { id: `calc-${hashValue({ metric, facts: facts.map(f => f.id), formula }).slice(0, 16)}`, metric, entity: entity ?? facts[0]?.entity ?? 'unavailable', period: facts[0]?.period ?? 'unavailable',
+  const identity = !facts.length && entity && period ? { entity, period } : {};
+  return { id: `calc-${hashValue({ metric, facts: facts.map(f => f.id), formula, ...identity }).slice(0, 16)}`, metric, entity: entity ?? facts[0]?.entity ?? 'unavailable', period: period ?? facts[0]?.period ?? 'unavailable',
     factIds: [...new Set(facts.map(f => f.id))], value, unit, currency: ['ratio', 'count', 'percentage-points', 'score-1-5-higher-better'].includes(unit) ? 'XXX' : facts[0]?.currency ?? 'XXX',
     status: value === null ? 'unavailable' : 'calculated', reason: value === null ? reason ?? 'missing-inputs' : null, formula };
 }
 function compatible(a: Fact, b: Fact, samePeriod = true): boolean {
   return a.entity === b.entity && a.unit === b.unit && a.currency === b.currency && a.basis === b.basis && (!samePeriod || a.period === b.period);
 }
-function pair(metric: string, left: Fact[], right: Fact[], operation: 'ratio' | 'difference', samePeriod = true): ComputedEvidence {
+function pair(metric: string, left: Fact[], right: Fact[], operation: 'ratio' | 'difference', samePeriod = true, context?: Pick<Fact,'entity'|'period'>): ComputedEvidence {
   const facts = [...left, ...right];
   const formula = operation === 'ratio' ? 'left / right' : 'left - right';
   const unit = operation === 'ratio' ? 'ratio' : left[0]?.unit ?? 'unavailable';
-  if (!left.length || !right.length) return row(metric, facts, null, unit, formula);
+  if (!left.length || !right.length) return row(metric, facts, null, unit, formula, null, context?.entity, context?.period);
   if (left.length !== 1 || right.length !== 1) return row(metric, facts, null, unit, formula, 'ambiguous-inputs');
   const [a, b] = [left[0], right[0]];
   if (!compatible(a, b, samePeriod)) return row(metric, facts, null, unit, formula, 'incomparable-entity-period-unit-currency-basis');
@@ -47,7 +48,7 @@ function recipe(metric: string, inputs: Fact[][], unit: string, formula: string,
 const same = (facts: Fact[]) => facts.every(f => compatible(facts[0], f)) ? null : 'incomparable-entity-period-unit-currency-basis';
 function growth(facts: Fact[], forecast = false): ComputedEvidence[] {
   const result: ComputedEvidence[] = [];
-  for (const current of grouped(facts.filter(f => f.role === (forecast ? 'forecast' : 'actual') && ['revenue','operating_income','receivables','eps'].includes(f.metric)), ['entity','metric','period'])) {
+  for (const current of grouped(facts.filter(f => f.role === (forecast ? 'forecast' : 'actual') && (forecast ? f.metric==='revenue' : ['revenue','operating_income','receivables','eps'].includes(f.metric))), ['entity','metric','period'])) {
     const a = current[0];
     const previous = facts.filter(f => f.entity === a.entity && f.metric === a.metric && f.period === a.comparisonPeriod && f.role === (forecast ? 'actual' : 'prior'));
     const metric = forecast ? 'forecast_growth' : a.metric === 'eps' ? 'eps:prior_growth' : `${a.metric}_growth`;
@@ -61,7 +62,7 @@ function company(facts: Fact[], packet?: RetainedPacket): ComputedEvidence[] {
   for (const group of grouped(facts.filter(f => f.role === 'actual' || f.role === 'prior'), ['entity','period','role'])) {
     const find = (metric: string) => group.filter(f => f.metric === metric);
     for (const [name, left, right] of [['operating_margin', 'operating_income', 'revenue'], ['net_margin', 'net_income', 'revenue'], ['gross_margin','gross_profit','revenue'], ['cash_conversion', 'operating_cash_flow', 'net_income']]) {
-      result.push(pair(name, find(left), find(right), 'ratio'));
+      result.push(pair(name, find(left), find(right), 'ratio', true, group[0]));
     }
     for (const [prefix, profit, adjustment] of [['operating','operating_income','operating_nonrecurring_gain'],['gross','gross_profit','gross_nonrecurring_credit']]) {
       if (!find(adjustment).length) continue;
@@ -155,7 +156,7 @@ function supplyAndExposure(facts: Fact[], skillId: ResearchSkillId): ComputedEvi
   const output: ComputedEvidence[] = [];
   for (const group of grouped(facts.filter(f=>f.role==='actual'||f.role==='exposure'))) {
     const find=(metric:string)=>group.filter(f=>f.metric===metric);
-    if (skillId==='research.thematic-report' && find('segment_revenue').length) output.push(pair('segment_exposure',find('segment_revenue'),find('revenue'),'ratio'));
+    if (skillId==='research.thematic-report' && find('segment_revenue').length) output.push(recipe('segment_exposure',[find('segment_revenue'),find('revenue')],'ratio','same-basis theme segment revenue / total revenue',fs=>same(fs) ?? ((fs[0].value as number)<0||(fs[1].value as number)<=0||(fs[0].value as number)>(fs[1].value as number)?'invalid-segment-total-boundary':null),([a,b])=>a/b));
     if (find('feedstock').length || find('licensed_processing_capacity').length) {
       for (const [metric,sign] of [['processing_gap',1],['capacity_surplus',-1]] as const) output.push(recipe(metric,[find('feedstock'),find('licensed_processing_capacity')],group[0].unit,'max(0, signed (feedstock - licensed capacity)); identical throughput basis required',fs=>same(fs) ?? (fs.some(f=>(f.value as number)<0)?'negative-capacity-or-demand':null),([a,b])=>Math.max(0,sign*(a-b))));
     }

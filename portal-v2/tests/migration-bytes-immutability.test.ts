@@ -10,8 +10,11 @@ import { resolve } from "node:path";
 
 const migrationsDir = resolve(__dirname, "../supabase/migrations");
 
-/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。后续定稿迁移逐项追加，恰好 26 个条目。 */
+/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。后续定稿迁移逐项追加，恰好 28 个条目。 */
 const FROZEN_HASHES: Record<string, string> = {
+  // Finance Lab v2 candidate migrations; 0001–0026 released bytes remain unchanged.
+  "0027_finance_lab_calculations.sql": "1ca1115d62b6bb74a44210c84cd79c88ee04d53089b45ba29b7195e27bd35108",
+  "0028_finance_lab_research.sql": "b492a5df33f76f67eeb44a5dfc422eb26ace1d2a903593edefce75e779f125ad",
   "0026_finance_company_update.sql": "26a38f81ca9218cf09e7d42226c09d29d492268d90b3980715d17c9cba18b3cf",
   "0025_finance_portfolio_review.sql": "d3f3dd5577e1ce1c8b2da17093a54b114f3aad3b810d088c37a9aa990e881a76",
   "0001_identity_access.sql": "e4ac44ba6bc05099ffd4d71bb8d0c39be7d39ae3af49f8166ee41390aaa413ad",
@@ -53,9 +56,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0026 字节级 SHA-256 不可变（历史基线保持不变）", () => {
-  it("基线恰好枚举 26 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(26);
+describe("迁移 0001-0028 字节级 SHA-256 不可变（历史基线保持不变）", () => {
+  it("基线恰好枚举 28 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(28);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -85,6 +88,8 @@ describe("迁移 0001-0026 字节级 SHA-256 不可变（历史基线保持不�
       "0024_finance_financial_facts.sql",
       "0025_finance_portfolio_review.sql",
       "0026_finance_company_update.sql",
+      "0027_finance_lab_calculations.sql",
+      "0028_finance_lab_research.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {
