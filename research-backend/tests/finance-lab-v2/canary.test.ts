@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { buildCanaryCases, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { approvedProvider, buildCanaryCases, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
 import { validateResearchInput } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 
 describe('real-cloud canary harness, model-free contract only', () => {
+  it('accepts configured official DashScope only, not lookalikes or arbitrary endpoints', () => {
+    const config = { provider: 'openai-compat' as const, model: 'qwen-plus', apiKey: 'synthetic-never-sent', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1' };
+    expect(approvedProvider(config).model).toBe('qwen-plus');
+    for (const baseUrl of ['http://dashscope.aliyuncs.com/compatible-mode/v1','https://dashscope.aliyuncs.com.evil.test/compatible-mode/v1','https://dashscope.aliyuncs.com/other','https://localhost/v1']) expect(()=>approvedProvider({...config,baseUrl})).toThrow('CLOUD_PROVIDER_CONFIGURATION_REQUIRED');
+  });
   it('prepares fourteen frozen samples and meaningful per-skill perturbations without calling providers', () => {
     const cases = buildCanaryCases(Object.keys(RESEARCH_METHODS), ['baseline', 'perturbed', 'conflict']);
     expect(cases).toHaveLength(42);

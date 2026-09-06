@@ -151,8 +151,8 @@ function checksFor(item: CanaryCase, result: ResearchResult): Check[] {
   return checks;
 }
 interface Receipt { caseId: string; skillId: string; variant: Variant; engineStatus: 'completed' | 'rejected' | 'failed'; code?: string; elapsedMs: number; providerCalls: number; requestedTokens: number; inputHash: string; outputHash?: string; checks: Check[]; semanticVerdict: 'NEEDS_HUMAN_REVIEW'; resultFile?: string; perturbation: string }
-function approvedProvider(config: ProviderConfig): CloudResearchProvider {
-  const allowed = config.provider === 'anthropic' ? ['https://api.anthropic.com'] : config.provider === 'openai-compat' ? ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1'] : [];
+export function approvedProvider(config: ProviderConfig): CloudResearchProvider {
+  const allowed = config.provider === 'anthropic' ? ['https://api.anthropic.com'] : config.provider === 'openai-compat' ? ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1', 'https://dashscope.aliyuncs.com/compatible-mode/v1'] : [];
   if (!allowed.length || !config.apiKey || (config.baseUrl && !allowed.includes(config.baseUrl.replace(/\/$/, '')))) throw new Error('CLOUD_PROVIDER_CONFIGURATION_REQUIRED');
   const provider = buildLlm(config);
   return { name: provider.name, model: config.model, generate: request => provider.generate(request) };

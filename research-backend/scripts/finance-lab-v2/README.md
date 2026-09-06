@@ -20,3 +20,6 @@ Outputs:
 - `summary.json`: requested token and wall-time accounting, pure provenance/arithmetic checks, sensitivity and visible conflict outcomes. Exit nonzero on unexpected engine rejection, failed numerical golden, missing salient fact sensitivity or incomplete run set.
 
 All receipts state `NEEDS_HUMAN_REVIEW` for semantic verdict. The harness does not claim source-hash changes, fact counts, headings, keywords, model self-grades or a polished report prove substantive financial analysis. Human/Fable review should read the full results against each skill's `methods.ts` rubric and the source-specific perturbation in the plan. Technical checks can fail on extraction/normalization differences; inspect them rather than weakening goldens after seeing outputs. Hosted browser, durable-job, retention, cross-owner, Mac-disconnected operation and release approval remain separate gates.
+# Existing DashScope verifier
+
+The canary permits the exact configured Beijing OpenAI-compatible endpoint `https://dashscope.aliyuncs.com/compatible-mode/v1` for the existing Qwen verifier. This endpoint is documented in [Alibaba Cloud Model Studio](https://www.alibabacloud.com/help/tc/model-studio/model-calling-in-sub-workspace). No wildcard hosts, alternate paths, new account, or provider reconfiguration are permitted by this guard.
