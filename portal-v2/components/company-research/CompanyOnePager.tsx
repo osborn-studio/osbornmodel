@@ -1,4 +1,5 @@
 "use client";
+import { FinanceReviewNotice } from "@/components/finance/FinanceReviewNotice";
 import { useEffect, useRef, useState } from "react";
 import { InputSchema, sampleInput, type OnePagerInput, type OnePagerOutput } from "@/lib/finance-kernels/company-onepager";
 import type { TrialRun } from "@/lib/playground/trial-contract";
@@ -55,8 +56,9 @@ export default function CompanyOnePager() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  return <section aria-label="公司一页纸试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
+  return <section id="company-onepager" aria-label="公司一页纸试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-semibold">公司一页纸 · research.company-onepager</h2>
+    <FinanceReviewNotice />
     <p className="my-3 text-sm">确定性研究草稿：使用合成样例或结构化用户事实。每行保留来源定位；未提供估值时显示缺口。无联网数据、无交易操作。</p>
     <div className="flex flex-wrap gap-2">
       <button className={control} disabled={busy} onClick={() => run(true)}>一键运行合成样例</button>

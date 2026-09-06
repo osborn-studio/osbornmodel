@@ -1,3 +1,8 @@
+import { CompsError } from '@/lib/finance-kernels/trading-comps/runtime';
+import { OnePagerError } from '@/lib/finance-kernels/company-onepager/runtime';
+import { ForecastError } from '@/lib/finance-kernels/three-statement/runtime';
+import { FactsError } from '@/lib/finance-kernels/financial-facts/runtime';
+import { FinanceIntegrityError } from '@/lib/runs/finance-integrity';
 import {UpdateError} from '@/lib/finance-kernels/company-update/runtime';
 import {ReviewError} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
@@ -44,6 +49,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
   } catch (error) {
     const access = accessErrorResponse(error);
     if (access) return access;
-    return Response.json({ error: (error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.message : "运行事件保存失败，请重试" }, { status: (error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.status : 503, headers });
+    return Response.json({ error: (error instanceof CompsError || error instanceof OnePagerError || error instanceof ForecastError || error instanceof FactsError || error instanceof FinanceIntegrityError || error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.message : "运行事件保存失败，请重试" }, { status: (error instanceof CompsError || error instanceof OnePagerError || error instanceof ForecastError || error instanceof FactsError || error instanceof FinanceIntegrityError || error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.status : 503, headers });
   }
 }

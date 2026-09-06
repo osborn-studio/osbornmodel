@@ -58,6 +58,7 @@ export class EdgarProvider implements SearchProvider {
     const params = new URLSearchParams({ q: query });
     if (opts?.forms?.length) params.set("forms", opts.forms.join(","));
     const res = await this.fetchFn(`${BASE}?${params.toString()}`, {
+      redirect: "error",
       headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
       signal: AbortSignal.timeout(30_000),
     });

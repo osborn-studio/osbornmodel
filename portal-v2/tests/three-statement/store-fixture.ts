@@ -10,7 +10,7 @@ export function memoryStore() {
     async record(r) {
       records.push(r); const id = crypto.randomUUID();
       const trial = { ...(r.runtimeManifest.financeTrial as object), runId: id }; TrialRunSchema.parse(trial);
-      const detail = { ...r, id, modelVersion: "1.0.0", versionStatus: "active", engineArtifactDigest: kernelDigest, createdAt: new Date().toISOString(), completedAt: new Date().toISOString(), runtimeManifest: { financeTrial: trial }, hashes: { input: r.inputHash, output: r.outputHash, request: r.requestHash }, userId: r.userId } as unknown as RunDetail;
+      const detail = { ...r, id, modelVersion: "1.0.0", versionStatus: "active", engineArtifactDigest: kernelDigest, createdAt: new Date().toISOString(), completedAt: new Date().toISOString(), runtimeManifest: { financeTrial: trial }, hashes: { input: r.inputHash, output: r.outputHash, request: r.requestHash, config: r.configHash, snapshots: r.snapshotSetHash, provenance: r.provenanceHash, executionManifest: r.executionManifestHash }, userId: r.userId } as unknown as RunDetail;
       details.set(id, detail);
       return { ...detail, requestHash: r.requestHash } as unknown as StoredRun;
     },

@@ -1,16 +1,5 @@
-import { savedUpdate, UpdateError } from '@/lib/finance-kernels/company-update/runtime';
-import { companyUpdateEnabled } from '@/lib/playground/finance-flags';
-import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
-import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
-import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
-import { isFactSkill, factSkillForModel } from "@/lib/finance-kernels/financial-facts/schema";
-import { savedFacts } from "@/lib/finance-kernels/financial-facts/runtime";
-import { financialFactsEnabled } from "@/lib/playground/finance-flags";
-import { savedForecast } from "@/lib/finance-kernels/three-statement/runtime";
+import { authorizeFinanceRun } from './finance-access';
 import "server-only";
-import { assertEntitled } from "@/lib/auth-server";
-import { savedOnePager, validateReferences } from "@/lib/finance-kernels/company-onepager/runtime";
-import { tradingCompsEnabled, companyOnepagerEnabled, threeStatementEnabled } from "@/lib/playground/finance-flags";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SupabaseRunStore } from "./supabase-store";
 import { SupabaseRunHistoryStore } from "./history-store";
@@ -63,35 +52,7 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
   return {
     async getOwn(userId, runId) {
       const run = await history.getOwn(userId, runId);
-      if (run?.skillId === "equity.trading-comps") {
-        await assertEntitled("skill", "equity.trading-comps");
-        if (!tradingCompsEnabled()) throw new Error("FINANCE_TRADING_COMPS_DISABLED");
-      }
-      if (run?.skillId === "research.company-onepager") {
-        await assertEntitled("skill", "research.company-onepager");
-        if (!companyOnepagerEnabled()) throw new Error("FINANCE_COMPANY_ONEPAGER_DISABLED");
-        const saved = await savedOnePager(run, userId);
-        await validateReferences(saved.input, userId, (owner, id) => history.getOwn(owner, id));
-      }
-      if (run?.skillId === "finance.three-statement-forecast") {
-        await assertEntitled("skill", "finance.three-statement-forecast");
-        if (!threeStatementEnabled()) throw new Error("FINANCE_THREE_STATEMENT_DISABLED");
-        await savedForecast(run, userId);
-      }
-      const factSkill = run && (factSkillForModel(run.modelId) ?? (isFactSkill(run.skillId) ? run.skillId : null));
-      if (run && factSkill) {
-        await assertEntitled("skill", factSkill);
-        if (!financialFactsEnabled(factSkill)) throw new Error("FINANCIAL_FACTS_DISABLED");
-        await savedFacts(run, userId, factSkill);
-      }
-      const reviewSkill=run && (reviewSkillForModel(run.modelId) ?? (isReviewSkill(run.skillId)?run.skillId:null));
-      if(run && reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))throw Error('PORTFOLIO_REVIEW_DISABLED');await savedReview(run,userId,reviewSkill);}
-      if(run && (run.modelId==='finance-company-update'||run.skillId==='research.company-update')){
-        if(run.modelId!=='finance-company-update'||run.skillId!=='research.company-update')throw new UpdateError(404,'Run not found');
-        await assertEntitled('skill','research.company-update');
-        if(!companyUpdateEnabled())throw new Error('COMPANY_UPDATE_DISABLED');
-        await savedUpdate(run,userId,(owner,id)=>history.getOwn(owner,id));
-      }
+      if (run) await authorizeFinanceRun(run, userId, (owner, id) => history.getOwn(owner, id));
       return run;
     },
     getBaselineOwn: (userId, runId) => history.getOwn(userId, runId),

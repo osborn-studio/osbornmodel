@@ -1,3 +1,7 @@
+import { CompsError } from '@/lib/finance-kernels/trading-comps/runtime';
+import { OnePagerError } from '@/lib/finance-kernels/company-onepager/runtime';
+import { ForecastError } from '@/lib/finance-kernels/three-statement/runtime';
+import { FinanceIntegrityError, FINANCE_MODELS } from '@/lib/runs/finance-integrity';
 import {UpdateError} from '@/lib/finance-kernels/company-update/runtime';
 import {ReviewError} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { FactsError } from "@/lib/finance-kernels/financial-facts/runtime";
@@ -34,8 +38,9 @@ function dateBoundary(value: string | null, end: boolean): string | null {
 }
 
 export function parseRunHistoryQuery(params: URLSearchParams): RunHistoryQuery {
+  if ([...params.keys()].some(k => !['modelId', 'from', 'to', 'limit', 'cursor', 'purposeCode'].includes(k) || params.getAll(k).length !== 1)) throw new HistoryRequestError('INVALID_QUERY', 'Invalid query fields');
   const modelId = params.get("modelId");
-  if (modelId && !getModel(modelId)) {
+  if (modelId && !getModel(modelId) && !Object.values(FINANCE_MODELS).includes(modelId)) {
     throw new HistoryRequestError("MODEL_NOT_FOUND", "模型不存在");
   }
   const from = dateBoundary(params.get("from"), false);
@@ -69,7 +74,7 @@ export function validRunId(value: string): boolean {
 }
 
 export function historyErrorResponse(error: unknown, correlationId: string): Response {
-  if (error instanceof FactsError || error instanceof UpdateError || error instanceof ReviewError) return Response.json({ error: error.message, correlationId, retriable: false }, { status: error.status, headers: privateHeaders(correlationId) });
+  if (error instanceof CompsError || error instanceof OnePagerError || error instanceof ForecastError || error instanceof FinanceIntegrityError || error instanceof FactsError || error instanceof UpdateError || error instanceof ReviewError) return Response.json({ error: error.message, correlationId, retriable: false }, { status: error.status, headers: privateHeaders(correlationId) });
   if (error instanceof HistoryRequestError) {
     const status = error.code === "MODEL_NOT_FOUND" ? 404 : 400;
     return Response.json(

@@ -53,6 +53,7 @@ export class AnySearchProvider implements SearchProvider {
   async search(query: string, opts?: SearchOpts): Promise<SearchResult[]> {
     const res = await this.fetchFn(this.endpoint, {
       method: "POST",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         "Content-Type": "application/json",

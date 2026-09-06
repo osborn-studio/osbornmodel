@@ -71,7 +71,7 @@ describe("F2 request boundary", () => {
 });
 describe("F2 navigation and card parity", () => {
   it("same feature gate drives finance catalog and workbench route while live remains false", () => {
-    expect(financeCapabilityRoute("research.company-onepager")).toBe("/finance#company");
+    expect(financeCapabilityRoute("research.company-onepager")).toBe("/finance#company-onepager");
     expect(financeRuntimeState("research.company-onepager")).toEqual({ state: "available", modes: ["sample", "upload"], live: false });
     expect(financeRuntimeState("equity.transaction-comps").state).toBe("planned");
     expect(renderToStaticMarkup(<FinanceNavigation only="company" />)).toContain("样例 / 上传已开放");

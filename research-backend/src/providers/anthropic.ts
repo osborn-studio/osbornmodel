@@ -20,7 +20,7 @@ export class AnthropicProvider implements LlmProvider {
 
   private async call(body: Record<string, unknown>): Promise<{ content?: ContentBlock[] }> {
     const res = await this.fetchFn(`${this.baseUrl}/v1/messages`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: { "x-api-key": this.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(180_000),

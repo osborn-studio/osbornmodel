@@ -34,7 +34,7 @@ it('F4 capability catalog routes and cards use exactly the matching skill flag',
  const ids=['finance.data-search','finance.earnings-interpretation','finance.operating-analysis'];
  const flags=['FINANCE_DATA_SEARCH_ENABLED','FINANCE_EARNINGS_INTERPRETATION_ENABLED','FINANCE_OPERATING_ANALYSIS_ENABLED'];
  for(const [i,id] of ids.entries()){
-  expect(FINANCE_CAPABILITIES.find(c=>c.skillId===id)?.phase).toBe('F4');expect(financeCapabilityRoute(id)).toBe(i===0?'/finance#data':'/finance#statements');
+  expect(FINANCE_CAPABILITIES.find(c=>c.skillId===id)?.phase).toBe('F4');expect(financeCapabilityRoute(id)).toBe('/finance#financial-facts');
   expect(financeRuntimeState(id)).toMatchObject({state:'available',live:false});
   const before=renderToStaticMarkup(<FinanceNavigation/>);expect(before).toContain('href="/finance#financial-facts"');expect(before).toContain(id);
   vi.stubEnv(flags[i],'false');expect(financeRuntimeState(id)).toMatchObject({state:'planned',live:false});expect(renderToStaticMarkup(<FinanceNavigation/>)).toContain('待开放 · F4');vi.stubEnv(flags[i],'true');

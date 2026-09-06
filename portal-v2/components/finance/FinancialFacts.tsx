@@ -1,4 +1,5 @@
 "use client";
+import { FinanceReviewNotice } from "@/components/finance/FinanceReviewNotice";
 import { useEffect, useRef, useState } from "react";
 import { parseJSON, sampleInput, calculate, MAX_BYTES, type FactInput, type FactOutput, type FactSkill } from "@/lib/finance-kernels/financial-facts";
 import FinancialFactResults from "./FinancialFactResults";
@@ -70,6 +71,7 @@ export default function FinancialFacts({ allowedSkills }: { allowedSkills: FactS
   }
   return <section id="financial-facts" aria-label="金融事实工作台" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-semibold">财报与预测 / 共用金融数据 · 规范化事实工作台</h2>
+    <FinanceReviewNotice />
     <p className="my-3 text-sm">仅搜索和计算当前合成样例或用户提供的数据；不连接互联网或实时数据。修改 JSON 即时预览，切换模式共用同一事实集。前期变化仅比较上年同季度或全年；预期缺失时 surprise unavailable。经营驱动是用户提供的金额贡献，不证明因果。</p>
     <div aria-label="能力模式" className="my-3 flex flex-wrap gap-2">{allowedSkills.map(id=><button type="button" aria-pressed={skill===id} disabled={busy} className={control} key={id} onClick={()=>{setSkill(id);setHistory([]);setError('');}}>{titles[id]}</button>)}</div>
     <p className="my-3 text-sm">{titles[skill]} · {skill} · {dirty ? "未保存预览" : "已保存事实"}</p>

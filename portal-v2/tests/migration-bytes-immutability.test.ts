@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 
 const migrationsDir = resolve(__dirname, "../supabase/migrations");
 
-/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。恰好 13 个条目。 */
+/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。后续定稿迁移逐项追加，恰好 26 个条目。 */
 const FROZEN_HASHES: Record<string, string> = {
   "0026_finance_company_update.sql": "26a38f81ca9218cf09e7d42226c09d29d492268d90b3980715d17c9cba18b3cf",
   "0025_finance_portfolio_review.sql": "d3f3dd5577e1ce1c8b2da17093a54b114f3aad3b810d088c37a9aa990e881a76",
@@ -98,10 +98,10 @@ describe("迁移 0001-0026 字节级 SHA-256 不可变（历史基线保持不�
     expect(onDisk.filter((f) => !(f in FROZEN_HASHES))).toEqual([]);
   });
 
-  it("每个基线文件的原始字节 SHA-256 与 fa1c97d 冻结哈希完全一致", () => {
+  it("每个基线文件的原始字节 SHA-256 与其定稿冻结哈希完全一致", () => {
     for (const [name, frozen] of Object.entries(FROZEN_HASHES)) {
       const actual = sha256RawBytes(resolve(migrationsDir, name));
-      expect(actual, `${name} bytes diverged from fa1c97d`).toBe(frozen);
+      expect(actual, `${name} bytes diverged from its frozen release`).toBe(frozen);
     }
   });
 });

@@ -19,7 +19,7 @@ export class OpenAICompatProvider implements LlmProvider {
       { role: "user", content: req.prompt },
     ];
     const res = await this.fetchFn(`${this.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: this.model, messages, max_tokens: req.maxTokens ?? 4000 }),
       signal: AbortSignal.timeout(180_000),

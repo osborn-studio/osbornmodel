@@ -35,6 +35,7 @@ export class BraveSearchProvider implements SearchProvider {
   private async get(path: string, params: Record<string, string>, key: string, label: string): Promise<unknown> {
     const qs = new URLSearchParams(params).toString();
     const res = await this.fetchFn(`${BASE}${path}?${qs}`, {
+      redirect: "error",
       headers: { Accept: "application/json", "X-Subscription-Token": key },
       signal: AbortSignal.timeout(30_000),
     });

@@ -1,4 +1,5 @@
 "use client";
+import { FinanceReviewNotice } from "@/components/finance/FinanceReviewNotice";
 import { useEffect, useRef, useState } from "react";
 import { InputSchema, sampleInput, calculate, MAX_BYTES, type ForecastInput, type ForecastOutput } from "@/lib/finance-kernels/three-statement";
 import ForecastResults from "./ForecastResults";
@@ -63,8 +64,9 @@ export default function ThreeStatement() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
-  return <section aria-label="三表预测试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
+  return <section id="three-statement" aria-label="三表预测试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-semibold">三表预测 · finance.three-statement-forecast</h2>
+    <FinanceReviewNotice />
     <p className="my-3 text-sm">填写期初实际余额和逐年驱动，即时重算三张报表。币种支持 USD、USDm（百万）、USDbn（十亿）等明确尺度；每期须有来源。最多 10 个预测期，JSON 上限 32 KiB。场景是标签，切换标签不会自动更改驱动。</p>
     <p className="my-3 text-sm">负现金表示资金缺口，不自动融资。固定内核未建模利息费用。无联网数据、投资建议或交易操作；仅已保存且检查 OK 的运行可导出 HTML / JSON。</p>
     <div className="flex flex-wrap gap-2">

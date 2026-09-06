@@ -71,7 +71,7 @@ describe("F3 request boundary", () => {
 });
 describe("F3 navigation and card parity", () => {
   it("same feature gate drives finance catalog and workbench route while live remains false", () => {
-    expect(financeCapabilityRoute("finance.three-statement-forecast")).toBe("/finance#statements");
+    expect(financeCapabilityRoute("finance.three-statement-forecast")).toBe("/finance#three-statement");
     expect(financeRuntimeState("finance.three-statement-forecast")).toEqual({ state: "available", modes: ["sample", "upload"], live: false });
     expect(financeRuntimeState("equity.transaction-comps").state).toBe("planned");
     expect(renderToStaticMarkup(<FinanceNavigation only="statements" />)).toContain("样例 / 上传已开放");

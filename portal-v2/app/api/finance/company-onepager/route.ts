@@ -1,3 +1,4 @@
+import { FinanceIntegrityError, verifyFinanceRun } from '@/lib/runs/finance-integrity';
 import { z } from "zod";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { consumeRunRateLimit, serverRunStore, serverOwnerRunHistory, serverTrialEventStore } from "@/lib/runs/server";
@@ -17,12 +18,13 @@ async function limit(userId: string, action: "submit" | "replay" | "list" | "det
 }
 function failure(error: unknown) {
   const access = accessErrorResponse(error); if (access) return access;
-  return Response.json({ error: error instanceof OnePagerError ? error.message : error instanceof z.ZodError ? "Invalid request schema" : "Run service unavailable" }, { status: error instanceof OnePagerError ? error.status : error instanceof z.ZodError ? 422 : 503, headers });
+  return Response.json({ error: (error instanceof OnePagerError || error instanceof FinanceIntegrityError) ? error.message : error instanceof z.ZodError ? "Invalid request schema" : "Run service unavailable" }, { status: (error instanceof OnePagerError || error instanceof FinanceIntegrityError) ? error.status : error instanceof z.ZodError ? 422 : 503, headers });
 }
 async function own(userId: string, id: string) {
   if (!z.string().uuid().safeParse(id).success) throw new OnePagerError(404, "Run not found");
   const run = await (await serverOwnerRunHistory()).getOwn(userId, id);
   if (!run) throw new OnePagerError(404, "Run not found");
+  await verifyFinanceRun(run, userId, async (owner, id) => (await serverOwnerRunHistory()).getOwn(owner, id));
   const saved = await savedOnePager(run, userId);
   await validateReferences(saved.input, userId, async (owner, runId) => (await serverOwnerRunHistory()).getOwn(owner, runId));
   return run;
@@ -40,10 +42,16 @@ export async function GET(request: Request) {
   try {
     const user = await authorize(); const params = new URL(request.url).searchParams;
     await limit(user.id, params.has("runId") ? "detail" : "list");
+    if ([...params.keys()].some(k => !['runId', 'sample'].includes(k) || params.getAll(k).length !== 1) || (params.has('runId') && params.has('sample')) || (params.has('sample') && params.get('sample') !== 'true')) throw new OnePagerError(422, 'Invalid query fields');
     if (params.get("sample") === "true") return Response.json({ input: sampleInput }, { headers });
     if (params.has("runId")) return Response.json(await savedOnePager(await own(user.id, params.get("runId")!), user.id), { headers });
     const items = await (await serverOwnerRunHistory()).listOwn({ modelId: MODEL_ID, from: null, to: null, cursor: null, limit: 25 });
-    return Response.json({ runs: items.filter(r => r.userId === user.id && r.modelId === MODEL_ID).slice(0, 25) }, { headers });
+    const runs = [];
+    for (const item of items.filter(r => r.userId === user.id && r.modelId === MODEL_ID).slice(0, 25)) {
+      const detail = await own(user.id, item.id);
+      runs.push({ ...item, resultDisplaySummary: detail.resultDisplaySummary });
+    }
+    return Response.json({ runs }, { headers });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {

@@ -43,6 +43,7 @@ export class DuckDuckGoProvider implements SearchProvider {
 
   async search(query: string, opts?: SearchOpts): Promise<SearchResult[]> {
     const res = await this.fetchFn(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
+      redirect: "error",
       headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)" },
       signal: AbortSignal.timeout(30_000),
     });

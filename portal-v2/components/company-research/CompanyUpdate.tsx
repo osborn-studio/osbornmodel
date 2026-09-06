@@ -36,7 +36,7 @@ export default function CompanyUpdate(){
   setEditor(JSON.stringify({...b.snapshot,version_id:b.snapshot.version_id.slice(0,150)+':next',as_of:nextDay<=new Date().toISOString().slice(0,10)?nextDay:b.snapshot.as_of},null,2));
  });}
  async function exportRun(format:'json'|'html'){await act(async()=>{const r=await api({action:'export',runId:saved!.runId,format}),url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=`company-update-${saved!.runId}.${format}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});}
- return <section aria-label="公司跟踪更新" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5" aria-busy={busy}>
+ return <section id="company-update" aria-label="公司跟踪更新" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5" aria-busy={busy}>
   <h2 className="text-xl font-semibold">公司跟踪更新 · research.company-update</h2>
   <p className="my-3 text-sm">合成样例 / 用户 JSON · 确定性研究草稿。服务器核验本人不可变成功基线；无联网数据。论点变更仅为 draft-only · human-review-required；监控仅为 human-confirmation-required；交易操作：无。</p>
   <div className="flex flex-wrap gap-2"><button className={control} disabled={busy} onClick={()=>run('sample')}>一键合成更新样例</button><button className={control} disabled={busy||!preview} onClick={()=>run('run')}>保存新更新</button><button className={control} disabled={busy} onClick={()=>act(refresh)}>刷新更新历史</button></div>

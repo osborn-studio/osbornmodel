@@ -1,4 +1,5 @@
 "use client";
+import { FinanceReviewNotice } from "@/components/finance/FinanceReviewNotice";
 import { useEffect, useRef, useState } from "react";
 import { parseJSON, sampleInput, calculate, MAX_BYTES, type ReviewInput, type ReviewOutput, type ReviewSkill } from "@/lib/finance-kernels/portfolio-review";
 import PortfolioReviewResults from "./PortfolioReviewResults";
@@ -68,6 +69,7 @@ function Workbench({ allowedSkills }: { allowedSkills: ReviewSkill[] }) {
   }
   return <section id="portfolio-review" aria-label="交易持仓与复盘工作台" className="my-6 min-w-0 break-words rounded-xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-semibold">估值与交易 / 持仓与复盘 · 共享工作台</h2>
+    <FinanceReviewNotice />
     <p className="my-3 text-sm">仅使用合成样例或用户提供的交易、持仓、报价与复盘事实。修改共享 JSON 即时预览；每个模式独立授权并保存。无实时数据，不连接账户，不提供交易或配置建议。旧决策随运行不可变保存；新增事实生成独立复盘记录。</p>
     <div aria-label="能力模式" className="my-3 flex flex-wrap gap-2">{allowedSkills.map(id=><button type="button" aria-pressed={skill===id} disabled={busy} className={control} key={id} onClick={()=>{setSkill(id);setHistory([]);setError('');setEvidence('');}}>{titles[id]}</button>)}</div>
     <p className="my-3 text-sm">{titles[skill]} · {skill} · {dirty ? "未保存预览" : "已保存结果"}</p>

@@ -1,4 +1,5 @@
 "use client";
+import { FinanceReviewNotice } from "@/components/finance/FinanceReviewNotice";
 import { useState, useEffect, useRef } from "react";
 import { calculate, sampleInput, numericFields, MAX_BYTES, RULES, type CompsInput, type CompsOutput } from "@/lib/finance-kernels/trading-comps";
 import { inputCSV, parseCSV } from "@/lib/finance-kernels/trading-comps/csv";
@@ -37,8 +38,9 @@ export default function TradingComps() {
   function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
   async function exportRun(format: "json" | "csv") { if (!saved || dirty) return; await act(async () => { const res = await api({ action: "export", runId: saved.runId, format }); download(await res.blob(), `comps-${saved.runId}.${format}`); }); }
   const update = (patch: Partial<CompsInput>) => setInput(v => ({ ...v, ...patch }));
-  return <section aria-label="可比公司估值试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
+  return <section id="trading-comps" aria-label="可比公司估值试用" className="my-6 rounded-xl border border-[var(--border)] bg-white p-5">
     <h2 className="text-xl font-semibold">可比公司估值 · 样例 / CSV 上传</h2>
+    <FinanceReviewNotice />
     <p className="my-2 text-sm">仅合成样例或用户提供数据；联网数据未开放。上传数据不会转换币种或补造缺失数字。</p>
     <div className="my-4 flex flex-wrap gap-3">
       <button className={control} disabled={busy} onClick={() => run(true)}>一键运行合成样例</button>
