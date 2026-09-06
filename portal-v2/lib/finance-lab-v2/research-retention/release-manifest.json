@@ -1,9 +1,9 @@
 {
   "schema": "finance-lab-research-release/v2",
   "version": "2.0.0",
-  "backendSourceCommit": "388c7553a268695eac055dbfed8665c7520a51dc",
+  "backendSourceCommit": "602f41ef2f18b3bc2569c9ede8e69415e646634d",
   "digestAlgorithm": "sha256(JSON.stringify(sorted files array))",
-  "digest": "sha256:bfb3f74c74f0505b67ed50314ddfd32f8bc26bf786be5d876b97bc1431ab2c89",
+  "digest": "sha256:a6072fad75ce1cafebf7fee29844f55899adc402eee55343c8a5d7d8641c0e6c",
   "files": [
     {
       "path": "portal-v2/lib/finance-lab-v2/catalog.ts",
@@ -23,15 +23,15 @@
     },
     {
       "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/analytics.ts",
-      "sha256": "07d39548f423386f5a07143786d77eb01b974f728159222797ff14df036e60dd"
+      "sha256": "c6ad84382aea67edd4696c805fba2313249528a68bbbacfcc74eb0ac9aa915a8"
     },
     {
       "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/engine.ts",
-      "sha256": "e4629b57de0bd5da5f0dd2496c9a0c069250361082c384517f5a177b0004d506"
+      "sha256": "1686c390cdf9eefac07daf1f043e7efee1fe978ac8a19ddccd816eee189241f0"
     },
     {
       "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/evidence.ts",
-      "sha256": "e272ff4e15f8c2c474e508eda3ce0f28427cf452c9af04e6c51fd8ab2a660e15"
+      "sha256": "c6a56a02c44d6867cacb06f59dd09817feedff967e8df0b8116edd3399dbbd4c"
     },
     {
       "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/methods.ts",
