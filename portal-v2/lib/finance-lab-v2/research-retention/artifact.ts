@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { isResearchSkill } from '../catalog';
-import { validateResearchInput } from '../../../../research-backend/src/finance-lab-v2/engine';
-import { validateResearchResult } from '../../../../research-backend/src/finance-lab-v2/result';
-import { canonicalJson, hashValue, record } from '../../../../research-backend/src/finance-lab-v2/evidence';
-import type { ResearchResult } from '../../../../research-backend/src/finance-lab-v2/engine';
+import { validateResearchInput } from '../research-source/finance-lab-v2/engine';
+import { validateResearchResult } from '../research-source/finance-lab-v2/result';
+import { canonicalJson, hashValue, record } from '../research-source/finance-lab-v2/evidence';
+import type { ResearchResult } from '../research-source/finance-lab-v2/engine';
 
 export interface ResearchArtifact {
   schema: 'finance-research-artifact/v2'; jobId: string; ownerId: string; skillId: string;
