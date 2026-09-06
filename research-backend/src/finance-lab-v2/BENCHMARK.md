@@ -30,9 +30,22 @@ For EACH capability additionally run a second positive user-shaped packet with i
 - SHA-256 and exact character spans establish retained-text provenance, not source authenticity or semantic correctness. AI review can be wrong and is never labeled human verified.
 - The legacy provider interface exposes name only and no cancellation signal. Model identity remains null unless supplied by trusted provider configuration. The wrapper bounds wall time and prevents subsequent calls; an unabortable legacy transport may continue consuming its provider budget after cancellation. This is exposed per provider.
 - If the configured generator and reviewer use the same model, that is disclosed. Separate calls are not proof of independent models.
-- Research-priority scores are source-coverage triage, not portfolio weights or investment rankings. Policy differences cover supplied clause excerpts, not proof of repeal or official authenticity.
+- Source-coverage triage and explicitly user-weighted ordinal research priorities are separate measures, neither portfolio weights nor an investment recommendation. No missing criterion, weight or eligibility flag is inferred. Policy differences cover supplied clause excerpts, not proof of repeal or official authenticity.
 - No autonomous source retrieval, native office export, publication, scheduling, brokerage account, trade execution or local desktop process is involved.
 - Historical and supplied assumptions need human semantic inspection. Mac-disconnected/cloud receipt, queue isolation, browser flow and production grants are host integration gates, not satisfied by these unit tests.
+
+## Additional fixed supplied-data recipes
+
+`numeric-oracles.test.ts` preserves independent hand-calculated expected values and changed-input cases. The candidate catalog's dated source fixtures additionally exercise the actual packet/fact validators and exact spans before arithmetic. These checks are not an LLM benchmark and do not establish that a model will extract every required premise correctly.
+
+- Company/diligence: prior/current margins; explicitly compared revenue, operating-income, receivable and EPS growth; disclosed nonrecurring profit removal; overdue fraction and identified subsequent-collection residual. Growth requires a strictly positive base; cash conversion is unavailable for nonpositive net income.
+- Initiating/earnings/event: forecast revenue growth stays distinct from actual; gross-margin consensus differences are percentage points and require a demonstrably prerelease source; firm orders scale against an explicitly named prior-revenue denominator, never recognized revenue.
+- Industry/theme: licensed processing gap, qualified supply gap, explicitly usable inventory, qualified additions, and entity-specific theme revenue exposure. Installed/unqualified capacity is not counted silently. Incompatible input/output tonnes need a disclosed conversion and cannot be compared directly.
+- Chain: minimum across supplied one-to-one serial stages, explicitly qualified parallel additions, and installed capacity times a disclosed qualified yield. Shared system identity, physical units and measurement basis must be quoted, not guessed. Arithmetic does not prove that all real-world stages were supplied.
+- Policy/macro: within-authority ordered numeric threshold changes and referenced operator headroom (not legal applicability); explicit cross-period rate changes separate from same-period vintage revisions; sum of supplied scenario weights (not validated probabilities).
+- Strategy: supplied 1–5 higher-is-better demand/valuation scores, explicit weights summing to one, same rubric and eligibility. Missing criteria remain unavailable; changed weights can reverse research ordering without becoming allocations.
+
+All formulas are fixed code paths. There is no model-authored expression evaluator. Every computed row retains all premise fact IDs, is re-derived by the retained-result validator, and still requires the second AI reviewer to inspect source meaning. Unavailable calculations may be cited to explain gaps, but such analytical items cannot be labeled AI-supported. Generated explanations are requested in Simplified Chinese; original quotations, factual values and machine IDs are preserved.
 
 ## Sources used for implementation
 

@@ -20,6 +20,13 @@ function providers(reviewOverride: Record<string, unknown> = {}, factOverride: R
 }
 
 describe('bounded source-grounded async engine', () => {
+  it('requests Simplified Chinese explanations without translating source quotes or machine fields', async () => {
+    const deps=providers();await runGroundedResearch(input,deps);
+    for(const call of [...vi.mocked(deps.primary.generate).mock.calls,...vi.mocked(deps.verifier.generate).mock.calls]) {
+      expect(call[0].system).toContain('Simplified Chinese');
+      expect(call[0].system).toContain('Never translate exact source quotations');
+    }
+  });
   it('sends actual source documents, claims and task rubric to an independent reviewer', async () => {
     const deps = providers();
     const result = await runGroundedResearch(input, deps);

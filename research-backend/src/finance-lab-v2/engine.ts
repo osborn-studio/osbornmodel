@@ -25,6 +25,12 @@ export interface ResearchResult extends ResearchInput {
   outputHash: string; limitations: string[];
 }
 interface ProviderIdentity { name: string; model: string | null; transportCancellation: boolean }
+const LANGUAGE = 'Write user-facing analytical statements, assumptions, falsifiers, missingEvidence, sourceWarnings and reviewer reasons in Simplified Chinese. Never translate exact source quotations, original factual string values, entity identity, locators, dates, machine JSON field names or exact kind/metric IDs. Preserve numeric values and units; translate explanation only.';
+const METRIC_RECIPES = `For supplied numeric evidence, use these canonical input metrics where meaning truly matches; do not create a metric merely to activate a recipe. Company: revenue, operating_income, net_income, operating_cash_flow, gross_profit, eps, receivables; current role actual, explicitly compared historical role prior, projected revenue role forecast. Disclosed operating gains use operating_nonrecurring_gain; a gross-profit credit uses gross_nonrecurring_credit. Gross-margin consensus uses gross_margin, role consensus, ratio or percent unit and XXX currency; preserve prerelease source date. Diligence: overdue_fraction (ratio, XXX), overdue_receivables, subsequent_collections; collections must explicitly settle the same aged balance, and quote that linkage. Industry: feedstock, licensed_processing_capacity on an identical input/output basis; demand, qualified_capacity, qualified_capacity_addition and usable_inventory on the same market/entity, period and physical unit. Do not assume zero inventory. Theme: segment_revenue and revenue per entity; do not equate optionality with booked revenue. Event order scale: firm_order_value role actual and comparisonPeriod explicitly naming prior revenue period; orders are not recognized sales.
+Chain: ONLY if sources explicitly describe the whole supplied system as one-to-one serial in the same finished-output unit, use the shared system entity and basis one-to-one-serial:<system>, metrics serial_capacity:<stage>, qualified parallel_capacity:<stage>, or installed_capacity:<stage> with qualified_yield:<stage> (ratio, XXX). Include a quote establishing the serial relation, qualification, common conversion basis and stage identity on every capacity fact; absent conversion/edge evidence means missing evidence, not invented serial metrics. Do not encode real company identities as the system entity unless documented.
+Policy: clause:<locator> for full supplied text, plus numeric policy_threshold:<clause> with policy role and version period, authority entity and shared measurement basis. Operator policy_capacity needs comparisonPeriod identifying the referenced policy version; arithmetic headroom does not establish jurisdiction or applicability.
+Macro: gdp and cpi when applicable; basis must retain frequency and seasonal/rate definition. Prior can be a same-period earlier vintage OR an explicitly named different observation period via current comparisonPeriod; never guess. scenario_weight:<name> uses ratio unit and XXX currency only for explicit supplied weights, never inferred probabilities.
+Strategy: explicit user-provided demand_score and valuation_score use score-1-5-higher-better unit, demand_weight and valuation_weight use ratio, liquidity_eligible uses boolean 1/0. All require a common quoted user-rubric basis and period, XXX currency. Preserve candidates as entity; shared weights can use rubric entity. Missing weight/criterion/eligibility is unavailable, not zero or an inferred score. These are conditional research-priority scores, not portfolio allocations.`;
 export function validateResearchInput(value: unknown): ResearchInput {
   const input = record(value, ['skillId', 'packet', 'mode', 'derivedFromSampleId'], 'research input');
   const skillId = text(input.skillId, 'skillId', 100);
@@ -67,7 +73,7 @@ export async function runGroundedResearch(rawInput: unknown, deps: ResearchDepen
   let maxRequestedTokens = 0;
   async function call(provider: CloudResearchProvider, instructions: string, data: unknown, maxTokens: number): Promise<unknown> {
     if (controller.signal.aborted) fail(timedOut ? 'TIMEOUT' : 'CANCELLED', timedOut ? 'Research deadline exceeded' : 'Research job cancelled');
-    const request = { system: `${SAFETY}\n${instructions}`, prompt: canonicalJson(data), maxTokens };
+    const request = { system: `${SAFETY}\n${LANGUAGE}\n${instructions}`, prompt: canonicalJson(data), maxTokens };
     if (request.prompt.length > 260_000 || providerCalls >= 3) fail('BUDGET_EXCEEDED', 'Research provider request exceeds the bounded budget');
     providerCalls++; maxRequestedTokens += maxTokens;
     let onAbort: () => void = () => {};
@@ -89,7 +95,7 @@ export async function runGroundedResearch(rawInput: unknown, deps: ResearchDepen
   }
   try {
     const method = RESEARCH_METHODS[input.skillId];
-    const extracted = record(await call(deps.primary, EXTRACTION, { method, packet: input.packet }, 7000), ['facts', 'missingEvidence', 'sourceWarnings'], 'extraction');
+    const extracted = record(await call(deps.primary, `${EXTRACTION}\n${METRIC_RECIPES}`, { method, packet: input.packet }, 7000), ['facts', 'missingEvidence', 'sourceWarnings'], 'extraction');
     const facts = validateFacts(extracted.facts, input.packet);
     const extractionGaps = strings(extracted.missingEvidence, 'extraction.missingEvidence');
     const extractionWarnings = strings(extracted.sourceWarnings, 'extraction.sourceWarnings');
