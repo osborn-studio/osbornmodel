@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { buildCanaryCases, compareSalientEvidence, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { validateResearchInput } from '../../src/finance-lab-v2/engine';
+import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
+
+describe('real-cloud canary harness, model-free contract only', () => {
+  it('prepares fourteen frozen samples and meaningful per-skill perturbations without calling providers', () => {
+    const cases = buildCanaryCases(Object.keys(RESEARCH_METHODS), ['baseline', 'perturbed', 'conflict']);
+    expect(cases).toHaveLength(42);
+    for (const item of cases) expect(validateResearchInput(item.input).skillId).toBe(item.skillId);
+    for (const id of Object.keys(RESEARCH_METHODS)) {
+      const baseline = cases.find(c => c.skillId === id && c.variant === 'baseline')!;
+      const changed = cases.find(c => c.skillId === id && c.variant === 'perturbed')!;
+      expect(changed.changedSourceIds.length).toBeGreaterThan(0);
+      expect(JSON.stringify(changed.input.packet)).not.toBe(JSON.stringify(baseline.input.packet));
+      expect(changed.perturbation).not.toBe('');
+    }
+  });
+  it('enforces concurrency, total call budget and exact canonical skill selection', () => {
+    const opts = parseCanaryOptions(['--out=/tmp/canary-new-run', '--skills=equity.stock-analysis', '--concurrency=2']);
+    expect(opts.concurrency).toBe(2);
+    expect(opts.variants).toEqual(['baseline', 'perturbed']);
+    for (const args of [['--concurrency=3'], ['--timeout-ms=180001'], ['--skills=unknown'], ['--max-runs=43'], ['--run-shell=anything']]) expect(() => parseCanaryOptions(['--out=/tmp/canary-new-run', ...args])).toThrow();
+  });
+  it('does not treat reworded headings or changed source hash alone as salient fact sensitivity', () => {
+    const previous = { facts: [{ id: 'f1', entity: 'DEMO', metric: 'revenue', period: 'FY2025', unit: 'million', currency: 'USD', basis: 'GAAP', role: 'actual', value: 120, evidence: [{ sourceId: 's', quote: 'Revenue120', sourceHash: 'old' }] }], calculations: [], quarantinedFactIds: [], review: { findings: [] } };
+    const unchanged = { ...previous, facts: [{ ...previous.facts[0], id: 'new-id', evidence: [{ ...previous.facts[0].evidence[0], sourceHash: 'new' }] }] };
+    expect(compareSalientEvidence(previous as never, unchanged as never, ['s']).passed).toBe(false);
+    const changed = { ...unchanged, facts: [{ ...unchanged.facts[0], value: 150, evidence: [{ ...unchanged.facts[0].evidence[0], quote: 'Revenue150' }] }] };
+    expect(compareSalientEvidence(previous as never, changed as never, ['s']).passed).toBe(true);
+  });
+});
