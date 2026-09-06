@@ -44,7 +44,7 @@ it('503 retries preserve idempotency key; 422/429 are actionable and recoverable
 it('an exact unavailable deep link cannot run or fetch; all 29 remain discoverable', async () => {
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
   await mount('research.industry-onepager', []);
-  expect(host.textContent).toContain('待重建'); expect(button('运行固定样例')).toBeUndefined(); expect(fetcher).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('此技能尚未开放给当前账号'); expect(button('运行固定样例')).toBeUndefined(); expect(fetcher).not.toHaveBeenCalled();
   expect(host.querySelectorAll('nav[aria-label="金融技能"] button')).toHaveLength(29);
 });
 it('ignores late run response after switching skill and isolates results', async () => {

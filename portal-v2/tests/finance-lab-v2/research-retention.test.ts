@@ -51,7 +51,13 @@ describe('completed research retention in model_runs', () => {
     expect(second.runId).toBe(first.runId); expect(h.inputs).toHaveLength(1);
     expect(first.input).toEqual(a.input); expect(first.outputHash).toBe(a.result.outputHash);
     expect(first.reviewStatus).toBe('needs-human-review');
-    expect((await h.service.list(owner, skill, {})).runs).toHaveLength(1);
+    expect(h.inputs[0].provenanceStatus).toBe('partial');
+    const listed=(await h.service.list(owner, skill, {})).runs;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({id:first.runId,runId:first.runId,entity:'DEMO',reviewStatus:'needs-human-review'});
+    expect(listed[0]).not.toHaveProperty('input');expect(listed[0]).not.toHaveProperty('artifact');expect(listed[0]).not.toHaveProperty('result');
+    expect(JSON.stringify(listed).length).toBeLessThan(2048);
+    expect((await h.service.get(owner,skill,listed[0].runId)).artifactHash).toBe(first.artifactHash);
   });
   it('rejects wrong owner, wrong skill, unfinished and malformed artifacts before a write', async () => {
     const a = await artifact(), h = harness();

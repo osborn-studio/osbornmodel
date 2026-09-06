@@ -42,7 +42,7 @@ function recordFor(a: ResearchArtifact): RecordRunInput {
     status: 'succeeded', submittedInput: input, effectiveInput: input, defaultsApplied: {}, effectiveConfig: config,
     requestHash: digest(a), inputHash: digest(input), outputHash: digest(result), configHash: digest(config), snapshotSetHash: digest(sources), provenanceHash: digest({ artifactHash: a.artifactHash, inputHash: a.inputHash, outputHash: r.outputHash, sources }), executionManifestHash: digest(runtimeManifest),
     result, resultDisplaySummary: summary, inputSchemaVersion: '2.0.0', outputSchemaVersion: '2.0.0', runtimeManifest,
-    replayOfRunId: null, replayResult: 'not_requested', provenanceStatus: 'complete', errorCode: null, errorStage: null, safeErrorMessage: null,
+    replayOfRunId: null, replayResult: 'not_requested', provenanceStatus: 'partial', errorCode: null, errorStage: null, safeErrorMessage: null,
     correlationId: a.jobId, skillId: a.skillId, runtimeKind: 'model', context: { mode: r.mode, jobId: a.jobId, reviewStatus: r.status },
     versionTuple: { model: '2.0.0', researchEngine: a.version, retentionDigest: RESEARCH_RELEASE_DIGEST },
     checks: [{ code: 'retained-structure-provenance-arithmetic', passed: true, scope: 'not-semantic-or-human-verification' }], warnings: r.limitations, sourceReferences: sources,
@@ -96,7 +96,12 @@ export function createResearchRetention(ports: RetentionPorts) {
       if (options.cursor && !cursor) throw new RetentionError(422, 'INVALID_CURSOR');
       const rows = await ports.history.listOwn({ modelId, from: null, to: null, cursor, limit: options.limit });
       const page = rows.slice(0, options.limit);
-      const runs = await Promise.all(page.map(row => get(userId, skillId, row.id)));
+      const saved = await Promise.all(page.map(row => get(userId, skillId, row.id)));
+      // Do not return entire source packets in a history menu: 25 full artifacts can
+      // exceed the hosting response limit. Selecting a row performs a full owner read.
+      const runs = saved.map(run => ({ id: run.runId, runId: run.runId, jobId: run.jobId, skillId: run.skillId,
+        modelId: run.modelId, version: run.version, createdAt: run.createdAt, completedAt: run.completedAt,
+        mode: run.mode, reviewStatus: run.reviewStatus, entity: run.result.packet.entity, coverage: run.result.coverage }));
       return { runs, nextCursor: rows.length > options.limit && page.length ? encodeRunCursor(page[page.length - 1]) : null };
     },
     async event(userId: string, skillId: string, runId: string, raw: unknown): Promise<{ eventId: string; artifact?: string; contentType?: string }> {

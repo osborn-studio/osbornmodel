@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GROUPS, LAB_SKILLS, skillById } from '@/lib/finance-lab/catalog';
 import { sampleDraft } from '@/lib/finance-lab/model';
+import { extendedSkill } from '@/lib/finance-lab-v2/catalog';
+import ExtendedWorkspace from '@/components/finance-lab-v2/ExtendedWorkspace';
 import BusinessEditor from './BusinessEditor';
 import ResultViews, { Sources } from './ResultViews';
 import { useLabSession } from './useLabSession';
@@ -10,21 +12,23 @@ import './lab.css';
 export default function FinanceLab({initialSkill,allowedSkills,enabledSkills}:{initialSkill?:string;allowedSkills:string[];enabledSkills:string[]}) {
  const fallback=['research.company-onepager','equity.trading-comps',...allowedSkills].find(id=>allowedSkills.includes(id))??LAB_SKILLS[0].id;
  const [selected,setSelected]=useState(skillById(initialSkill??'')?.id??fallback),[search,setSearch]=useState('');
- const skill=skillById(selected)!,allowed=skill.ready&&allowedSkills.includes(selected);
- const session=useLabSession(selected,allowed),{s,draft,dirty,validation}=session;
+ const extended=extendedSkill(selected),skill=skillById(selected)!,allowed=enabledSkills.includes(selected)&&allowedSkills.includes(selected);
+ const [lastExtended,setLastExtended]=useState<string|null>(extended?selected:null);
+ useEffect(()=>{if(extended)setLastExtended(selected);},[extended,selected]);
+ const session=useLabSession(selected,allowed&&!extended),{s,draft,dirty,validation}=session;
  const draftMode=dirty?'样例改编 / 用户提供':s.saved?(s.saved.trial.mode==='sample'?'固定合成样例':'样例改编 / 用户提供'):JSON.stringify(draft)===JSON.stringify(sampleDraft(selected))?'合成教学数据':'样例改编 / 用户提供';
  useEffect(()=>{const back=()=>{const id=new URLSearchParams(window.location.search).get('skill');setSelected(skillById(id??'')?.id??fallback);};window.addEventListener('popstate',back);return()=>window.removeEventListener('popstate',back);},[fallback]);
  function select(id:string){setSelected(id);const url=new URL(window.location.href);url.pathname='/finance/lab';url.searchParams.set('skill',id);url.hash='';window.history.pushState(null,'',url);}
- const status=(id:string)=>!skillById(id)?.ready?'待重建':!enabledSkills.includes(id)?'未启用':!allowedSkills.includes(id)?'未授权':'可运行';
+ const status=(id:string)=>!enabledSkills.includes(id)?'待开放':!allowedSkills.includes(id)?'未授权':'可运行';
  const formats=selected==='equity.trading-comps'?['csv','json']:skill.family==='review'?['html','json','csv']:['html','json'];
  const history=s.history.filter(h=>selected!=='research.company-update'||h.modelId==='finance-company-update');
  return <div className="finance-lab">
-  <aside className="lab-sidebar"><Link href="/finance/lab" className="lab-brand">OSBORN<span>FINANCE LAB / V2</span></Link><label className="lab-search">搜索技能<input type="search" placeholder="名称或技能编号…" value={search} onChange={e=>setSearch(e.target.value)}/></label><p className="lab-sidebar-count">29 项技能 · 首批 10 项工作区</p><nav aria-label="金融技能">{GROUPS.map(g=>{const skills=LAB_SKILLS.filter(s=>s.group===g.id&&`${s.title} ${s.id}`.toLowerCase().includes(search.toLowerCase()));return skills.length?<div className="lab-nav-group" key={g.id}><h2>{g.title}</h2>{skills.map(item=><button type="button" key={item.id} data-skill={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>select(item.id)}><span>{item.title}</span><small>{status(item.id)}</small></button>)}</div>:null;})}{!LAB_SKILLS.some(s=>`${s.title} ${s.id}`.toLowerCase().includes(search.toLowerCase()))&&<p>没有匹配技能。</p>}</nav><div className="lab-sidebar-footer"><Link href="/skills">Skill Hub ↗</Link><Link href="/history">运行历史 ↗</Link></div></aside>
+  <aside className="lab-sidebar"><Link href="/finance/lab" className="lab-brand">OSBORN<span>FINANCE LAB / V2</span></Link><label className="lab-search">搜索技能<input type="search" placeholder="名称或技能编号…" value={search} onChange={e=>setSearch(e.target.value)}/></label><p className="lab-sidebar-count">29 项技能 · {enabledSkills.length} 项已开放</p><nav aria-label="金融技能">{GROUPS.map(g=>{const skills=LAB_SKILLS.filter(s=>s.group===g.id&&`${s.title} ${s.id}`.toLowerCase().includes(search.toLowerCase()));const button=(item:typeof LAB_SKILLS[number])=><button type="button" key={item.id} data-skill={item.id} aria-current={selected===item.id?'page':undefined} onClick={()=>select(item.id)}><span>{item.title}</span><small>{status(item.id)}</small></button>;const pending=skills.filter(s=>!enabledSkills.includes(s.id));return skills.length?<div className="lab-nav-group" key={g.id}><h2>{g.title}</h2>{skills.filter(s=>enabledSkills.includes(s.id)).map(button)}{pending.length>0&&<details open={!!search||pending.some(s=>s.id===selected)}><summary>待开放 · {pending.length} 项</summary>{pending.map(button)}</details>}</div>:null;})}{!LAB_SKILLS.some(s=>`${s.title} ${s.id}`.toLowerCase().includes(search.toLowerCase()))&&<p>没有匹配技能。</p>}</nav><div className="lab-sidebar-footer"><Link href="/skills">Skill Hub ↗</Link><Link href="/history">运行历史 ↗</Link></div></aside>
   <main className="lab-main"><header className="lab-topbar"><span>金融研究 / 技能实验室</span><Link href="/">返回模型目录</Link></header><div className="lab-workspace">
    <label className="lab-mobile-select">当前技能<select value={selected} onChange={e=>select(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.title}>{LAB_SKILLS.filter(s=>s.group===g.id).map(s=><option key={s.id} value={s.id}>{s.title} · {status(s.id)}</option>)}</optgroup>)}</select></label>
-   <div className="lab-title"><div><p className="lab-eyebrow">{skill.id}</p><h1>{skill.title}</h1><p className="lab-lead">{skill.useCase}</p></div><span className="lab-badge">{status(selected)}</span></div>
+   {!extended&&<><div className="lab-title"><div><p className="lab-eyebrow">{skill.id}</p><h1>{skill.title}</h1><p className="lab-lead">{skill.useCase}</p></div><span className="lab-badge">{status(selected)}</span></div>
    <p className="lab-limitation">能力边界 · {skill.limitation}</p>
-   {!allowed?<section className="lab-panel lab-unavailable"><h2>{status(selected)}</h2><p>{!skill.ready?'这项能力正在等待重建，当前没有运行入口。':!enabledSkills.includes(selected)?'此技能的服务器运行开关尚未启用。':'当前账号未获得对应 Skill grant。权限由服务器核验。'}</p><p>可从左侧选择已开放的技能。</p></section>:<>
+   {!allowed?<section className="lab-panel lab-unavailable"><h2>{status(selected)}</h2><p>{!enabledSkills.includes(selected)?'此技能的服务器运行开关尚未启用。':'当前账号尚未获得这项技能的使用权限。权限由服务器核验。'}</p><p>可从左侧选择已开放的技能。</p></section>:<>
     <div className="lab-training"><strong>练习指南</strong><p>{skill.exercise.text}</p><small>样例背景：{skill.context} 合成数据仅供教学；改编后仍不代表真实公司事实。</small></div>
     <ol className="lab-steps"><li><b>1</b>准备输入</li><li><b>2</b>云端运行</li><li><b>3</b>核对结果</li></ol>
     <section className="lab-panel" aria-busy={s.busy}><div className="lab-panel-heading"><h2>1 / 准备输入</h2><span>草稿 · {draftMode}</span></div>
@@ -49,6 +53,8 @@ export default function FinanceLab({initialSkill,allowedSkills,enabledSkills}:{i
     </section>
     <section className="lab-panel lab-history"><div className="lab-panel-heading"><h2>本人保留的运行历史</h2><button disabled={s.busy} onClick={()=>session.refresh()}>刷新历史</button></div><label className="lab-field">读取保存结果<select disabled={s.busy} value={history.some(h=>h.id===s.saved?.runId)?s.saved!.runId:''} onChange={e=>{if(e.target.value)void session.load(e.target.value);}}><option value="">{history.length?'选择一条已保留运行':'暂无保存记录'}</option>{history.map(h=><option value={h.id} key={h.id}>{h.createdAt} · {h.id}</option>)}</select></label></section>
    </>}
+   </>}
+   {(extended||lastExtended)&&<div hidden={!extended}><ExtendedWorkspace skillId={extended?selected:lastExtended!} allowed={!!extended&&allowed}/></div>}
    <footer className="lab-footer">Finance Lab v2 · 输入可编辑，保存结果不可变 · 研究训练与人工核查</footer>
   </div></main>
  </div>;

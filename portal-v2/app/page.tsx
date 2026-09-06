@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FinanceNavigation } from "@/components/FinanceNavigation";
+import FinanceLabEntry from "@/components/FinanceLabEntry";
 import { redirect } from "next/navigation";
 import { listModels } from "@/lib/engine/registry";
 import { isAuthenticated, sessionUser } from "@/lib/auth-server";
@@ -109,6 +110,7 @@ export default async function PortalHome() {
             <a href="#workbench" className="transition hover:text-[var(--navy)]">工作台</a>
             <Link href="/history" className="transition hover:text-[var(--navy)]">记录</Link>
             <Link href="/skills" className="transition hover:text-[var(--navy)]">Skill Hub</Link>
+            <Link href="/finance/lab" className="transition hover:text-[var(--navy)]">金融实验室</Link>
           </nav>
           <div className="flex items-center gap-3" style={{ color: "var(--muted)", fontSize: 13 }}>
             <span className="hidden items-center gap-2 rounded-full bg-white sm:flex" style={{ border: "1px solid var(--border)", padding: "5px 11px", fontSize: 12 }}>
@@ -149,6 +151,7 @@ export default async function PortalHome() {
           <LuxTicker />
         </section>
 
+        <FinanceLabEntry />
         {/* 01 承销模型 */}
         <SectionHead no="01" id="models" title="承销模型" desc="黑匣子计算引擎 · 服务端口径 · golden 测试钉死数字" />
         <div className="grid gap-[18px] md:grid-cols-[1.4fr_1fr]">
