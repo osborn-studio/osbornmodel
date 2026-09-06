@@ -36,7 +36,7 @@ export function validateResearchResult(raw: unknown): ResearchResult {
   });
   const facts = validateFacts(rawFacts, packet);
   same(output.facts, facts, 'facts and exact spans');
-  const calculations = computeResearchAnalytics(skillId, facts);
+  const calculations = computeResearchAnalytics(skillId, facts, packet);
   const rawAnalysis = record(output.analysis, ['items', 'assumptions', 'missingEvidence'], 'analysis');
   const items = list(rawAnalysis.items, 'items', 1, 10).map(rawItem => {
     const item = record(rawItem, ['id', 'kind', 'statement', 'label', 'factIds', 'calculationIds', 'assumptionIds', 'counterevidenceFactIds', 'falsifier', 'availability', 'missingEvidence', 'aiStatus'], 'analysis item');

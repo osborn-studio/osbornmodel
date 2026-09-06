@@ -92,7 +92,7 @@ export async function runGroundedResearch(rawInput: unknown, deps: ResearchDepen
     const facts = validateFacts(extracted.facts, input.packet);
     const extractionGaps = strings(extracted.missingEvidence, 'extraction.missingEvidence');
     const extractionWarnings = strings(extracted.sourceWarnings, 'extraction.sourceWarnings');
-    const calculations = computeResearchAnalytics(input.skillId, facts);
+    const calculations = computeResearchAnalytics(input.skillId, facts, input.packet);
     const analysis = validateAnalysis(await call(deps.primary, SYNTHESIS, { method, packet: input.packet, facts, calculations, extractionGaps }, 9000), input.skillId, facts, calculations);
     const targetIds = [...facts.map(f => f.id), ...calculations.filter(c => c.status === 'calculated').map(c => c.id), ...analysis.assumptions.map(a => a.id), ...analysis.items.map(item => item.id)];
     const review = validateReview(await call(deps.verifier, REVIEW, { method, packet: input.packet, facts, calculations, analysis, targetIds }, 8000), input.skillId, targetIds, input.packet.documents.map(d => d.id));

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeResearchAnalytics } from '../../src/finance-lab-v2/analytics';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 import type { Fact } from '../../src/finance-lab-v2/evidence';
+import { validatePacket } from '../../src/finance-lab-v2/evidence';
 
 function fact(id: string, metric: string, value: number | string, extra: Partial<Fact> = {}): Fact {
   return { id, entity: 'DEMO', metric, value, period: 'FY2025', unit: 'million', currency: 'USD', basis: 'GAAP annual', role: 'actual',
@@ -47,5 +48,19 @@ describe('task-specific deterministic evidence', () => {
     expect(rows.find(row => row.metric === 'clause:1')).toMatchObject({ value: 'changed', factIds: ['p1', 'p2'] });
     expect(rows.find(row => row.metric === 'clause:3')?.value).toBe('removed');
     expect(rows.find(row => row.metric === 'clause:4')?.value).toBe('added');
+  });
+  it('does not call a post-release or same-day consensus snapshot a surprise', () => {
+    const packet = validatePacket({ entity: 'DEMO', asOf: '2026-03-31', currency: 'USD', question: 'Earnings', documents: [{ id: 'release', locator: 'p.1', date: '2026-02-01', text: 'Release.' }, { id: 'estimate', locator: 'p.2', date: '2026-02-02', text: 'Later consensus.' }] });
+    const actual = fact('actual', 'revenue', 120);
+    const consensus = fact('estimate', 'revenue', 100, { role: 'consensus', evidence: [{ ...actual.evidence[0], sourceId: 'estimate' }] });
+    expect(computeResearchAnalytics('research.earnings-commentary', [actual, consensus], packet).find(row => row.metric === 'revenue:consensus_delta')).toMatchObject({ value: null, reason: 'consensus-not-demonstrably-prerelease' });
+  });
+  it('uses source publication order for policy versions, not arbitrary model extraction order', () => {
+    const packet = validatePacket({ entity: 'DEMO', asOf: '2026-03-31', currency: 'USD', question: 'Policy', documents: [{ id: 'old', locator: 'v1', date: '2026-01-01', text: 'Old.' }, { id: 'new', locator: 'v2', date: '2026-03-01', text: 'New.' }] });
+    const before = fact('p1', 'clause:1', 'old', { role: 'policy', period: 'v1', evidence: [{ ...fact('x', 'x', 1).evidence[0], sourceId: 'old' }] });
+    const added = fact('p2', 'clause:4', 'added', { role: 'policy', period: 'v2', evidence: [{ ...before.evidence[0], sourceId: 'new' }] });
+    const rows = computeResearchAnalytics('research.policy-report', [added, before], packet);
+    expect(rows.find(row => row.metric === 'clause:4')?.value).toBe('added');
+    expect(rows.find(row => row.metric === 'clause:1')?.value).toBe('removed');
   });
 });

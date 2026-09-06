@@ -1,4 +1,4 @@
-import { hashValue, type Fact } from './evidence';
+import { hashValue, type Fact, type RetainedPacket } from './evidence';
 import { RESEARCH_METHODS, type ResearchSkillId } from './methods';
 
 export interface ComputedEvidence {
@@ -42,7 +42,10 @@ function company(facts: Fact[]): ComputedEvidence[] {
   }
   return result;
 }
-function bridges(facts: Fact[], macro: boolean): ComputedEvidence[] {
+function sourceDates(facts: Fact[], packet: RetainedPacket): string[] {
+  return facts.flatMap(f => f.evidence.map(e => packet.documents.find(d => d.id === e.sourceId)?.date ?? '')).filter(Boolean).sort();
+}
+function bridges(facts: Fact[], macro: boolean, packet?: RetainedPacket): ComputedEvidence[] {
   const result: ComputedEvidence[] = [];
   const actuals = facts.filter(f => f.role === 'actual');
   const groups = new Map<string, Fact[]>();
@@ -55,15 +58,27 @@ function bridges(facts: Fact[], macro: boolean): ComputedEvidence[] {
     for (const role of ['consensus', 'prior'] as const) {
       const candidates = facts.filter(f => f.entity === actual.entity && f.metric === actual.metric && f.role === role);
       const name = macro && role === 'prior' ? 'vintage_revision' : `${role}_delta`;
-      result.push(pair(`${actual.metric}:${name}`, group, candidates, 'difference', macro || role === 'consensus'));
+      const comparison = pair(`${actual.metric}:${name}`, group, candidates, 'difference', macro || role === 'consensus');
+      if (packet && comparison.status === 'calculated' && (role === 'consensus' || macro)) {
+        const currentDates = sourceDates(group, packet), comparisonDates = sourceDates(candidates, packet);
+        if (!currentDates.length || !comparisonDates.length || comparisonDates.at(-1)! >= currentDates[0]) {
+          comparison.value = null; comparison.status = 'unavailable'; comparison.reason = role === 'consensus' ? 'consensus-not-demonstrably-prerelease' : 'vintage-order-not-established';
+        }
+      }
+      result.push(comparison);
     }
   }
   return result;
 }
-function policy(facts: Fact[]): ComputedEvidence[] {
+function policy(facts: Fact[], packet?: RetainedPacket): ComputedEvidence[] {
   const clauses = facts.filter(f => f.role === 'policy' && f.metric.startsWith('clause:'));
   const versions = [...new Set(clauses.map(f => f.period))];
   if (versions.length !== 2) return [row('policy_version_comparison', clauses, null, 'clause-diff', 'compare two source versions in supplied order', 'requires-exactly-two-versions')];
+  if (packet) {
+    const dates = versions.map(version => sourceDates(clauses.filter(f => f.period === version), packet));
+    if (dates.some(d => d.length === 0) || !(dates[0].at(-1)! < dates[1][0] || dates[1].at(-1)! < dates[0][0])) return [row('policy_version_comparison', clauses, null, 'clause-diff', 'compare source publication order', 'version-order-not-established')];
+    if (dates[0][0] > dates[1][0]) versions.reverse();
+  }
   const output: ComputedEvidence[] = [];
   for (const entity of [...new Set(clauses.map(f => f.entity))]) {
     for (const metric of [...new Set(clauses.filter(f => f.entity === entity).map(f => f.metric))]) {
@@ -95,13 +110,13 @@ function comparisons(facts: Fact[]): ComputedEvidence[] {
   }
   return result;
 }
-export function computeResearchAnalytics(skillId: ResearchSkillId, facts: Fact[]): ComputedEvidence[] {
+export function computeResearchAnalytics(skillId: ResearchSkillId, facts: Fact[], packet?: RetainedPacket): ComputedEvidence[] {
   const kind = RESEARCH_METHODS[skillId].analytics;
   let rows: ComputedEvidence[];
   if (kind === 'company') rows = company(facts);
-  else if (kind === 'earnings') rows = [...bridges(facts, false), ...company(facts)];
-  else if (kind === 'macro') rows = bridges(facts, true);
-  else if (kind === 'policy') rows = policy(facts);
+  else if (kind === 'earnings') rows = [...bridges(facts, false, packet), ...company(facts)];
+  else if (kind === 'macro') rows = bridges(facts, true, packet);
+  else if (kind === 'policy') rows = policy(facts, packet);
   else if (kind === 'event') rows = facts.filter(f => f.role === 'event').sort((a, b) => a.period < b.period ? -1 : a.period > b.period ? 1 : a.id < b.id ? -1 : 1).map(f => row(`chronology:${f.metric}`, [f], f.value, f.unit, 'sort dated supplied event facts; causality not established'));
   else if (kind === 'industry') rows = comparisons(facts);
   else rows = [...comparisons(facts), ...[...new Set(facts.map(f => f.entity))].sort().map(entity => {
