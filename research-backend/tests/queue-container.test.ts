@@ -1,6 +1,6 @@
 // RM-3A：真实镜像 + 真实卷的容器重启证明。
 //
-// 前面的用例都在裸 Node 进程里跑；这一条跑**生产镜像本身**，用**命名卷**做持久化，
+// 前面的用例都在裸 Node 进程里跑；这一条以 NODE_ENV=test 跑**生产镜像本身**，用**命名卷**做持久化，
 // 在任务正在跑的时候 `docker restart`，然后证明任务被恢复重投，而不是被判失败。
 //
 // 需要 docker，因此默认跳过；由 CI 的 docker-build job（镜像已构建）与本地取证时开启：
@@ -106,6 +106,8 @@ describe.skipIf(!ENABLED)("RM-3A 容器重启：真实镜像、真实卷、任�
     await sh("docker", [
       "run", "-d", "--name", NAME, "-p", `${PORT}:8990`, "--network", NETWORK,
       "--add-host", `api.tavily.com:${blackholeIp}`,
+      // Same image/entrypoint; local blackhole providers require explicit non-production mode.
+      "-e", "NODE_ENV=test",
       "-e", `BACKEND_API_KEY=${API_KEY}`,
       "-e", "PRIMARY_PROVIDER=openai-compat", "-e", "PRIMARY_API_KEY=rm3a-fixture-not-a-real-key",
       "-e", `PRIMARY_BASE_URL=http://${BLACKHOLE}:8080`,
