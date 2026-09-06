@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FinanceNavigation } from "@/components/FinanceNavigation";
 import { redirect } from "next/navigation";
 import { listModels } from "@/lib/engine/registry";
 import { isAuthenticated, sessionUser } from "@/lib/auth-server";
@@ -181,6 +182,7 @@ export default async function PortalHome() {
             </span>
           </div>
         </div>
+      <FinanceNavigation />
       </main>
 
       <footer style={{ borderTop: "1px solid var(--border)", color: "var(--soft)", fontSize: 12 }}>

@@ -1,0 +1,215 @@
+{
+  "observedAt": "2026-09-05T14:42:40.245Z",
+  "origin": "https://osbornmodel.com",
+  "pages": [
+    {
+      "skillId": "equity.auditable-valuation-workbench",
+      "path": "/valuation-workbench",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "721284be4462f60ed48875f4dba91507ff9b9daab24090fc1fd8d3b6ab1c602d"
+    },
+    {
+      "skillId": "investment.buffett-system-flow",
+      "path": "/playground/buffett-system-flow",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "ed42f4867ef53427b1fc0e30172d4b415663cdffe262c114bbf071fd02eecc94"
+    },
+    {
+      "skillId": "equity.cxmt-double-band",
+      "path": "/models/cxmt-double-band",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "5442a1d8d457cde4d962064eba9e3907de2308ab3b374b6debbfe9bccd94c037"
+    },
+    {
+      "skillId": "re.mixeduse-dev-underwriting",
+      "path": "/models/msm",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "b80533362ea605fc0db19998a72e34589fd81b25eebab28b603026f43ac0e0e8"
+    },
+    {
+      "skillId": "re.income-hold-underwriting",
+      "path": "/models/income-hold",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "bc7667a142b6bc6caa716ef0bfd4d0ca5282882be7288d124bea8da2c33fc174"
+    },
+    {
+      "skillId": "re.logistics-dev-underwriting",
+      "path": "/models/logistics-dev-core",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "cfaf0a1f9c7f707b0664a34c4b44b6045c36fc57d61264e3797abddea9d9e6f6"
+    },
+    {
+      "skillId": "re.datacenter-idc-underwriting",
+      "path": "/models/dc-idc",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "00cce92b475536c5aa4018788243846e9e66aad2a558a4eb5d81cd7daa3d4f41"
+    },
+    {
+      "skillId": "equity.blth-dcf",
+      "path": "/models/blth-dcf",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "d63b7485d4e0a5e19d06864ca582a181feb7113a363fbcc3b238593d010328b7"
+    },
+    {
+      "skillId": "equity.valuation-model-core",
+      "path": "/models/valuation-model-core",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "27619496ab196aeca8cf5040a9a5034c024e452426cba04842817cc7b6a9641c"
+    },
+    {
+      "skillId": "equity.generic-dcf",
+      "path": "/dcf",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "3aa452fc3ecc8e1020dea873ec52fc14f47f1526dbebb290f495e0bfda442aef"
+    },
+    {
+      "skillId": "research.company-diligence",
+      "path": "/diligence",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "f08c62fe568833b190a5332f50f7aa0ab814334ec3fb8b62de889f55169638b7"
+    },
+    {
+      "skillId": "research.ic-memo",
+      "path": "/research/ic-memo",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "8f547ebd62388f500ad97c8aba8a637af9429aa9ae22280fda57c85eaa80403a"
+    },
+    {
+      "skillId": "research.industry-chain-diligence",
+      "path": "/research/industry-chain",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "8db3643ce1ab899e1617cb9dab989625a923d91e19458b5b2bc20af05919cf17"
+    },
+    {
+      "skillId": "research.investor-lp-tracking",
+      "path": "/research/investor-tracking",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "183c62ce98fcb4981a7c2cf943b24e709f01b84b4963a6a0c4dc07582c36157e"
+    },
+    {
+      "skillId": "research.ma-scan",
+      "path": "/research/ma-scan",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "0ea213d8f059d0283cab3329e2a939668a73babf02bf95a33eb3fbe93aa9edba"
+    },
+    {
+      "skillId": "research.pe-portfolio",
+      "path": "/research/pe-portfolio",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "01d31004d70d3f1bcefe85e9c18d174a3e22ac643b5ae02e7b16c8a552da33ae"
+    },
+    {
+      "skillId": "deck.project-pitch",
+      "path": "/pitch",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "99dd8b7b6f90bb9406d680e4f9887e68302ae9b1a69acf3035b9ae4f4b66b143"
+    },
+    {
+      "skillId": "dashboard.market-tracking",
+      "path": "/dashboard/market",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "c0066cdbba6bd69bff71ab8cdf10d2ac1a4224812e2dadcfb1cccc1ff128300b"
+    },
+    {
+      "skillId": "dashboard.asset-operations",
+      "path": "/dashboard/operations",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "11ac582a4242bc4d578e6f2019df559988f00c14ad37292a94129b72d17b345b"
+    },
+    {
+      "skillId": "signals.group-effect-ledger",
+      "path": "/signals/group-effect",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "3e14fd32504f05e0f8d8b753c683f8597246b5114de71025560170d5282adf64"
+    },
+    {
+      "skillId": "ecommerce.review-analyzer",
+      "path": "/review-analyzer",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "f7a89d035622d893f2bdb8d30b74b8ea05d0342f67f63ce812298ac2dd17c7be"
+    },
+    {
+      "skillId": "content.article-quality-analyzer",
+      "path": "/article-quality",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "23e1ddec5f42ac380f5d1f00595c093584deab5c2683a3bbfcb4ee0f5d294a83"
+    },
+    {
+      "skillId": "re.dc-platform-model",
+      "path": "/dc-platform",
+      "status": 200,
+      "passed": true,
+      "bodySha256": "2cbf435c40e18f70ea1f3855f1164a4e5763b19453e27d54f227691cbe9d4c83"
+    }
+  ],
+  "actions": [
+    {
+      "label": "skills:23-cards-and-runtime-labels",
+      "passed": true
+    },
+    {
+      "label": "article-quality:sample-analysis-and-short-text-rejection",
+      "passed": true
+    },
+    {
+      "label": "/dashboard/market:recompute-and-browser-persistence",
+      "passed": true
+    },
+    {
+      "label": "/dashboard/operations:recompute-and-browser-persistence",
+      "passed": true
+    },
+    {
+      "label": "dc-platform:input-changes-valuation",
+      "passed": true
+    },
+    {
+      "label": "group-effect:synthetic-record-produces-ledger",
+      "passed": true
+    },
+    {
+      "label": "skills:layout-320",
+      "passed": true
+    },
+    {
+      "label": "skills:layout-768",
+      "passed": true
+    },
+    {
+      "label": "skills:layout-1024",
+      "passed": true
+    },
+    {
+      "label": "skills:layout-1440",
+      "passed": true
+    }
+  ],
+  "blockedHosts": [],
+  "hosts": [
+    "osbornmodel.com"
+  ],
+  "pageErrors": [],
+  "failedApiResponses": []
+}

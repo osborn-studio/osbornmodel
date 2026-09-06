@@ -44,6 +44,7 @@ export class CninfoProvider implements SearchProvider {
     }).toString();
     const res = await this.fetchFn(BASE, {
       method: "POST",
+      redirect: "error",
       headers: { "User-Agent": "Mozilla/5.0", "Content-Type": "application/x-www-form-urlencoded" },
       body,
       signal: AbortSignal.timeout(30_000),

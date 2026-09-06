@@ -1,0 +1,21 @@
+{
+  "fixture_scope": "Illustrative deterministic precedent transactions; no live company, target valuation, recommendation, or trade.",
+  "currency": "USDm",
+  "deals": [
+    { "deal_id": "deal-a", "target_name": "Target A", "classification": "comparable", "exclusion_reason": null, "announcement_date": "2025-01-10", "signing_date": "2025-01-10", "closing_date": "2025-05-20", "currency": "USDm", "control_acquired_percent": 100, "equity_consideration": 500, "assumed_debt": 50, "cash_acquired": 20, "target_revenue_ltm": 200, "target_ebitda_ltm": 40, "unaffected_share_price": 8, "offer_share_price": 10, "official_source_document_ids": ["deal-a-agreement", "deal-a-announcement"] },
+    { "deal_id": "deal-b", "target_name": "Target B", "classification": "comparable", "exclusion_reason": null, "announcement_date": "2025-03-01", "signing_date": "2025-03-02", "closing_date": "2025-07-15", "currency": "USDm", "control_acquired_percent": 80, "equity_consideration": 300, "assumed_debt": 20, "cash_acquired": 10, "target_revenue_ltm": 150, "target_ebitda_ltm": 30, "unaffected_share_price": 12, "offer_share_price": 15, "official_source_document_ids": ["deal-b-agreement", "deal-b-announcement"] },
+    { "deal_id": "deal-c", "target_name": "Target C", "classification": "comparable", "exclusion_reason": null, "announcement_date": "2025-06-12", "signing_date": "2025-06-14", "closing_date": "2025-11-30", "currency": "USDm", "control_acquired_percent": 90, "equity_consideration": 420, "assumed_debt": 35, "cash_acquired": 15, "target_revenue_ltm": 180, "target_ebitda_ltm": 36, "unaffected_share_price": 9, "offer_share_price": 11.25, "official_source_document_ids": ["deal-c-agreement", "deal-c-announcement"] },
+    { "deal_id": "deal-x", "target_name": "Target X", "classification": "ambiguous", "exclusion_reason": "Consideration structure was not disclosed clearly.", "announcement_date": "2025-04-01", "currency": "USDm", "official_source_document_ids": ["deal-x-announcement"] },
+    { "deal_id": "deal-y", "target_name": "Target Y", "classification": "incomplete", "exclusion_reason": "Closing and control terms were not available in the official fixture.", "announcement_date": "2025-08-01", "currency": "USDm", "official_source_document_ids": ["deal-y-announcement"] }
+  ],
+  "sources": [
+    { "id": "deal-a-agreement", "title": "Deal A synthetic merger agreement", "url": "https://example.com/fixtures/deal-a-agreement", "as_of": "2025-01-10", "notes": "Illustrative consideration, control, and closing terms." },
+    { "id": "deal-a-announcement", "title": "Deal A synthetic official announcement", "url": "https://example.com/fixtures/deal-a-announcement", "as_of": "2025-01-10", "notes": "Illustrative announcement and unaffected-price terms." },
+    { "id": "deal-b-agreement", "title": "Deal B synthetic merger agreement", "url": "https://example.com/fixtures/deal-b-agreement", "as_of": "2025-03-02", "notes": "Illustrative consideration, control, and closing terms." },
+    { "id": "deal-b-announcement", "title": "Deal B synthetic official announcement", "url": "https://example.com/fixtures/deal-b-announcement", "as_of": "2025-03-01", "notes": "Illustrative announcement and unaffected-price terms." },
+    { "id": "deal-c-agreement", "title": "Deal C synthetic merger agreement", "url": "https://example.com/fixtures/deal-c-agreement", "as_of": "2025-06-14", "notes": "Illustrative consideration, control, and closing terms." },
+    { "id": "deal-c-announcement", "title": "Deal C synthetic official announcement", "url": "https://example.com/fixtures/deal-c-announcement", "as_of": "2025-06-12", "notes": "Illustrative announcement and unaffected-price terms." },
+    { "id": "deal-x-announcement", "title": "Deal X synthetic official announcement", "url": "https://example.com/fixtures/deal-x-announcement", "as_of": "2025-04-01", "notes": "Illustrative ambiguous-deal evidence." },
+    { "id": "deal-y-announcement", "title": "Deal Y synthetic official announcement", "url": "https://example.com/fixtures/deal-y-announcement", "as_of": "2025-08-01", "notes": "Illustrative incomplete-deal evidence." }
+  ]
+}

@@ -36,6 +36,7 @@ export const DOMAIN_LABEL: Record<string, string> = {
   signals: "股票信号 / 台账",
   ecommerce: "电商 / 客户之声",
   content: "内容质量 / 写作",
+  investment: "投资工作流",
 };
 
 // Restrained accents that sit inside the portal's navy/gold system.
@@ -48,4 +49,5 @@ export const DOMAIN_ACCENT: Record<string, string> = {
   signals: "#b03a5b",
   ecommerce: "#8b5e34",
   content: "#5d5380",
+  investment: "#1f7a4d",
 };

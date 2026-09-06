@@ -62,7 +62,7 @@ function storeError(operation: string, error: PostgresError): BuffettStoreError 
   if (code === "23505" || message.includes("IDEMPOTENCY_CONFLICT")) {
     return new BuffettStoreError("IDEMPOTENCY_CONFLICT", message || operation);
   }
-  if (code === "40001" || message.includes("WORKFLOW_REVISION_CONFLICT")) {
+  if (code === "40001" || code === "PT409" || message.includes("WORKFLOW_REVISION_CONFLICT")) {
     return new BuffettStoreError("REVISION_CONFLICT", message || operation);
   }
   if (code === "P0002" || message.includes("WORKFLOW_RUN_NOT_FOUND")) {

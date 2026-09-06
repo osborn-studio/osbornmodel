@@ -35,6 +35,12 @@ const config = [
     // baseline down file by file.
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
+    },
+  },
+  {
+    // Match Next's React plugin scope; CommonJS build helpers do not register it.
+    files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
+    rules: {
       "react-hooks/set-state-in-effect": "warn",
     },
   },

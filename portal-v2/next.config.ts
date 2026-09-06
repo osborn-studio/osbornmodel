@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 import path from "path";
+import { researchBackendOrigin } from "./lib/backend-origin";
+
+// Fail the cloud build before an accidental tunnel configuration reaches users.
+if (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV) researchBackendOrigin();
 
 const nextConfig: NextConfig = {
   // Playwright and local operator checks use 127.0.0.1 while Next may advertise

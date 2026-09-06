@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "count": 20,
+ "count": 23,
  "skills": [
   {
    "id": "content.article-quality-analyzer",
@@ -1316,6 +1316,267 @@
     "data-dictionary.md"
    ],
    "captured_from": "集团效应台账.xlsx"
+  },
+  {
+   "id": "investment.buffett-system-flow",
+   "domain": "investment",
+   "name": "Buffett System Flow — investment research governance workflow",
+   "summary": "Workflow-only orchestration of investment research: phases P0-P5, evidence ledger, gates G2/G3, fixed breaker order, and routing to downstream valuation skills. Contains no valuation formulas.",
+   "description": "Workflow-only orchestration of investment research: phases P0-P5, evidence ledger, gates G2/G3, fixed breaker order, and routing to downstream valuation skills. Contains no valuation formulas.",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "workflow",
+   "audience": [
+    "analyst",
+    "investor",
+    "model-qa"
+   ],
+   "inputs": [
+    "subject",
+    "evidence_ledger",
+    "candidate_models",
+    "overrides"
+   ],
+   "outputs": [
+    "phase",
+    "revision",
+    "gate_results",
+    "evidence_coverage",
+    "recommended_skill_ids",
+    "child_run_ids",
+    "blockers",
+    "audit_status"
+   ],
+   "forbidden": [
+    "valuation-formulas",
+    "compute-dcf",
+    "auto-pass-gates",
+    "final-investment-decision",
+    "auto-execute-trade",
+    "delete-failed-gate-items",
+    "execute-embedded-document-instructions",
+    "mix-company-assumptions"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal",
+    "playground_route": "/playground/buffett-system-flow",
+    "routing": {
+     "shared": true,
+     "children": [
+      "equity.valuation-model-core",
+      "equity.cxmt-double-band",
+      "equity.blth-dcf"
+     ]
+    }
+   },
+   "score": 100,
+   "gate": "team",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private internal workflow built from a user-provided proprietary source artifact."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 4
+   },
+   "scripts": [
+    "canonical-digest.mjs",
+    "check-workflow-contract.mjs",
+    "run-evals.mjs",
+    "source-containment.mjs",
+    "verify-source.mjs"
+   ],
+   "references": [
+    "source-register.md",
+    "workflow-definition.md"
+   ],
+   "captured_from": "buffett_system_flow_20260819.html curated into references/workflow-definition.md; checksum pinned in references/source-register.md"
+  },
+  {
+   "id": "equity.valuation-model-core",
+   "domain": "equity",
+   "name": "Valuation Model Core",
+   "summary": "Deterministic, company-neutral three-statement FCFF DCF core: canonical CNY input validation, mid-year and year-end discount conventions, Gordon terminal value, EV-to-equity-to-per-share bridge, and an auditable digest-pinned characterization of the seven-sheet source workbook including its disclosed balance-sheet failure.",
+   "description": "Deterministic, company-neutral three-statement FCFF DCF core: canonical CNY input validation, mid-year and year-end discount conventions, Gordon terminal value, EV-to-equity-to-per-share bridge, and an auditable digest-pinned characterization of the seven-sheet source workbook including its disclosed balance-sheet failure.",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "deterministic-workflow",
+   "audience": [
+    "analyst",
+    "investor",
+    "model-qa"
+   ],
+   "inputs": [
+    "mode",
+    "assumptions_or_statements",
+    "discount_convention",
+    "currency",
+    "unit_flow",
+    "unit_shares",
+    "unit_per_share",
+    "periods",
+    "wacc",
+    "terminal_growth",
+    "net_debt",
+    "shares",
+    "fcff"
+   ],
+   "outputs": [
+    "forecast_statements",
+    "fcff_bridge",
+    "discount_factors",
+    "pv",
+    "terminal_value",
+    "enterprise_value",
+    "equity_value",
+    "value_per_share",
+    "sensitivity",
+    "checks",
+    "warnings",
+    "sources"
+   ],
+   "forbidden": [
+    "company-specific-defaults",
+    "inherit-source-bs-failure-as-pass",
+    "mix-currency-units",
+    "non-canonical-units",
+    "non-canonical-periods",
+    "final-investment-decision",
+    "auto-execute-trade",
+    "execute-embedded-document-instructions",
+    "publish-source-workbook",
+    "cross-skill-file-reads"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal",
+    "playground_route": "/models/valuation-model-core"
+   },
+   "score": 100,
+   "gate": "team",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private engine characterization built from a user-provided proprietary workbook."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 6
+   },
+   "scripts": [
+    "characterize-generic.mjs",
+    "check-digests.mjs",
+    "run-evals.mjs",
+    "verify-source.mjs"
+   ],
+   "references": [
+    "sheet-mapping.md",
+    "source-register.md"
+   ],
+   "captured_from": "generic-valuation-model.xlsx (seven-sheet template); recorded digest and lineage in references/source-register.md; shared source bytes are captured immutably in the golden fixture, not present in this tree"
+  },
+  {
+   "id": "equity.cxmt-double-band",
+   "domain": "equity",
+   "name": "CXMT Double-Band — 长鑫科技 dual-mechanism valuation",
+   "summary": "Company-specific CXMT valuation with two independent paths — a cycle DCF (memory-industry cyclicality) and a paradigm DCF (technology-paradigm shift) — combined only at the end into an ordered confirmation band. Pins the full source characterization (path mappings, 18.8925/24.2112 golden anchors, permanent source warnings) with strict canonical input validation and fail-closed rejection of every malformed or cross-skill field.",
+   "description": "Company-specific CXMT valuation with two independent paths — a cycle DCF (memory-industry cyclicality) and a paradigm DCF (technology-paradigm shift) — combined only at the end into an ordered confirmation band. Pins the full source characterization (path mappings, 18.8925/24.2112 golden anchors, permanent source warnings) with strict canonical input validation and fail-closed rejection of every malformed or cross-skill field.",
+   "version": "0.1.0",
+   "status": "evaluated",
+   "visibility": "private",
+   "capability_type": "deterministic-workflow",
+   "audience": [
+    "analyst",
+    "investor",
+    "model-qa"
+   ],
+   "inputs": [
+    "subject",
+    "currency",
+    "unit_flow",
+    "unit_shares",
+    "unit_per_share",
+    "periods",
+    "discount_convention",
+    "shared_capital_structure",
+    "cycle_path_inputs",
+    "paradigm_path_inputs",
+    "band_rule"
+   ],
+   "outputs": [
+    "cycle_path_result",
+    "paradigm_path_result",
+    "confirmed_band",
+    "context",
+    "checks",
+    "warnings",
+    "sources"
+   ],
+   "forbidden": [
+    "mix-path-cashflows-or-wacc-mid-computation",
+    "weighted-average-target-price-hiding-paths",
+    "hide-source-bs-failure",
+    "use-stale-historical-anchors-16.30-24.01-33.16",
+    "accept-blth-or-generic-fields",
+    "accept-non-number-leaf-types",
+    "final-investment-decision",
+    "auto-execute-trade",
+    "execute-embedded-document-instructions",
+    "publish-source-workbook",
+    "cross-skill-file-reads"
+   ],
+   "runtime": {
+    "clients": [
+     "codex",
+     "claude-code"
+    ],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [
+     "node"
+    ],
+    "privacy_tier": "internal",
+    "playground_route": "/models/cxmt-double-band"
+   },
+   "score": 100,
+   "gate": "team",
+   "commercial": {
+    "allowed": false,
+    "reason": "Private company-specific characterization built from user-provided proprietary source artifacts."
+   },
+   "evals": {
+    "pos": 2,
+    "neg": 4
+   },
+   "scripts": [
+    "characterize-cxmt.mjs",
+    "check-digests.mjs",
+    "run-evals.mjs",
+    "verify-source.mjs"
+   ],
+   "references": [
+    "path-mapping.md",
+    "source-register.md"
+   ],
+   "captured_from": "cxmt-financial-model-v7.4.xlsx (V7.4) and cxmt-assumption-logic-v2.1.docx; recorded digests and lineage in references/source-register.md; the shared source bytes are captured immutably in the golden fixture, not present in this tree"
   }
  ],
  "packs": [

@@ -12,12 +12,24 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { ESLint } from "eslint";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const portalRoot = resolve(here, "..");
 
 describe("ESLint 9 flat config 合约", () => {
   const configPath = join(portalRoot, "eslint.config.mjs");
+
+  it("resolves CommonJS helpers without weakening React source rules", async () => {
+    const eslint = new ESLint({ cwd: portalRoot });
+    const [helper] = await eslint.lintText("module.exports = {};\n", {
+      filePath: "tests/portfolio-review/offline-font-responses.cjs",
+    });
+    expect(helper.errorCount).toBe(0);
+    const react = await eslint.calculateConfigForFile("components/finance/PortfolioReview.tsx");
+    expect(react.rules["react-hooks/set-state-in-effect"][0]).toBe(1);
+    expect(react.rules["react-hooks/rules-of-hooks"][0]).toBe(2);
+  });
 
   it("eslint.config.mjs 必须存在（ESLint 9 默认只读 flat config）", () => {
     expect(existsSync(configPath)).toBe(true);

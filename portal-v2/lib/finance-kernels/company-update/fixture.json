@@ -1,0 +1,10 @@
+{
+  "version_id": "synthetic-update-v1",
+  "as_of": "2026-09-02",
+  "revenue": 125,
+  "source": {
+    "id": "synthetic-update-fixture",
+    "title": "Synthetic revision; no real company facts",
+    "locator": "Bundled company-update/fixture.json /revenue"
+  }
+}

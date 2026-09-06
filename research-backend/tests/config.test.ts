@@ -27,14 +27,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...base, RESEARCH_STORAGE_BACKEND: "postgres" })).toThrow(/RESEARCH_DATABASE_URL/);
     expect(() => loadConfig({
       BACKEND_API_KEY: "k", NODE_ENV: "production",
-      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@example.invalid/postgres",
+      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres",
       PRIMARY_PROVIDER: "openai-compat", PRIMARY_API_KEY: "p",
       VERIFIER_PROVIDER: "openai-compat", VERIFIER_API_KEY: "v",
       SEARCH_PROVIDER: "tavily", SEARCH_API_KEY: "s",
     })).toThrow(/RESEARCH_DATABASE_CA_PATH/);
     const configured = loadConfig({
       BACKEND_API_KEY: "k", NODE_ENV: "production",
-      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@example.invalid/postgres",
+      RESEARCH_STORAGE_BACKEND: "postgres", RESEARCH_DATABASE_URL: "postgresql://runtime@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres",
       RESEARCH_DATABASE_CA_PATH: "/run/secrets/prod-ca-2021.crt", RESEARCH_DATABASE_POOL_MAX: "8",
       PRIMARY_PROVIDER: "openai-compat", PRIMARY_API_KEY: "p",
       VERIFIER_PROVIDER: "openai-compat", VERIFIER_API_KEY: "v",

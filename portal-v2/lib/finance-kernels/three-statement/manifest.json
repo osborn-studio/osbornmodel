@@ -1,0 +1,11 @@
+{
+  "sourceCommit": "49c72dd654204251a38de06cdd85e84dde2b287d",
+  "digest": "sha256:e86d76204402486c4646e36c4d977fdab3a303e553e397406c5f34dbe9834c70",
+  "files": [
+    "upstream.ts",
+    "index.ts",
+    "runtime.ts",
+    "fixture.json",
+    "LICENSE"
+  ]
+}

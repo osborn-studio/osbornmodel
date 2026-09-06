@@ -1,3 +1,4 @@
+import { authorizeFinanceRun } from './finance-access';
 import "server-only";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SupabaseRunStore } from "./supabase-store";
@@ -43,4 +44,24 @@ export async function consumeRunRateLimit(userId: string, action: RunRateAction)
   });
   if (error || typeof data !== "boolean") throw new Error("run rate limit unavailable");
   return data;
+}
+
+/** Read authorization uses owner RLS; only the server may append trusted events. */
+export async function serverTrialEventStore(): Promise<import("./trial-events").TrialEventStore> {
+  const history = await serverOwnerRunHistory();
+  return {
+    async getOwn(userId, runId) {
+      const run = await history.getOwn(userId, runId);
+      if (run) await authorizeFinanceRun(run, userId, (owner, id) => history.getOwn(owner, id));
+      return run;
+    },
+    getBaselineOwn: (userId, runId) => history.getOwn(userId, runId),
+    async append(event) {
+      const { error } = await supabaseAdmin().from("trial_run_events").insert({
+        id: event.eventId, run_id: event.runId, user_id: event.actorId,
+        kind: event.payload.kind, payload: event.payload, created_at: event.occurredAt,
+      });
+      if (error) throw new Error("TRIAL_EVENT_WRITE_FAILED");
+    },
+  };
 }

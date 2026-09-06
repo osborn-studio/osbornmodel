@@ -29,7 +29,7 @@ import type {
   StoredBuffettWorkflowRun,
 } from "@/lib/workflows/buffett-system-flow/store";
 import { BuffettStoreError } from "@/lib/workflows/buffett-system-flow/store";
-import { handleBuffettCreate } from "@/app/api/workflows/buffett-system-flow/runs/route";
+import { handleBuffettCreate } from "@/app/api/workflows/buffett-system-flow/runs/_handlers";
 
 const USER = { id: "33333333-3333-4333-8333-333333333333", tier: "free", role: "owner", status: "active" } as const;
 const CANDIDATE_A = "0b6b7c66-9c86-4c66-a4a6-1e2a3d0000aa";

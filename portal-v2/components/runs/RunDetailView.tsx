@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RunActions } from "./RunActions";
 import { useEffect, useState } from "react";
 import type { RunDetail } from "@/lib/runs/history";
 
@@ -13,7 +14,7 @@ function Evidence({ title, value }: { title: string; value: unknown }) {
   );
 }
 
-export function RunDetailView({ runId, admin, replayEnabled }: { runId: string; admin: boolean; replayEnabled: boolean }) {
+export function RunDetailView({ runId, admin, replayEnabled, eventsEnabled = false }: { runId: string; admin: boolean; replayEnabled: boolean; eventsEnabled?: boolean }) {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState("");
   const [replaying, setReplaying] = useState(false);
@@ -81,6 +82,7 @@ export function RunDetailView({ runId, admin, replayEnabled }: { runId: string; 
         {replayRunId && <p className="mt-3 text-[12px] text-[var(--positive)]">重放证据已保存：<Link className="font-semibold underline" href={`/history/runs/${replayRunId}`}>查看新运行</Link></p>}
       </section>
 
+      {!admin && eventsEnabled && <RunActions runId={run.id} canExport={run.status === "succeeded"} />}
       <Evidence title="提交输入" value={run.submittedInput} />
       <Evidence title="有效输入与默认值" value={{ effectiveInput: run.effectiveInput, defaultsApplied: run.defaultsApplied }} />
       <Evidence title="输出结果" value={run.result} />

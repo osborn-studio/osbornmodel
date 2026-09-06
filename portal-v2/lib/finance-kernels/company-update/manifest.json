@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "49c72dd654204251a38de06cdd85e84dde2b287d",
+  "digest": "sha256:d335da87f5675bb22f3ce4528f22a0a8e512d57eefaa595eb5333d065b81a12c",
+  "files": [
+    "upstream.ts",
+    "index.ts",
+    "runtime.ts",
+    "routes.ts",
+    "fixture.json",
+    "LICENSE"
+  ],
+  "versions": {
+    "research.company-update": "1.0.0"
+  },
+  "upstreamExtractionHash": "7a7f8e708251df69d62ab6c0fa2487d68b2712e351f857179f27c79f632e3a99"
+}

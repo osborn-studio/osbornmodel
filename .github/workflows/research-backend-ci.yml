@@ -116,9 +116,9 @@ jobs:
           test "$USER_CFG" = "node" || { echo "::error::image must run as node, got '$USER_CFG'"; exit 1; }
           docker inspect -f '{{json .Config.Entrypoint}}' research-backend-ci:${{ github.sha }} | grep -q docker-entrypoint.sh
 
-      # RM-2 Task 4: persistent-volume contract. Start the production image with
-      # FIXTURE secrets only + a named volume on /var/lib/osbornmodel, prove
-      # /health + /ready (incl. bridgeExpired:false), write a fixture job through
+      # RM-2 Task 4: persistent-volume contract. Start the production image in
+      # explicit test mode with FIXTURE credentials + a named volume on
+      # /var/lib/osbornmodel, prove /health + /ready (incl. bridgeExpired:false), write a fixture job through
       # the API, gracefully stop (SIGTERM must exit 0 within the grace period),
       # restart on the SAME volume, and prove the fixture database persisted.
       - name: Container run — volume persistence across restart
@@ -126,15 +126,17 @@ jobs:
           set -euo pipefail
           IMG=research-backend-ci:${{ github.sha }}
           docker volume create rb-ci-data
-          # Providers must be NON-mock: the image runs NODE_ENV=production, where
-          # src/provider-guard.ts refuses mock/absent providers (exit 78) so a
-          # misconfigured deployment can never come up green serving fake research.
-          # These are fixture values only — no real credential. The LLM base URLs
-          # point at a closed loopback port so the fixture job fails fast with no
-          # egress; the job ROW (which is what the volume contract asserts) is
-          # written at enqueue time and persists regardless of job outcome.
+          # NODE_ENV=test explicitly overrides the image's production default:
+          # production correctly refuses these closed loopback provider endpoints.
+          # Keep real provider implementations with fixture credentials only.
+          # Search runs before the LLM, so pin Tavily to loopback too: no provider
+          # request leaves the container. The job ROW is written at enqueue time
+          # and persists regardless of the closed-endpoint failure.
+          # The same image/entrypoint still runs the ABI gate and graceful shutdown;
+          # separate production-refusal tests retain NODE_ENV=production.
           start_container() {
             docker run -d --name rb-ci -p 18990:8990 \
+              -e NODE_ENV=test --add-host api.tavily.com:127.0.0.1 \
               -e BACKEND_API_KEY=ci-fixture-key \
               -e PRIMARY_PROVIDER=openai-compat -e PRIMARY_API_KEY=ci-fixture-not-a-real-key \
               -e PRIMARY_BASE_URL=http://127.0.0.1:9 \
@@ -177,8 +179,9 @@ jobs:
           docker volume rm rb-ci-data
 
       # RM-3A (ADR-RM-005 option C): durable-queue restart contract, proven on the
-      # REAL production image with a REAL named volume. A job is started, verified to
-      # be in-flight (leased) while hanging on an unroutable provider, the container is
+      # REAL production image in explicit test mode with a REAL named volume.
+      # Local blackhole endpoints are intentionally invalid in production. A job is
+      # started, verified to be in-flight (leased) while hanging on the local provider, the container is
       # deliberately restarted mid-job, and the job must be RE-CLAIMED rather than
       # hard-failed. Before RM-3A the boot path called failInterrupted(), which wrote
       # "服务重启，任务中断，请重新提交" onto every queued/running job — one deploy

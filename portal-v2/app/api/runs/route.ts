@@ -1,3 +1,5 @@
+import { authorizeFinanceRun } from '@/lib/runs/finance-access';
+import { financeSkillForRun } from '@/lib/runs/finance-integrity';
 import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { encodeRunCursor } from "@/lib/runs/history-store";
@@ -41,8 +43,25 @@ export async function GET(request: NextRequest) {
     const nextCursor = items.length > query.limit && page.length > 0
       ? encodeRunCursor(page[page.length - 1])
       : null;
+    const visiblePage = [];
+    for (const item of page) {
+      const skill = financeSkillForRun(item);
+      if (!skill) { visiblePage.push(item); continue; }
+      if (item.userId !== user.id) continue;
+      const history = await serverOwnerRunHistory();
+      const detail = await history.getOwn(user.id, item.id);
+      if (!detail) continue;
+      try {
+        await authorizeFinanceRun(detail, user.id, (owner, id) => history.getOwn(owner, id));
+      } catch (error) {
+        const denied = accessErrorResponse(error);
+        if (denied?.status === 403 || (error instanceof Error && 'status' in error && error.status === 503)) continue;
+        throw error;
+      }
+      visiblePage.push({ ...item, resultDisplaySummary: detail.resultDisplaySummary });
+    }
     return Response.json(
-      { schemaVersion: "1.0.0", items: page, nextCursor, scope: user.role === "admin" ? "all" : "self" },
+      { schemaVersion: "1.0.0", items: visiblePage, nextCursor, scope: user.role === "admin" ? "all" : "self" },
       { headers: privateHeaders(id) },
     );
   } catch (error) {

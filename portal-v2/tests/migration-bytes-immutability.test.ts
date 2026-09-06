@@ -10,8 +10,10 @@ import { resolve } from "node:path";
 
 const migrationsDir = resolve(__dirname, "../supabase/migrations");
 
-/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。恰好 13 个条目。 */
+/** fa1c97d 定稿字节的 SHA-256（raw bytes，无归一化）。后续定稿迁移逐项追加，恰好 26 个条目。 */
 const FROZEN_HASHES: Record<string, string> = {
+  "0026_finance_company_update.sql": "26a38f81ca9218cf09e7d42226c09d29d492268d90b3980715d17c9cba18b3cf",
+  "0025_finance_portfolio_review.sql": "d3f3dd5577e1ce1c8b2da17093a54b114f3aad3b810d088c37a9aa990e881a76",
   "0001_identity_access.sql": "e4ac44ba6bc05099ffd4d71bb8d0c39be7d39ae3af49f8166ee41390aaa413ad",
   "0002_seed_entitlements.sql": "a8eda10c38ea29767dd9d1d8de182de66e744cfa7d3b301292a4bd0c1e45481d",
   "0003_signup_trigger.sql": "dbe1a45591fe11700a8dc542953c430172007ac0420b2b9251ea4d71d2efdc48",
@@ -35,6 +37,14 @@ const FROZEN_HASHES: Record<string, string> = {
   "0016_buffett_model_run_handoff.sql": "3f86d2198cf77c1d27f745798af7470e7cc392d0decfae10bd565160f6ec33ca",
   // 成员活动审计：只存身份、路径、粗粒度资源与时间，不存输入内容或浏览器指纹。
   "0017_usage_events.sql": "d6f2e132c1362bba38966e0be9fb05bd42fb503bbaf50353d1bf7da40f1b4399",
+  // 0018 仅修复 live PostgreSQL 42702；此前 17 个哈希逐字保留。
+  "0018_buffett_transition_conflict_target.sql": "a58c435cf7a5379f5e8f34089db52ad9c6353c19516c34a66c51686dcccbef7f",
+  "0019_buffett_permanent_revision_conflict.sql": "d0ecaadbb71bbc98aa4ed72c79b9256e3960d4cd093795ea6fc632ed2f08c7c3",
+  "0020_trial_run_events.sql": "225c7022dfdea9871a470239b3369e0584cf1d89e6f198f47fdeb15f14d3f525",
+  "0021_finance_trading_comps.sql": "32beec5e5c59ab73ab7776034647f67927d6818e3bbabc435dd8777822ef6965",
+  "0022_finance_company_onepager.sql": "190f796d4a34abe34f67bc07232b3b07e9959ea81f89126ff68e857e12357838",
+  "0023_finance_three_statement.sql": "809eb4db6325ac70605ce15460747b39fea0e49c8f8ae5469f5b506a331586e9",
+  "0024_finance_financial_facts.sql": "06086252b2cab7f1d698dca919b380dde4b2caa3d3321952b8dcafb1eb8ba766",
 };
 
 function sha256RawBytes(path: string): string {
@@ -43,9 +53,9 @@ function sha256RawBytes(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 
-describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5fc191 基线）", () => {
-  it("基线恰好枚举 17 个迁移文件名（无缺失、无多余条目）", () => {
-    expect(Object.keys(FROZEN_HASHES)).toHaveLength(17);
+describe("迁移 0001-0026 字节级 SHA-256 不可变（历史基线保持不变）", () => {
+  it("基线恰好枚举 26 个迁移文件名（无缺失、无多余条目）", () => {
+    expect(Object.keys(FROZEN_HASHES)).toHaveLength(26);
     const names = Object.keys(FROZEN_HASHES).sort();
     expect(names.slice(0, 4).map((n) => n.slice(0, 4))).toEqual(["0001", "0002", "0003", "0004"]);
     expect(names).toEqual([
@@ -66,6 +76,15 @@ describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5f
       "0015_buffett_workflow_runs.sql",
       "0016_buffett_model_run_handoff.sql",
       "0017_usage_events.sql",
+      "0018_buffett_transition_conflict_target.sql",
+      "0019_buffett_permanent_revision_conflict.sql",
+      "0020_trial_run_events.sql",
+      "0021_finance_trading_comps.sql",
+      "0022_finance_company_onepager.sql",
+      "0023_finance_three_statement.sql",
+      "0024_finance_financial_facts.sql",
+      "0025_finance_portfolio_review.sql",
+      "0026_finance_company_update.sql",
     ]);
     // 每个基线哈希都是 64 位十六进制字面值。
     for (const hash of Object.values(FROZEN_HASHES)) {
@@ -79,10 +98,10 @@ describe("迁移 0001-0017 字节级 SHA-256 不可变（fa1c97d / aad31b1 / e5f
     expect(onDisk.filter((f) => !(f in FROZEN_HASHES))).toEqual([]);
   });
 
-  it("每个基线文件的原始字节 SHA-256 与 fa1c97d 冻结哈希完全一致", () => {
+  it("每个基线文件的原始字节 SHA-256 与其定稿冻结哈希完全一致", () => {
     for (const [name, frozen] of Object.entries(FROZEN_HASHES)) {
       const actual = sha256RawBytes(resolve(migrationsDir, name));
-      expect(actual, `${name} bytes diverged from fa1c97d`).toBe(frozen);
+      expect(actual, `${name} bytes diverged from its frozen release`).toBe(frozen);
     }
   });
 });

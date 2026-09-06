@@ -7,7 +7,10 @@
  *     均未命中 → Upsell。卡片可用性由服务端 grant 引擎逐卡片计算。
  *   * 本页不 import 任何数值公式 / Buffett 内核；旧 API 与旧组件保持原样。
  */
+import TradingComps from "@/components/valuation-workbench/TradingComps";
+import { tradingCompsEnabled } from "@/lib/playground/finance-flags";
 import Link from "next/link";
+import { FinanceNavigation } from "@/components/FinanceNavigation";
 import { redirect } from "next/navigation";
 import { pageValuationLandingAccess } from "@/lib/access/page-guard";
 import { Upsell } from "@/components/Upsell";
@@ -26,13 +29,7 @@ import {
   assertLandingCardCount,
   buildLandingCards,
 } from "@/lib/valuation-workbench/landing";
-import {
-  BLTH_DCF_SKILL_ID,
-  BUFFETT_SYSTEM_FLOW_SKILL_ID,
-  CXMT_DOUBLE_BAND_SKILL_ID,
-  VALUATION_MODEL_CORE_SKILL_ID,
-  listPlaygrounds,
-} from "@/lib/playground/registry";
+import { listPlaygrounds } from "@/lib/playground/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +131,9 @@ export default async function ValuationWorkbenchPage({
         </div>
       </section>
 
+      <FinanceNavigation only="valuation" />
+      {tradingCompsEnabled() && (access.cards["equity.trading-comps"] ? <TradingComps /> : <p>可比公司估值：未授权 · 需要 equity.trading-comps Skill grant</p>)}
+
       {/* 预警中心 */}
       <section aria-labelledby="warnings-title" style={{ marginTop: 20 }}>
         <h2 id="warnings-title" style={{ fontSize: 15, fontWeight: 600 }}>预警中心</h2>
@@ -168,11 +168,3 @@ export default async function ValuationWorkbenchPage({
     </ModelShell>
   );
 }
-
-// 引用四张卡片的 skillId 常量，防止注册表与文案键漂移（构建期校验）。
-export const LANDING_SKILL_KEYS = [
-  VALUATION_MODEL_CORE_SKILL_ID,
-  CXMT_DOUBLE_BAND_SKILL_ID,
-  BLTH_DCF_SKILL_ID,
-  BUFFETT_SYSTEM_FLOW_SKILL_ID,
-] as const;

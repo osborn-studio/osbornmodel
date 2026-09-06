@@ -142,6 +142,15 @@ export function loadConfig(env: Env = process.env): Config {
   // 生产信号复用 db-path-guard 的同一个 `production`（NODE_ENV=production），不新造第二套。
   // 传入的是【解析后】的 search provider，故"未设置且无任何搜索 key ⇒ none"同样被拒。
   if (production) {
+    // Production endpoints are managed services, never configurable desktop bridges.
+    for (const p of [cfg.primary, cfg.verifier]) {
+      const allowed = p.provider === 'anthropic' ? ['https://api.anthropic.com'] : ['https://api.openai.com/v1', 'https://api.deepseek.com', 'https://api.deepseek.com/v1'];
+      if (p.baseUrl && !allowed.includes(p.baseUrl.replace(/\/$/, ''))) throw new Error('Production provider must use an approved cloud endpoint');
+    }
+    if (cfg.storageBackend === 'postgres') {
+      const db = new URL(cfg.databaseUrl!);
+      if (!['postgres:', 'postgresql:'].includes(db.protocol) || !(/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(db.hostname) || /^db\.[a-z0-9-]+\.supabase\.co$/.test(db.hostname)) || !['5432', '6543'].includes(db.port) || db.search || db.hash) throw new Error('Production database must use a managed cloud endpoint');
+    }
     assertProductionProviders({
       PRIMARY_PROVIDER: env.PRIMARY_PROVIDER,
       VERIFIER_PROVIDER: env.VERIFIER_PROVIDER,

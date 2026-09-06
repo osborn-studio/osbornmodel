@@ -1,0 +1,221 @@
+{
+  "version": "1.0.0",
+  "reference": "Python fractions rational ledger v1; no application kernel",
+  "tolerance": 1e-09,
+  "input": {
+    "fixture_scope": "Illustrative deterministic three-statement forecast; no live company, target price, recommendation, or trade.",
+    "company": {
+      "name": "Demo Industrial Systems",
+      "ticker": "DEMO"
+    },
+    "currency": "USDm",
+    "scenario": "base",
+    "actual": {
+      "period": "FY2025A",
+      "revenue": 100,
+      "cogs": 60,
+      "opex": 20,
+      "depreciation": 5,
+      "taxes": 3,
+      "cash": 20,
+      "accounts_receivable": 15,
+      "inventory": 12,
+      "net_ppe": 50,
+      "accounts_payable": 10,
+      "debt": 25,
+      "share_capital": 20,
+      "retained_earnings": 42,
+      "source_document_ids": [
+        "annual-report-2025"
+      ]
+    },
+    "forecasts": [
+      {
+        "period": "FY2026E",
+        "revenue_growth": 0.1,
+        "gross_margin": 0.42,
+        "opex_percent_revenue": 0.2,
+        "tax_rate": 0.2,
+        "dso": 55,
+        "inventory_days": 75,
+        "dpo": 65,
+        "capex_percent_revenue": 0.08,
+        "depreciation_percent_opening_ppe": 0.1,
+        "dividend_payout": 0.2,
+        "debt_change": 2,
+        "source_document_ids": [
+          "base-case-assumptions"
+        ]
+      },
+      {
+        "period": "FY2027E",
+        "revenue_growth": 0.12,
+        "gross_margin": 0.43,
+        "opex_percent_revenue": 0.19,
+        "tax_rate": 0.2,
+        "dso": 54,
+        "inventory_days": 72,
+        "dpo": 66,
+        "capex_percent_revenue": 0.08,
+        "depreciation_percent_opening_ppe": 0.1,
+        "dividend_payout": 0.2,
+        "debt_change": -1,
+        "source_document_ids": [
+          "base-case-assumptions"
+        ]
+      },
+      {
+        "period": "FY2028E",
+        "revenue_growth": 0.09,
+        "gross_margin": 0.44,
+        "opex_percent_revenue": 0.18,
+        "tax_rate": 0.2,
+        "dso": 52,
+        "inventory_days": 70,
+        "dpo": 67,
+        "capex_percent_revenue": 0.07,
+        "depreciation_percent_opening_ppe": 0.1,
+        "dividend_payout": 0.25,
+        "debt_change": -2,
+        "source_document_ids": [
+          "base-case-assumptions"
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "annual-report-2025",
+        "title": "Synthetic FY2025 annual report fixture",
+        "url": "https://example.com/fixtures/demo-industrial-fy2025",
+        "as_of": "2025-12-31",
+        "notes": "Illustrative historical inputs only."
+      },
+      {
+        "id": "base-case-assumptions",
+        "title": "Synthetic base-case driver fixture",
+        "url": "https://example.com/fixtures/demo-industrial-base-case",
+        "as_of": "2026-09-01",
+        "notes": "Editable assumptions for testing formula roll-forwards."
+      }
+    ]
+  },
+  "periods": [
+    {
+      "period": "FY2026E",
+      "income_statement": {
+        "revenue": 110.0,
+        "cogs": 63.8,
+        "gross_profit": 46.2,
+        "opex": 22.0,
+        "depreciation": 5.0,
+        "ebit": 19.2,
+        "taxes": 3.84,
+        "net_income": 15.36
+      },
+      "balance_sheet": {
+        "cash": 29.164712328767123,
+        "accounts_receivable": 16.575342465753426,
+        "inventory": 13.10958904109589,
+        "net_ppe": 53.8,
+        "total_assets": 112.64964383561644,
+        "accounts_payable": 11.361643835616439,
+        "debt": 27.0,
+        "share_capital": 20.0,
+        "retained_earnings": 54.288,
+        "total_liabilities_and_equity": 112.64964383561644
+      },
+      "cash_flow_statement": {
+        "net_income": 15.36,
+        "depreciation": 5.0,
+        "change_in_accounts_receivable": 1.5753424657534247,
+        "change_in_inventory": 1.1095890410958904,
+        "change_in_accounts_payable": 1.3616438356164384,
+        "operating_cash_flow": 19.036712328767123,
+        "capex": 8.8,
+        "investing_cash_flow": -8.8,
+        "debt_change": 2.0,
+        "dividends": 3.072,
+        "financing_cash_flow": -1.072,
+        "net_change_in_cash": 9.164712328767123
+      }
+    },
+    {
+      "period": "FY2027E",
+      "income_statement": {
+        "revenue": 123.2,
+        "cogs": 70.224,
+        "gross_profit": 52.976,
+        "opex": 23.408,
+        "depreciation": 5.38,
+        "ebit": 24.188,
+        "taxes": 4.8376,
+        "net_income": 19.3504
+      },
+      "balance_sheet": {
+        "cash": 38.11110356164384,
+        "accounts_receivable": 18.226849315068492,
+        "inventory": 13.852405479452054,
+        "net_ppe": 58.276,
+        "total_assets": 128.4663583561644,
+        "accounts_payable": 12.698038356164384,
+        "debt": 26.0,
+        "share_capital": 20.0,
+        "retained_earnings": 69.76832,
+        "total_liabilities_and_equity": 128.4663583561644
+      },
+      "cash_flow_statement": {
+        "net_income": 19.3504,
+        "depreciation": 5.38,
+        "change_in_accounts_receivable": 1.6515068493150684,
+        "change_in_inventory": 0.7428164383561644,
+        "change_in_accounts_payable": 1.3363945205479453,
+        "operating_cash_flow": 23.672471232876713,
+        "capex": 9.856,
+        "investing_cash_flow": -9.856,
+        "debt_change": -1.0,
+        "dividends": 3.87008,
+        "financing_cash_flow": -4.87008,
+        "net_change_in_cash": 8.946391232876712
+      }
+    },
+    {
+      "period": "FY2028E",
+      "income_statement": {
+        "revenue": 134.288,
+        "cogs": 75.20128,
+        "gross_profit": 59.08672,
+        "opex": 24.17184,
+        "depreciation": 5.8276,
+        "ebit": 29.08728,
+        "taxes": 5.817456,
+        "net_income": 23.269824
+      },
+      "balance_sheet": {
+        "cash": 49.62259419178082,
+        "accounts_receivable": 19.131441095890413,
+        "inventory": 14.422163287671232,
+        "net_ppe": 61.84856,
+        "total_assets": 145.02475857534247,
+        "accounts_payable": 13.804070575342466,
+        "debt": 24.0,
+        "share_capital": 20.0,
+        "retained_earnings": 87.220688,
+        "total_liabilities_and_equity": 145.02475857534247
+      },
+      "cash_flow_statement": {
+        "net_income": 23.269824,
+        "depreciation": 5.8276,
+        "change_in_accounts_receivable": 0.9045917808219178,
+        "change_in_inventory": 0.5697578082191781,
+        "change_in_accounts_payable": 1.1060322191780823,
+        "operating_cash_flow": 28.729106630136986,
+        "capex": 9.40016,
+        "investing_cash_flow": -9.40016,
+        "debt_change": -2.0,
+        "dividends": 5.817456,
+        "financing_cash_flow": -7.817456,
+        "net_change_in_cash": 11.511490630136986
+      }
+    }
+  ]
+}

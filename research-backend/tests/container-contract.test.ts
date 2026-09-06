@@ -65,6 +65,26 @@ describe("Node 运行时契约", () => {
 });
 
 describe("DATABASE_PATH / DATA_ROOT 配置契约", () => {
+  it("closed-loopback persistence fixture requires test mode and retains the volume database path", () => {
+    const fixture = {
+      ...prod,
+      DATABASE_PATH: join(dataRoot, "research.db"),
+      PRIMARY_PROVIDER: "openai-compat",
+      PRIMARY_BASE_URL: "http://127.0.0.1:9",
+      VERIFIER_BASE_URL: "http://127.0.0.1:9",
+      SEARCH_PROVIDER: "tavily",
+      SEARCH_API_KEY: "ci-fixture-not-a-real-key",
+    };
+    expect(() => loadConfig(fixture)).toThrow(/approved cloud endpoint/);
+    const cfg = loadConfig({ ...fixture, NODE_ENV: "test" });
+    expect(cfg.production).toBe(false);
+    expect(cfg.dbPath).toBe(fixture.DATABASE_PATH);
+    expect(cfg.storageBackend).toBe("sqlite");
+    expect(cfg.primary.baseUrl).toBe(fixture.PRIMARY_BASE_URL);
+    expect(cfg.verifier.baseUrl).toBe(fixture.VERIFIER_BASE_URL);
+    expect(cfg.search.provider).toBe("tavily");
+  });
+
   it("DATABASE_PATH 供给数据库路径", () => {
     const cfg = loadConfig({ ...base, DATABASE_PATH: "/x/y/research.db" });
     expect(cfg.dbPath).toBe("/x/y/research.db");

@@ -1,3 +1,4 @@
+import { tradingCompsEnabled } from "@/lib/playground/finance-flags";
 import { currentUser, fetchAccessContext } from "@/lib/auth-server";
 import { supabaseServer } from "@/lib/supabase/server";
 import { resolveEffectiveAccess, resolveModelAccess } from "@/lib/access/authz";
@@ -67,6 +68,7 @@ export async function pageValuationLandingAccess(): Promise<{
   // 逐卡片独立判定：model 卡片走 resolveModelAccess（Skill grant + 直接/遗留
   // model grant）；Buffett 卡片只认 skill/investment.buffett-system-flow grant。
   const cards: Record<string, boolean> = {
+    ...(tradingCompsEnabled() ? { "equity.trading-comps": resolveEffectiveAccess(grants, subject, "skill", "equity.trading-comps", memberships) } : {}),
     [VALUATION_MODEL_CORE_SKILL_ID]: resolveModelAccess(grants, subject, "valuation-model-core", memberships),
     [CXMT_DOUBLE_BAND_SKILL_ID]: resolveModelAccess(grants, subject, "cxmt-double-band", memberships),
     [BLTH_DCF_SKILL_ID]: resolveModelAccess(grants, subject, "blth-dcf", memberships),

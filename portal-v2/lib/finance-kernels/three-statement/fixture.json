@@ -1,0 +1,32 @@
+{
+  "fixture_scope": "Illustrative deterministic three-statement forecast; no live company, target price, recommendation, or trade.",
+  "company": { "name": "Demo Industrial Systems", "ticker": "DEMO" },
+  "currency": "USDm",
+  "scenario": "base",
+  "actual": {
+    "period": "FY2025A",
+    "revenue": 100,
+    "cogs": 60,
+    "opex": 20,
+    "depreciation": 5,
+    "taxes": 3,
+    "cash": 20,
+    "accounts_receivable": 15,
+    "inventory": 12,
+    "net_ppe": 50,
+    "accounts_payable": 10,
+    "debt": 25,
+    "share_capital": 20,
+    "retained_earnings": 42,
+    "source_document_ids": ["annual-report-2025"]
+  },
+  "forecasts": [
+    { "period": "FY2026E", "revenue_growth": 0.10, "gross_margin": 0.42, "opex_percent_revenue": 0.20, "tax_rate": 0.20, "dso": 55, "inventory_days": 75, "dpo": 65, "capex_percent_revenue": 0.08, "depreciation_percent_opening_ppe": 0.10, "dividend_payout": 0.20, "debt_change": 2, "source_document_ids": ["base-case-assumptions"] },
+    { "period": "FY2027E", "revenue_growth": 0.12, "gross_margin": 0.43, "opex_percent_revenue": 0.19, "tax_rate": 0.20, "dso": 54, "inventory_days": 72, "dpo": 66, "capex_percent_revenue": 0.08, "depreciation_percent_opening_ppe": 0.10, "dividend_payout": 0.20, "debt_change": -1, "source_document_ids": ["base-case-assumptions"] },
+    { "period": "FY2028E", "revenue_growth": 0.09, "gross_margin": 0.44, "opex_percent_revenue": 0.18, "tax_rate": 0.20, "dso": 52, "inventory_days": 70, "dpo": 67, "capex_percent_revenue": 0.07, "depreciation_percent_opening_ppe": 0.10, "dividend_payout": 0.25, "debt_change": -2, "source_document_ids": ["base-case-assumptions"] }
+  ],
+  "sources": [
+    { "id": "annual-report-2025", "title": "Synthetic FY2025 annual report fixture", "url": "https://example.com/fixtures/demo-industrial-fy2025", "as_of": "2025-12-31", "notes": "Illustrative historical inputs only." },
+    { "id": "base-case-assumptions", "title": "Synthetic base-case driver fixture", "url": "https://example.com/fixtures/demo-industrial-base-case", "as_of": "2026-09-01", "notes": "Editable assumptions for testing formula roll-forwards." }
+  ]
+}

@@ -1,0 +1,170 @@
+{
+  "observedAt": "2026-09-05T13:46:52.036Z",
+  "origin": "https://osbornmodel.com",
+  "checks": [
+    {
+      "label": "diligence:submit",
+      "path": "/api/diligence/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 8196
+    },
+    {
+      "label": "ic-memo:submit",
+      "path": "/api/research/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 6437
+    },
+    {
+      "label": "industry-chain:submit",
+      "path": "/api/research/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 1042
+    },
+    {
+      "label": "investor-tracking:submit",
+      "path": "/api/research/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 1850
+    },
+    {
+      "label": "ma-scan:submit",
+      "path": "/api/research/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 924
+    },
+    {
+      "label": "pe-portfolio:submit",
+      "path": "/api/research/jobs",
+      "status": 201,
+      "passed": true,
+      "ms": 944
+    },
+    {
+      "label": "diligence:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 47501,
+      "sha256": "d54d5785ceef1b31ded03b16759e2a044f2692b2a08c51db4a1d87750dd28728"
+    },
+    {
+      "label": "diligence:cross-user-denied",
+      "path": "/api/diligence/jobs/4f02c00d-2509-4b32-8805-225d0ddbc7b1",
+      "status": 404,
+      "passed": true,
+      "ms": 1280
+    },
+    {
+      "label": "ic-memo:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 48908,
+      "sha256": "cafcd94c3f57fefb23130cf026db505df9fda637616163249028e1618166590f"
+    },
+    {
+      "label": "ic-memo:cross-user-denied",
+      "path": "/api/research/jobs/761f9076-b726-4249-84ac-92d49197bc0c",
+      "status": 404,
+      "passed": true,
+      "ms": 1134
+    },
+    {
+      "label": "investor-tracking:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 7789,
+      "sha256": "d8a78986e4bffbb32793f5af3f314d11ed33ca1f5eaef8d832159579ce915184"
+    },
+    {
+      "label": "investor-tracking:cross-user-denied",
+      "path": "/api/research/jobs/abdc6c32-7945-4f63-b593-38cd65db4f33",
+      "status": 404,
+      "passed": true,
+      "ms": 1135
+    },
+    {
+      "label": "ma-scan:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 15334,
+      "sha256": "83a71f3a4e5c0de89b975d4ebef23e8966071081107e38a9ffd6e42e9f699fb2"
+    },
+    {
+      "label": "ma-scan:cross-user-denied",
+      "path": "/api/research/jobs/b435b806-b77a-4a34-a045-0c7f1301cf3a",
+      "status": 404,
+      "passed": true,
+      "ms": 911
+    },
+    {
+      "label": "pe-portfolio:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 20686,
+      "sha256": "4fdb36851b087c289340c7c60773f99068638a9226740b17c5b8acaea4898aae"
+    },
+    {
+      "label": "pe-portfolio:cross-user-denied",
+      "path": "/api/research/jobs/fb9b1c78-71f9-430c-9838-ee243b463455",
+      "status": 404,
+      "passed": true,
+      "ms": 888
+    },
+    {
+      "label": "industry-chain:terminal-report",
+      "passed": true,
+      "status": 200,
+      "bytes": 64919,
+      "sha256": "a114576e45e8a2e65c5c8ef0052a3bc9c911a88e1cb4f3618a3d52b6985d7c7b"
+    },
+    {
+      "label": "industry-chain:cross-user-denied",
+      "path": "/api/research/jobs/44edf801-2073-4cf7-9a29-1cab6e9a1350",
+      "status": 404,
+      "passed": true,
+      "ms": 934
+    }
+  ],
+  "jobs": [
+    {
+      "taskType": "diligence",
+      "path": "/api/diligence/jobs",
+      "jobId": "4f02c00d-2509-4b32-8805-225d0ddbc7b1",
+      "state": "done"
+    },
+    {
+      "taskType": "ic-memo",
+      "path": "/api/research/jobs",
+      "jobId": "761f9076-b726-4249-84ac-92d49197bc0c",
+      "state": "done"
+    },
+    {
+      "taskType": "industry-chain",
+      "path": "/api/research/jobs",
+      "jobId": "44edf801-2073-4cf7-9a29-1cab6e9a1350",
+      "state": "done"
+    },
+    {
+      "taskType": "investor-tracking",
+      "path": "/api/research/jobs",
+      "jobId": "abdc6c32-7945-4f63-b593-38cd65db4f33",
+      "state": "done"
+    },
+    {
+      "taskType": "ma-scan",
+      "path": "/api/research/jobs",
+      "jobId": "b435b806-b77a-4a34-a045-0c7f1301cf3a",
+      "state": "done"
+    },
+    {
+      "taskType": "pe-portfolio",
+      "path": "/api/research/jobs",
+      "jobId": "fb9b1c78-71f9-430c-9838-ee243b463455",
+      "state": "done"
+    }
+  ]
+}

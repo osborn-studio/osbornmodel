@@ -1,3 +1,5 @@
+import { authorizeFinanceRun } from '@/lib/runs/finance-access';
+import { financeSkillForRun } from '@/lib/runs/finance-integrity';
 import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { correlationId, privateHeaders, runHistoryEnabled } from "@/lib/runs/http";
@@ -41,11 +43,15 @@ export async function GET(
       )
       : await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!detail) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    if (financeSkillForRun(detail)) {
+      const history = await serverOwnerRunHistory();
+      await authorizeFinanceRun(detail, user.id, (owner, id) => history.getOwn(owner, id));
+    }
     return Response.json(
       { schemaVersion: "1.0.0", run: detail },
       { headers: privateHeaders(id) },
     );
   } catch (error) {
-    return historyErrorResponse(error, id);
+    return accessErrorResponse(error) ?? historyErrorResponse(error, id);
   }
 }

@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { assertEntitled, accessErrorResponse } from "@/lib/auth-server";
 import { proxyBackend } from "@/lib/backend-proxy";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
+export const maxDuration = 60;
 export const dynamic = "force-dynamic";
 
 /**
