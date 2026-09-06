@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FinanceNavigation } from "@/components/FinanceNavigation";
+import FinanceLabEntry from "@/components/FinanceLabEntry";
 import { redirect } from "next/navigation";
 import { isAuthenticated, sessionUser } from "@/lib/auth-server";
 import LogoutButton from "@/components/LogoutButton";
@@ -49,6 +50,7 @@ export default async function SkillHubIndex() {
           <Stat label="可见性" value="Private" />
         </div>
 
+        <FinanceLabEntry />
         {domains.map((d) => (
           <section key={d} style={{ marginTop: 34 }}>
             <div className="flex items-baseline gap-3" style={{ marginBottom: 14 }}>

@@ -1,0 +1,26 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+const mocks=vi.hoisted(()=>({user:vi.fn(),context:vi.fn(),client:vi.fn(),state:vi.fn()}));
+vi.mock('@/lib/auth-server',()=>({currentUser:mocks.user,fetchAccessContext:mocks.context,isAuthenticated:async()=>!!await mocks.user()}));
+vi.mock('@/lib/supabase/server',()=>({supabaseServer:mocks.client}));
+vi.mock('@/lib/playground/finance-flags',()=>({financeRuntimeState:mocks.state}));
+vi.mock('next/navigation',()=>({redirect:(path:string)=>{throw Error('redirect:'+path);}}));
+vi.mock('@/components/finance-lab/FinanceLab',()=>({default:()=>null}));
+import Page from '@/app/finance/lab/page';
+import LegacyPage from '@/app/finance/page';
+import {financeCapabilityRoute,FINANCE_CAPABILITIES} from '@/lib/playground/finance-registry';
+import {EXTENDED_SKILLS} from '@/lib/finance-lab-v2/catalog';
+const ids=[...FINANCE_CAPABILITIES.map(s=>s.skillId),...EXTENDED_SKILLS.map(s=>s.id)];
+const grant=(id:string)=>({resourceKind:'skill',resourceId:id,effect:'allow',subjectUserId:'member'});
+beforeEach(()=>{vi.clearAllMocks();vi.stubEnv('VERCEL','');mocks.user.mockResolvedValue({id:'member',status:'active',role:null});mocks.state.mockReturnValue({state:'available'});mocks.client.mockResolvedValue({});mocks.context.mockResolvedValue({grants:ids.map(grant),memberships:[]});});
+afterEach(()=>vi.unstubAllEnvs());
+it('unauthenticated members redirect before grants are checked',async()=>{mocks.user.mockResolvedValue(null);await expect(Page({searchParams:Promise.resolve({})})).rejects.toThrow('redirect:/login');expect(mocks.context).not.toHaveBeenCalled();});
+it('loads access once for all first-ten skills and preserves an exact deep link',async()=>{const page=await Page({searchParams:Promise.resolve({skill:'equity.trading-comps'})});expect(page.props.allowedSkills).toHaveLength(10);expect(page.props.initialSkill).toBe('equity.trading-comps');expect(mocks.context).toHaveBeenCalledOnce();expect(mocks.user).toHaveBeenCalledOnce();});
+it('inactive users and exact deny grants receive no executable entitlement',async()=>{mocks.user.mockResolvedValue({id:'member',status:'disabled',role:'admin'});expect((await Page({searchParams:Promise.resolve({})})).props.allowedSkills).toEqual([]);mocks.user.mockResolvedValue({id:'member',status:'active',role:null});mocks.context.mockResolvedValue({grants:[grant('equity.trading-comps'),{...grant('equity.trading-comps'),effect:'deny'}],memberships:[]});expect((await Page({searchParams:Promise.resolve({})})).props.allowedSkills).toEqual([]);});
+it('server flags suppress all unavailable skills without fetching grants',async()=>{mocks.state.mockReturnValue({state:'planned'});const page=await Page({searchParams:Promise.resolve({})});expect(page.props.enabledSkills).toEqual([]);expect(mocks.context).not.toHaveBeenCalled();expect(financeCapabilityRoute('equity.trading-comps')).toBe('/finance/lab?skill=equity.trading-comps');expect(financeCapabilityRoute('bogus')).toBeUndefined();});
+it('all nineteen extensions require cloud flags and retain exact skill grants',async()=>{for(const key of ['FINANCE_LAB_V2_CALCULATIONS_ENABLED','FINANCE_LAB_V2_RESEARCH_ENABLED','RUN_PERSISTENCE_ENABLED','RUN_HISTORY_ENABLED','RUN_REPLAY_ENABLED','FINANCE_TRIAL_EVENTS_ENABLED'])vi.stubEnv(key,'true');expect((await Page({searchParams:Promise.resolve({})})).props.enabledSkills).toHaveLength(10);vi.stubEnv('VERCEL','1');mocks.context.mockResolvedValue({grants:[grant('equity.dcf-workbook')],memberships:[]});const page=await Page({searchParams:Promise.resolve({})});expect(page.props.enabledSkills).toHaveLength(29);expect(page.props.allowedSkills).toEqual(['equity.dcf-workbook']);vi.stubEnv('RUN_REPLAY_ENABLED','false');expect((await Page({searchParams:Promise.resolve({})})).props.enabledSkills).toHaveLength(24);});
+it('legacy entry redirects to Lab and preserves a canonical skill query',async()=>{await expect(LegacyPage({searchParams:Promise.resolve({skill:'research.company-update'})})).rejects.toThrow('redirect:/finance/lab?skill=research.company-update');});
+it('passes only a valid UUID saved run paired with a known extended skill',async()=>{
+ const runId='11111111-1111-4111-8111-111111111111';
+ expect((await Page({searchParams:Promise.resolve({skill:'equity.dcf-workbook',runId})})).props.initialRunId).toBe(runId);
+ for(const query of [{skill:'equity.trading-comps',runId},{skill:'unknown',runId},{skill:'equity.dcf-workbook',runId:'invalid'},{skill:'equity.dcf-workbook',runId:[runId,runId]}])expect((await Page({searchParams:Promise.resolve(query)})).props.initialRunId).toBeUndefined();
+});

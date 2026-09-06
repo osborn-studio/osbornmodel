@@ -39,7 +39,7 @@ export async function proxy(req: NextRequest, event: NextFetchEvent) {
 
   const decision = decideGate(req.nextUrl.pathname, { hasSession, status });
   if (decision.action === "pass") {
-    const activity = user ? classifyFeatureRequest(req.method, req.nextUrl.pathname) : null;
+    const activity = user ? classifyFeatureRequest(req.method, req.nextUrl.pathname, req.nextUrl.searchParams) : null;
     if (activity && user) {
       event.waitUntil(recordUsageEventWith(supabase, user.id, activity).catch(() => {}));
     }

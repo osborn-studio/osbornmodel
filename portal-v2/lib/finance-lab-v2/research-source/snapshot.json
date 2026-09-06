@@ -1,0 +1,43 @@
+{
+  "schema": "finance-research-source-snapshot/1",
+  "canonicalRoot": "research-backend/src",
+  "files": [
+    {
+      "path": "finance-lab-v2/analytics.ts",
+      "sha256": "07d39548f423386f5a07143786d77eb01b974f728159222797ff14df036e60dd"
+    },
+    {
+      "path": "finance-lab-v2/engine.ts",
+      "sha256": "e4629b57de0bd5da5f0dd2496c9a0c069250361082c384517f5a177b0004d506"
+    },
+    {
+      "path": "finance-lab-v2/evidence.ts",
+      "sha256": "e272ff4e15f8c2c474e508eda3ce0f28427cf452c9af04e6c51fd8ab2a660e15"
+    },
+    {
+      "path": "finance-lab-v2/methods.ts",
+      "sha256": "dbbe5d03dcd5894783d937de3d493f8005bbbacf3d863743c5884ea2d6c25624"
+    },
+    {
+      "path": "finance-lab-v2/render.ts",
+      "sha256": "8591428284628ebf0778c2a01ad8039288190d9addd2ae801f8777f358963bf8"
+    },
+    {
+      "path": "finance-lab-v2/report-contract.ts",
+      "sha256": "f8bb836c95a020afd24d45fd3bfd6f03013cb00dd8cd3ea7b843df009c0a273f"
+    },
+    {
+      "path": "finance-lab-v2/result.ts",
+      "sha256": "e7e7e4a9c376e362df4f78be8eae9deb0c5c81e93ef4195520d7d388b281d644"
+    },
+    {
+      "path": "finance-lab-v2/samples.ts",
+      "sha256": "370bf2fc85530182ce8bb00b000bdfe623a128d738d0c550f16c322c69e91fe1"
+    },
+    {
+      "path": "providers/types.ts",
+      "sha256": "a352efca30ce8a0184d60464ed773d1f8b8fb26bbe725d94e46c9386d431aa4e"
+    }
+  ],
+  "digest": "sha256:01af0fbfc5278f7fc2b6bf195a2d221c0425fc622445300a9fc299db28ab01a6"
+}

@@ -1,0 +1,58 @@
+{
+  "schema": "finance-lab-staged-production-evidence/v1",
+  "verifiedAt": "2026-09-06T06:17:46.411Z",
+  "origin": "https://osbornmodel.com/finance/lab",
+  "sourceCommit": "92c0fc55c5a0bdea93ef978fc09f4c742f42fd42",
+  "deploymentId": "dpl_D2AtZiTesSxvLcUgngzPfo7sE3F1",
+  "rollbackDeploymentId": "dpl_EdzGoHkwLkgsWdCqye47Bf9te6Pe",
+  "releaseLoop": "loop_db2ce8ce-8226-4991-a043-943611a2edf9",
+  "productionVerificationLoop": "loop_54772308-75e4-453c-ac46-755db312eb80",
+  "catalogEntries": 29,
+  "productionEnabled": 15,
+  "researchDisabled": 14,
+  "all29Complete": false,
+  "scope": "Real custom-domain browser/API tests with synthetic supplied inputs; not live-market coverage, full original-contract fidelity or financial semantic certification.",
+  "browser": {
+    "sampleAndMeaningfulEditedInputs": 15,
+    "newFiveOwnerReadReplayExportFeedbackDeepLink": 5,
+    "firstTenCloudResponses": 30,
+    "firstTenRuntimeErrors": 0,
+    "firstTenMobileOverflow": false,
+    "skillPageViewWritesConfirmed": 15,
+    "newFiveActivityDatabaseReadConfirmed": 5,
+    "localApplicationServerStarted": false,
+    "localRequestProxyUsed": false,
+    "syntheticAccountDisabledAfterChecks": true,
+    "temporaryGrantsRemoved": true
+  },
+  "independentFiveBusinessOracles": [
+    {"skillId":"equity.dcf-workbook","changedInput":"cashFlows.0.fcff:100->120","metric":"perShare","before":90,"after":110},
+    {"skillId":"finance.sensitivity-analysis","changedInput":"base.netDebt:100->120","metric":"baselinePerShare","before":90,"after":88},
+    {"skillId":"equity.candlestick-analysis","changedInput":"bars.0.close:99->105","metric":"totalReturn","before":-0.01,"after":0.05},
+    {"skillId":"finance.macro-tracker","changedInput":"observations.1.value:3.1->3.4","metric":"revision","before":0.1,"after":0.4},
+    {"skillId":"equity.stock-monitoring","changedInput":"rules.0.threshold:105->115","metric":"firedEvents","before":1,"after":0}
+  ],
+  "cloud": {
+    "calculationsRuntime": "vercel-nodejs",
+    "calculationKernelDigest": "sha256:be4da61abc01f77b362c0b55d4ff34b1cdc1e3d374359e083e96ea4a26e72d80",
+    "researchService": "https://research-api.osbornmodel.com",
+    "researchBackendRestarted": false,
+    "workstationBackendDependencyIntroduced": false,
+    "macLegacyBackendTunnelHealthJobs": "disabled",
+    "runtimeResearchConfiguredModels": ["deepseek-chat", "qwen-plus"],
+    "runtimeResearchSemanticAcceptance": false
+  },
+  "migrations": {
+    "newlyApplied": ["0027"],
+    "0027sha256": "1ca1115d62b6bb74a44210c84cd79c88ee04d53089b45ba29b7195e27bd35108",
+    "notApplied": ["0028"],
+    "priorVersionsUnchanged": true,
+    "newVersionRowsVerified": 5
+  },
+  "membership": {"activeHumanMembersGranted":7,"newExactSkillGrants":35,"excluded":"sdp1995","emailsSent":0,"unrelatedGrantsUnchanged":true},
+  "engineeringGates": {"portalTestsPassed":2576,"portalTestsSkipped":3,"lintErrors":0,"lintWarnings":191,"dependencyVulnerabilities":0,"typecheck":true,"productionBuild":true,"secretScan":true,"postgres17RehearsalAssertions":392,"postgresRehearsalExclusion":"unchanged pgvector0004"},
+  "designReview": {"stitchProject":"10016853615379240997","stitchScreen":"e792c042339c456a9952665b8f561dbd","actualClaudeModel":"claude-fable-5-1","actualReviewRounds":5,"reviewModelsAreNotRuntimeModelClaims":true},
+  "hubCandidate": {"pullRequest":"https://github.com/gilosbornhello/osborn-skill-catalog/pull/25","sourceCommit":"b6798d47dae1419a42baf7eef5647b3047847fed","packages":29,"version":"0.2.0","deterministicCasesPassed":91,"structureProvenanceOnlyCases":25,"published":false,"previousReleaseOverwritten":false},
+  "researchHoldReport": "../../research-backend/scripts/finance-lab-v2/FINAL_BENCHMARK.md",
+  "remainingDecision": "Cloud generation/reviewer model identities, server-side API configuration and bounded test costs; then frozen positive, perturbed and conflicting-source benchmarks with actual-output review. Do not substitute desktop CLI sessions for cloud serving."
+}

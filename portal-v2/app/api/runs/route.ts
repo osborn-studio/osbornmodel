@@ -1,5 +1,7 @@
 import { authorizeFinanceRun } from '@/lib/runs/finance-access';
 import { financeSkillForRun } from '@/lib/runs/finance-integrity';
+import { financeLabRunModel } from '@/lib/runs/finance-lab-routing';
+import { authorizeFinanceLabHistory } from '@/lib/runs/finance-lab-access';
 import { NextRequest } from "next/server";
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { encodeRunCursor } from "@/lib/runs/history-store";
@@ -45,6 +47,17 @@ export async function GET(request: NextRequest) {
       : null;
     const visiblePage = [];
     for (const item of page) {
+      if (financeLabRunModel(item)) {
+        if (item.userId !== user.id) continue;
+        const history = await serverOwnerRunHistory();
+        const detail = await history.getOwn(user.id, item.id);
+        if (!detail) continue;
+        try { await authorizeFinanceLabHistory(detail, user.id); }
+        catch (error) { if (accessErrorResponse(error)?.status === 403) continue; throw error; }
+        // Do not leak unverified candidate artifact fields or display unchecked financial metrics.
+        visiblePage.push({ id: item.id, userId: item.userId, modelId: item.modelId, modelName: financeLabRunModel(item)!.name, modelVersion: item.modelVersion, createdAt: item.createdAt, status: item.status, resultDisplaySummary: null, provenanceStatus: item.provenanceStatus, replayOfRunId: item.replayOfRunId, replayResult: item.replayResult });
+        continue;
+      }
       const skill = financeSkillForRun(item);
       if (!skill) { visiblePage.push(item); continue; }
       if (item.userId !== user.id) continue;

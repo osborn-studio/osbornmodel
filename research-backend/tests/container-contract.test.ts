@@ -65,6 +65,11 @@ describe("Node 运行时契约", () => {
 });
 
 describe("DATABASE_PATH / DATA_ROOT 配置契约", () => {
+  it("accepts the existing DeepSeek/Qwen cloud pair but rejects lookalike, local and alternate endpoints", () => {
+    const fixture={...prod,DATABASE_PATH:join(dataRoot,'research.db'),PRIMARY_PROVIDER:'openai-compat',PRIMARY_MODEL:'deepseek-chat',PRIMARY_BASE_URL:'https://api.deepseek.com',VERIFIER_MODEL:'qwen-plus',VERIFIER_BASE_URL:'https://dashscope.aliyuncs.com/compatible-mode/v1'};
+    expect(loadConfig(fixture).verifier.model).toBe('qwen-plus');
+    for(const url of ['http://dashscope.aliyuncs.com/compatible-mode/v1','https://dashscope.aliyuncs.com.evil.test/compatible-mode/v1','https://dashscope.aliyuncs.com/other','https://localhost/v1'])expect(()=>loadConfig({...fixture,VERIFIER_BASE_URL:url})).toThrow(/approved cloud endpoint/);
+  });
   it("closed-loopback persistence fixture requires test mode and retains the volume database path", () => {
     const fixture = {
       ...prod,

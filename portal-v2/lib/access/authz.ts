@@ -8,6 +8,7 @@
 //   6. 默认拒绝地板：无任何命中 ⇒ deny。
 // 无通配符：resource_id "*" 只字面匹配名为 "*" 的资源，不再解锁整个 kind。
 
+import { FINANCE_LAB_MODELS } from '@/lib/runs/finance-lab-routing';
 export type AccountStatus = "pending" | "active" | "rejected" | "disabled";
 export type GrantEffect = "allow" | "deny";
 export type Role = "admin" | "owner" | null;
@@ -106,11 +107,14 @@ export function hasSkill(
 
 export interface ModelResourceAuthz {
   skillId?: string;
+  /** Additive Lab candidates require the exact skill; no legacy/direct model-grant fallback. */
+  skillOnly?: boolean;
   /** 遗留兼容的 model 资源 id（不包含本模型 id 本身）。 */
   legacyModelIds?: string[];
 }
 
 export const MODEL_AUTHZ: Record<string, ModelResourceAuthz> = {
+  ...Object.fromEntries(FINANCE_LAB_MODELS.map(model => [model.id, { skillId: model.skillId, skillOnly: true }])),
   // valuation-model-core 从 valuation-workbench generic-dcf（/dcf）抽象而来，
   // 已持有遗留 model/dcf grant 的用户保持可用。
   "valuation-model-core": {
@@ -142,7 +146,7 @@ export function resolveModelAccess(
   const authz = MODEL_AUTHZ[modelId] ?? {};
   const candidates: { kind: string; id: string }[] = [
     ...(authz.skillId ? [{ kind: "skill", id: authz.skillId }] : []),
-    { kind: "model", id: modelId },
+    ...(!authz.skillOnly ? [{ kind: "model", id: modelId }] : []),
     ...(authz.legacyModelIds ?? []).map((id) => ({ kind: "model", id })),
   ];
   const matched = grants.filter(

@@ -4,8 +4,8 @@ const auth = vi.hoisted(() => ({ currentUser: vi.fn(), fetchAccessContext: vi.fn
 vi.mock("@/lib/auth-server", () => auth);
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => ({}) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); } }));
-import Page from "@/app/finance/page";
-const render = async () => renderToStaticMarkup(await Page());
+import Page from "@/app/finance/lab/page";
+const render = async () => renderToStaticMarkup(await Page({searchParams:Promise.resolve({})}));
 beforeEach(() => {
   for (const flag of ["FINANCE_DATA_SEARCH_ENABLED", "FINANCE_EARNINGS_INTERPRETATION_ENABLED", "FINANCE_OPERATING_ANALYSIS_ENABLED", "RUN_PERSISTENCE_ENABLED", "RUN_HISTORY_ENABLED", "RUN_REPLAY_ENABLED", "FINANCE_TRIAL_EVENTS_ENABLED"]) vi.stubEnv(flag, "true");
   auth.currentUser.mockResolvedValue({ id: "member-a", role: "member", status: "active", tier: "free" });
@@ -14,18 +14,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 it("per-skill page grants are independent, explicit deny wins and flags match cards", async () => {
-  expect(await render()).not.toContain('金融事实工作台');
+  expect(await render()).not.toContain('2 / 云端运行');
   const ids = ['finance.data-search','finance.earnings-interpretation','finance.operating-analysis'];
   const flags = ['FINANCE_DATA_SEARCH_ENABLED','FINANCE_EARNINGS_INTERPRETATION_ENABLED','FINANCE_OPERATING_ANALYSIS_ENABLED'];
   for (const [i,id] of ids.entries()) {
     const grant={resourceKind:'skill',resourceId:id,effect:'allow'};
     auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});
-    const html=await render();expect(html).toContain('金融事实工作台');expect(html).toContain('一键运行合成样例');
-    for(const other of ids.filter(s=>s!==id))expect(html).toContain(other+'：未授权');
-    auth.fetchAccessContext.mockResolvedValue({grants:[grant,{...grant,effect:'deny'}],memberships:[]});expect(await render()).not.toContain('金融事实工作台');
-    auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});vi.stubEnv(flags[i],'false');expect(await render()).not.toContain('金融事实工作台');vi.stubEnv(flags[i],'true');
+    const html=await render();expect(html).toContain('2 / 云端运行');expect(html).toContain('运行固定样例');
+    for(const other of ids.filter(s=>s!==id))expect(html).toContain('data-skill="'+other+'"');
+    auth.fetchAccessContext.mockResolvedValue({grants:[grant,{...grant,effect:'deny'}],memberships:[]});expect(await render()).not.toContain('2 / 云端运行');
+    auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});vi.stubEnv(flags[i],'false');expect(await render()).not.toContain('2 / 云端运行');vi.stubEnv(flags[i],'true');
   }
-  auth.isAuthenticated.mockResolvedValue(false);await expect(render()).rejects.toThrow('redirect:/login');
+  auth.currentUser.mockResolvedValue(null);await expect(render()).rejects.toThrow('redirect:/login');
 });
 it('F4 capability catalog routes and cards use exactly the matching skill flag',async()=>{
  const {financeCapabilityRoute,FINANCE_CAPABILITIES}=await import('@/lib/playground/finance-registry');
@@ -34,9 +34,9 @@ it('F4 capability catalog routes and cards use exactly the matching skill flag',
  const ids=['finance.data-search','finance.earnings-interpretation','finance.operating-analysis'];
  const flags=['FINANCE_DATA_SEARCH_ENABLED','FINANCE_EARNINGS_INTERPRETATION_ENABLED','FINANCE_OPERATING_ANALYSIS_ENABLED'];
  for(const [i,id] of ids.entries()){
-  expect(FINANCE_CAPABILITIES.find(c=>c.skillId===id)?.phase).toBe('F4');expect(financeCapabilityRoute(id)).toBe('/finance#financial-facts');
+  expect(FINANCE_CAPABILITIES.find(c=>c.skillId===id)?.phase).toBe('F4');expect(financeCapabilityRoute(id)).toBe('/finance/lab?skill='+id);
   expect(financeRuntimeState(id)).toMatchObject({state:'available',live:false});
-  const before=renderToStaticMarkup(<FinanceNavigation/>);expect(before).toContain('href="/finance#financial-facts"');expect(before).toContain(id);
+  const before=renderToStaticMarkup(<FinanceNavigation/>);expect(before).toContain('href="/finance/lab?skill='+id+'"');expect(before).toContain(id);
   vi.stubEnv(flags[i],'false');expect(financeRuntimeState(id)).toMatchObject({state:'planned',live:false});expect(renderToStaticMarkup(<FinanceNavigation/>)).toContain('待开放 · F4');vi.stubEnv(flags[i],'true');
  }
 });

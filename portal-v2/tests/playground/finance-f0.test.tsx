@@ -55,7 +55,9 @@ describe("F0 catalog-route-card parity", () => {
     expect(FINANCE_WORKBENCHES.filter(w => w.kind === "tool")).toHaveLength(1);
     const html = renderToStaticMarkup(<FinanceNavigation />);
     for (const capability of FINANCE_CAPABILITIES) {
-      expect(html.split(capability.skillId)).toHaveLength(2);
+      // First skill of each group is also the group's direct landing destination.
+      const first=FINANCE_CAPABILITIES.find(c=>c.workbench===capability.workbench)?.skillId===capability.skillId;
+      expect(html.split(capability.skillId)).toHaveLength(first?4:3);
       expect(html).toContain(`href="${financeCapabilityRoute(capability.skillId)}"`);
     }
     expect(html).not.toContain("<button");

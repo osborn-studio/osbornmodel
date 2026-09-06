@@ -1,0 +1,65 @@
+{
+  "schema": "finance-lab-research-release/v2",
+  "version": "2.0.0",
+  "backendSourceCommit": "388c7553a268695eac055dbfed8665c7520a51dc",
+  "digestAlgorithm": "sha256(JSON.stringify(sorted files array))",
+  "digest": "sha256:bfb3f74c74f0505b67ed50314ddfd32f8bc26bf786be5d876b97bc1431ab2c89",
+  "files": [
+    {
+      "path": "portal-v2/lib/finance-lab-v2/catalog.ts",
+      "sha256": "75ac245c95a8ff6f3e1a1c715d6e70dc9ed96fc451155a829905879d2c81bc85"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-retention/artifact.ts",
+      "sha256": "7205c36c544cb5ae663d2380fa59a0d2283bac64674f5fac4d03a91c4b8c272f"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-retention/index.ts",
+      "sha256": "c47f7adde8a6f1b69fb4749475c96233ab882407cbf95990e0a9145c74b62fad"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-retention/service.ts",
+      "sha256": "5cd5573cf8d608a483460a73884b29e1c8711db25c7b9120dd9a48a97d285535"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/analytics.ts",
+      "sha256": "07d39548f423386f5a07143786d77eb01b974f728159222797ff14df036e60dd"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/engine.ts",
+      "sha256": "e4629b57de0bd5da5f0dd2496c9a0c069250361082c384517f5a177b0004d506"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/evidence.ts",
+      "sha256": "e272ff4e15f8c2c474e508eda3ce0f28427cf452c9af04e6c51fd8ab2a660e15"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/methods.ts",
+      "sha256": "dbbe5d03dcd5894783d937de3d493f8005bbbacf3d863743c5884ea2d6c25624"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/render.ts",
+      "sha256": "8591428284628ebf0778c2a01ad8039288190d9addd2ae801f8777f358963bf8"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/report-contract.ts",
+      "sha256": "f8bb836c95a020afd24d45fd3bfd6f03013cb00dd8cd3ea7b843df009c0a273f"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/result.ts",
+      "sha256": "e7e7e4a9c376e362df4f78be8eae9deb0c5c81e93ef4195520d7d388b281d644"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/finance-lab-v2/samples.ts",
+      "sha256": "370bf2fc85530182ce8bb00b000bdfe623a128d738d0c550f16c322c69e91fe1"
+    },
+    {
+      "path": "portal-v2/lib/finance-lab-v2/research-source/providers/types.ts",
+      "sha256": "a352efca30ce8a0184d60464ed773d1f8b8fb26bbe725d94e46c9386d431aa4e"
+    },
+    {
+      "path": "portal-v2/lib/playground/trial-contract.ts",
+      "sha256": "fc7139bc05ee54f889834e17c7c79bb02f50f9e0360dfe63ec509bf59f44e0b8"
+    }
+  ]
+}

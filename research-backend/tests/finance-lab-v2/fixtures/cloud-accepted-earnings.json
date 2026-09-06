@@ -1,0 +1,2143 @@
+{
+  "sourceCommit": "8c35fca664050eff2a2727be1be3e333865b04a7",
+  "archiveSha256": "e1c918405c3eb9986e0a0ca769afdd520fbb9c6345dd0f501545aa2564608161",
+  "syntheticOnly": true,
+  "semanticVerdict": "NEEDS_HUMAN_REVIEW",
+  "results": [
+    {
+      "analysis": {
+        "assumptions": [
+          {
+            "factIds": [
+              "f8",
+              "f10"
+            ],
+            "id": "assumption-1",
+            "origin": "analyst-hypothesis",
+            "statement": "FY2025 收入超出共识的 10 百万美元全部来自服务合同收入增长，因披露未提供产品与服务拆分。"
+          }
+        ],
+        "items": [
+          {
+            "aiStatus": "uncertain",
+            "assumptionIds": [
+              "assumption-1"
+            ],
+            "availability": "available",
+            "calculationIds": [
+              "calc-85d0aa0690733291",
+              "calc-5ec285a5ee8cc0d7",
+              "calc-593214d09ac7fc84",
+              "calc-27e55dcf76b04b94",
+              "calc-609ab8c30fd62a42",
+              "calc-efb8d228a3beed76",
+              "calc-5d8cfdc1c1e4f156",
+              "calc-e241ae8b27b6fb7a",
+              "calc-55913ada813825ab",
+              "calc-560ffdd597554d29"
+            ],
+            "counterevidenceFactIds": [
+              "f6"
+            ],
+            "factIds": [
+              "f1",
+              "f5",
+              "f6"
+            ],
+            "falsifier": "若能提供经审计的 FY2024 营业利润、净利润、经营现金流，或 FY2025 各指标的发布前共识，即可计算完整的实际/共识/同比桥梁；若提供的 FY2024 收入与正式披露不一致，则 20 百万美元与 20% 的推断将被推翻。",
+            "id": "a1",
+            "kind": "actual-consensus-prior-bridge",
+            "label": "fact",
+            "missingEvidence": [
+              "FY2024 营业利润、净利润、经营现金流数据",
+              "FY2025 营业利润、净利润、经营现金流的发布前共识",
+              "正式发布的同比收入增长率"
+            ],
+            "statement": "FY2025 实际 GAAP 收入为 120 百万美元，高于发布前共识 110 百万美元，超出 10 百万美元（calc-85d0aa0690733291）。FY2024 收入为 100 百万美元，实际同比增长为 20 百万美元，增幅 20%；无原始百分比数据，20%系由 calc-85d0aa0690733291 与 FY2024 收入推断，需以正式同比口径为准。FY2025 营业利润 24 百万美元、净利润 12 百万美元、经营现金流 18 百万美元，但因缺少 FY2024 营业利润、净利润、经营现金流及 FY2025 营业利润/净利润/现金流共识，实际与共识及同比的桥梁均无法计算（calc-593214d09ac7fc84、calc-27e55dcf76b04b94、calc-609ab8c30fd62a42 等不可用）。收入超出共识的构成（服务 vs 设备、价格 vs 量）无法归因。"
+          },
+          {
+            "aiStatus": "uncertain",
+            "assumptionIds": [],
+            "availability": "available",
+            "calculationIds": [
+              "calc-f5a475c4a8afaadc",
+              "calc-a4b2534d8a56efc1",
+              "calc-e3433d5aea5281db",
+              "calc-ac26139a1711592f",
+              "calc-a012915ac7f0497b",
+              "calc-ff45a259555506a1"
+            ],
+            "counterevidenceFactIds": [
+              "f8",
+              "f10"
+            ],
+            "factIds": [
+              "f1",
+              "f2",
+              "f3",
+              "f8"
+            ],
+            "falsifier": "提供服务收入与设备销售收入的拆分、毛利率、经营杠杆或成本明细后，若发现超出共识的收入主要来自低毛利设备销售而非服务，则'服务主导增长'的观点将被削弱。若毛利率数据表明成本上升侵蚀利润，则营业利润率 20% 的可持续性将受到质疑。",
+            "id": "a2",
+            "kind": "operating-driver-explanation",
+            "label": "fact",
+            "missingEvidence": [
+              "收入按服务/设备拆分",
+              "收入成本与毛利率",
+              "价格/量/组合或成本驱动因素",
+              "FY2024 营业利润率与净利润率"
+            ],
+            "statement": "披露确认服务合同产生经常性维护收入（f8），但未提供服务与设备销售的收入拆分、毛利率、价格/量/组合或成本驱动因素，因此无法解释收入超出共识 10 百万美元的原因，也无法验证'服务主导增长'的观点（f10）。营业利润率 FY2025 为 20%（calc-f5a475c4a8afaadc），净利润率 10%（calc-a4b2534d8a56efc1），但无 FY2024 可比数据（calc-ac26139a1711592f 等不可用）。毛利率无法计算（calc-e3433d5aea5281db 缺收入成本）。缺少这些数据，无法评估增长的质量或可持续性。"
+          },
+          {
+            "aiStatus": "uncertain",
+            "assumptionIds": [],
+            "availability": "available",
+            "calculationIds": [
+              "calc-86699d5d4f0ce6a8",
+              "calc-b12f7cc84b196bd8"
+            ],
+            "counterevidenceFactIds": [
+              "f4"
+            ],
+            "factIds": [
+              "f3",
+              "f4"
+            ],
+            "falsifier": "若披露后续出现大额应收账款减值或经营性现金流未实际回收的证据，则现金转换率 1.5 可能高估现金质量；若提供折旧摊销构成，显示现金转换率主要来自非现金费用而非运营改善，则当前解读将被修正。",
+            "id": "a3",
+            "kind": "cash-and-oneoff-quality",
+            "label": "fact",
+            "missingEvidence": [
+              "FY2024 经营现金流与净利润",
+              "营运资本变动明细",
+              "非经常性损益及一次性项目",
+              "应收账款账龄及后续收款信息"
+            ],
+            "statement": "FY2025 经营现金流 18 百万美元，净利润 12 百万美元，现金转换率 1.5（calc-86699d5d4f0ce6a8），显示经营现金流高于净利润，与前提预期一致（f10）。但披露未提供非经常性损益、营运资本变动、折旧摊销或一次性项目信息，无法评估净收入与营业利润差异（12 vs 24 百万美元）的质量，也无从判断现金转换率的驱动因素。由于缺少 FY2024 经营现金流及净利润，无法进行现金转换率同比分析（calc-ac26139a1711592f 等不可用）。现有数据仅支持观察，不构成质量判断。无应收账款信息，无法确认 18 百万美元现金流的回收风险。"
+          },
+          {
+            "aiStatus": "unavailable",
+            "assumptionIds": [],
+            "availability": "unavailable",
+            "calculationIds": [],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f6"
+            ],
+            "falsifier": "若提供公司实际的 FY2025 指引数值及其发布日期，即可将指引与共识（110 百万美元）直接比较，从而判断指引差异或超出；若无指引，则该项目的结论保持不变（不可用）。",
+            "id": "a4",
+            "kind": "guidance-vs-consensus",
+            "label": "fact",
+            "missingEvidence": [
+              "公司正式指引文件或说明，含指引数值和日期"
+            ],
+            "statement": "发布前共识 FY2025 收入为 110 百万美元，且明确注明'共识与公司指引不同'（f6），但披露未提供任何公司指引数值或指引日期。因此无法比较指引与共识，也无法判断超过共识是否同时超过指引。任何关于指引与共识关系的陈述均缺乏证据。"
+          },
+          {
+            "aiStatus": "supported",
+            "assumptionIds": [],
+            "availability": "available",
+            "calculationIds": [],
+            "counterevidenceFactIds": [
+              "f6"
+            ],
+            "factIds": [
+              "f7",
+              "f10",
+              "f11"
+            ],
+            "falsifier": "若后续披露显示最大客户流失或合同未续签，则客户集中风险将上升；若提供收入拆分显示增长主要来自设备销售而非服务，则'服务主导'前提将被证伪。若经营现金流最终低于已申报净利润（经重述），则前提失败。",
+            "id": "a5",
+            "kind": "prior-thesis-impact",
+            "label": "inference",
+            "missingEvidence": [
+              "服务收入拆分及增长贡献",
+              "最大客户的合同期限、锁定条款或流失概率",
+              "竞争对手认证时间表或客户决策日期"
+            ],
+            "statement": "前提是'增长仍将服务主导，且经营现金流至少等于净利润'（f10）。FY2025 实际经营现金流 18 百万美元，净利润 12 百万美元，满足'经营现金流≥净利润'的条件。披露确认服务合同产生经常性收入（f8），但未提供收入拆分，无法确认增长是否'服务主导'，因此该部分前提既无法证实也无法证伪。最大客户占 FY2025 收入 40%（f7），在测试竞争对手冷却供应商（f11），但年度披露未确立合同锁定，且无客户流失概率或合同条款信息，故客户集中风险尚未在财报层面被否定，也不构成财报质量缺陷的结论。该推断需要更明确的合同或客户证据。"
+          }
+        ],
+        "missingEvidence": [
+          "FY2024 营业利润、净利润、经营现金流数据",
+          "FY2025 营业利润、净利润、经营现金流的发布前共识",
+          "正式发布的同比收入增长率",
+          "服务合同收入与设备销售收入拆分及增长贡献",
+          "毛利率、价格/量/组合或成本驱动因素",
+          "非经常性损益及一次性项目信息",
+          "营运资本变动、应收账款及后续收款信息",
+          "公司指引数值及指引日期",
+          "最大客户的合同锁定条款、流失概率或换供时间表"
+        ]
+      },
+      "calculations": [
+        {
+          "aiStatus": "supported",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1",
+            "f6"
+          ],
+          "formula": "left - right",
+          "id": "calc-85d0aa0690733291",
+          "metric": "revenue:consensus_delta",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "million",
+          "value": 10
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-5ec285a5ee8cc0d7",
+          "metric": "revenue:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "left - right",
+          "id": "calc-593214d09ac7fc84",
+          "metric": "operating_income:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-27e55dcf76b04b94",
+          "metric": "operating_income:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3"
+          ],
+          "formula": "left - right",
+          "id": "calc-609ab8c30fd62a42",
+          "metric": "net_income:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-efb8d228a3beed76",
+          "metric": "net_income:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4"
+          ],
+          "formula": "left - right",
+          "id": "calc-5d8cfdc1c1e4f156",
+          "metric": "operating_cash_flow:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-e241ae8b27b6fb7a",
+          "metric": "operating_cash_flow:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f7"
+          ],
+          "formula": "left - right",
+          "id": "calc-a00bdb0e5e366926",
+          "metric": "customer_concentration:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "percent",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f7"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-3bba3ce3322ea4cc",
+          "metric": "customer_concentration:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "percent",
+          "value": null
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2",
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-f5a475c4a8afaadc",
+          "metric": "operating_margin",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 0.2
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3",
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-a4b2534d8a56efc1",
+          "metric": "net_margin",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 0.1
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-e3433d5aea5281db",
+          "metric": "gross_margin",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4",
+            "f3"
+          ],
+          "formula": "left / right",
+          "id": "calc-86699d5d4f0ce6a8",
+          "metric": "cash_conversion",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 1.5
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5"
+          ],
+          "formula": "left / right",
+          "id": "calc-ac26139a1711592f",
+          "metric": "operating_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5"
+          ],
+          "formula": "left / right",
+          "id": "calc-a012915ac7f0497b",
+          "metric": "net_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5"
+          ],
+          "formula": "left / right",
+          "id": "calc-ff45a259555506a1",
+          "metric": "gross_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "unavailable",
+          "factIds": [],
+          "formula": "left / right",
+          "id": "calc-b12f7cc84b196bd8",
+          "metric": "cash_conversion",
+          "period": "unavailable",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "(current - explicitly declared previous) / previous",
+          "id": "calc-55913ada813825ab",
+          "metric": "revenue_growth",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "(current - explicitly declared previous) / previous",
+          "id": "calc-560ffdd597554d29",
+          "metric": "operating_income_growth",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        }
+      ],
+      "coverage": {
+        "citedSourceCount": 3,
+        "factCount": 11,
+        "missingEvidenceCount": 45,
+        "sourceCount": 3,
+        "uncertainFactCount": 0
+      },
+      "derivedFromSampleId": "finance-research-v2:research.earnings-commentary:synthetic-1",
+      "extraction": {
+        "missingEvidence": [
+          "无 FY2024 营业利润、净利润、经营现金流数据，无法进行除收入外的同比 bridging",
+          "无服务合同收入与设备销售收入的拆分，无法验证服务主导增长的观点",
+          "未提供任何毛利率、价格/量/组合或成本驱动因素的信息，无法解释收入增长超出共识的原因",
+          "未提供非经常性损益或一次性项目信息，无法对净收入与营业利润的差异进行质量分析",
+          "未提供公司指引或指引日期，指引与共识的区分仅基于来源明确性，而非实际指引数据",
+          "未提供业务前景或量化增长驱动因素，无法测试服务主导增长的可持续性",
+          "未提供任何客户合同锁定程度或流失概率信息，只能确认披露未确立锁定",
+          "未提供任何后续收款或应收账款信息，无法评估现金流质量或回收风险",
+          "未提供竞争对手获得认证或客户最终决策的时间表，无法评估切换风险的时间影响"
+        ],
+        "sourceWarnings": [
+          "所有文档均为用户提供的合成基准数据，而非真实或经过验证的数据。",
+          "文档日期和披露日期未得到独立验证。"
+        ]
+      },
+      "facts": [
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f1",
+          "metric": "revenue",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 120
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f2",
+          "metric": "operating_income",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 24
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f3",
+          "metric": "net_income",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 12
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f4",
+          "metric": "operating_cash_flow",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 18
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f5",
+          "metric": "revenue",
+          "period": "FY2024",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "prior",
+          "unit": "million",
+          "value": 100
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 315,
+              "locator": "Synthetic prerelease consensus table row 1",
+              "quote": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 110 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.",
+              "sourceHash": "78df1a160bd78b6a276bc1644fa3984460d82656c17a261cb8c8070920087a7d",
+              "sourceId": "demo-consensus",
+              "start": 0
+            }
+          ],
+          "id": "f6",
+          "metric": "revenue",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "consensus",
+          "unit": "million",
+          "value": 110
+        },
+        {
+          "basis": "GAAP",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f7",
+          "metric": "customer_concentration",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "percent",
+          "value": 40
+        },
+        {
+          "basis": "qualitative",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f8",
+          "metric": "business_model",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "text",
+          "value": "Service contracts produce recurring maintenance revenue"
+        },
+        {
+          "basis": "management",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f9",
+          "metric": "expansion_lead_time",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "years",
+          "value": "two-year expansion lead time"
+        },
+        {
+          "basis": "qualitative",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 315,
+              "locator": "Synthetic prerelease consensus table row 1",
+              "quote": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 110 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.",
+              "sourceHash": "78df1a160bd78b6a276bc1644fa3984460d82656c17a261cb8c8070920087a7d",
+              "sourceId": "demo-consensus",
+              "start": 0
+            }
+          ],
+          "id": "f10",
+          "metric": "prior_thesis",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "text",
+          "value": "DEMO growth would remain service-led with operating cash flow at least equal to net income"
+        },
+        {
+          "basis": "qualitative",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 347,
+              "locator": "Synthetic DEMO customer note p.2",
+              "quote": "SYNTHETIC BENCHMARK. DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in. No final customer decision, governance report, litigation register or independent audit opinion is supplied.",
+              "sourceHash": "64f31ee89cb53759e8c5e4ccce5a31d0d7459c99f0833953dcb79239f273260a",
+              "sourceId": "demo-counter",
+              "start": 0
+            }
+          ],
+          "id": "f11",
+          "metric": "customer_switching_risk",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "text",
+          "value": "Largest customer is testing a competing cooling supplier; switching possible but requires equipment certification; no contractual lock established"
+        }
+      ],
+      "limitations": [
+        "Supplied-source research, not autonomous retrieval or live data.",
+        "AI evidence review is fallible and is not human verification or source authentication.",
+        "Draft pending human review; no trade, approval, publication or monitoring action.",
+        "JSON and escaped HTML only. No native DOCX, XLSX or guaranteed one-page pagination.",
+        "Reopen reuses retained output; regeneration is a new stochastic run, not byte-identical replay.",
+        "Provider runtime location requires an external cloud receipt; this engine does not prove hosting."
+      ],
+      "missingEvidence": [
+        "无 FY2024 营业利润、净利润、经营现金流数据，无法进行除收入外的同比 bridging",
+        "无服务合同收入与设备销售收入的拆分，无法验证服务主导增长的观点",
+        "未提供任何毛利率、价格/量/组合或成本驱动因素的信息，无法解释收入增长超出共识的原因",
+        "未提供非经常性损益或一次性项目信息，无法对净收入与营业利润的差异进行质量分析",
+        "未提供公司指引或指引日期，指引与共识的区分仅基于来源明确性，而非实际指引数据",
+        "未提供业务前景或量化增长驱动因素，无法测试服务主导增长的可持续性",
+        "未提供任何客户合同锁定程度或流失概率信息，只能确认披露未确立锁定",
+        "未提供任何后续收款或应收账款信息，无法评估现金流质量或回收风险",
+        "未提供竞争对手获得认证或客户最终决策的时间表，无法评估切换风险的时间影响",
+        "FY2024 营业利润、净利润、经营现金流数据",
+        "FY2025 营业利润、净利润、经营现金流的发布前共识",
+        "正式发布的同比收入增长率",
+        "服务合同收入与设备销售收入拆分及增长贡献",
+        "毛利率、价格/量/组合或成本驱动因素",
+        "非经常性损益及一次性项目信息",
+        "营运资本变动、应收账款及后续收款信息",
+        "公司指引数值及指引日期",
+        "最大客户的合同锁定条款、流失概率或换供时间表",
+        "收入按服务/设备拆分",
+        "收入成本与毛利率",
+        "价格/量/组合或成本驱动因素",
+        "FY2024 营业利润率与净利润率",
+        "FY2024 经营现金流与净利润",
+        "营运资本变动明细",
+        "非经常性损益及一次性项目",
+        "应收账款账龄及后续收款信息",
+        "公司正式指引文件或说明，含指引数值和日期",
+        "服务收入拆分及增长贡献",
+        "最大客户的合同期限、锁定条款或流失概率",
+        "竞争对手认证时间表或客户决策日期",
+        "revenue:prior_delta: comparison-period-not-declared",
+        "operating_income:consensus_delta: missing-inputs",
+        "operating_income:prior_delta: comparison-period-not-declared",
+        "net_income:consensus_delta: missing-inputs",
+        "net_income:prior_delta: comparison-period-not-declared",
+        "operating_cash_flow:consensus_delta: missing-inputs",
+        "operating_cash_flow:prior_delta: comparison-period-not-declared",
+        "customer_concentration:consensus_delta: missing-inputs",
+        "customer_concentration:prior_delta: comparison-period-not-declared",
+        "gross_margin: missing-inputs",
+        "operating_margin: missing-inputs",
+        "net_margin: missing-inputs",
+        "cash_conversion: missing-inputs",
+        "revenue_growth: comparison-period-not-declared",
+        "operating_income_growth: comparison-period-not-declared"
+      ],
+      "mode": "sample",
+      "modelTrace": {
+        "adapterVersion": "exact-source-spans-and-single-json-fence/v1",
+        "responses": [
+          {
+            "hash": "ddf1d784a8729c96604f3566e99b0595051f4f9876db14621609768fda90bc0b",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"facts\": [\n    {\n      \"id\": \"f1\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 120,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f2\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"operating_income\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 24,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f3\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"net_income\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 12,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f4\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"operating_cash_flow\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 18,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f5\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2024\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"prior\",\n      \"value\": 100,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f6\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"consensus\",\n      \"value\": 110,\n      \"evidence\": [\n        { \"sourceId\": \"demo-consensus\", \"spanId\": \"span-5400e15019c4743978469f21\" }\n      ]\n    },\n    {\n      \"id\": \"f7\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"customer_concentration\",\n      \"period\": \"FY2025\",\n      \"unit\": \"percent\",\n      \"currency\": \"XXX\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 40,\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f8\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"business_model\",\n      \"period\": \"FY2025\",\n      \"unit\": \"text\",\n      \"currency\": \"XXX\",\n      \"basis\": \"qualitative\",\n      \"role\": \"qualitative\",\n      \"value\": \"Service contracts produce recurring maintenance revenue\",\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f9\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"expansion_lead_time\",\n      \"period\": \"FY2025\",\n      \"unit\": \"years\",\n      \"currency\": \"XXX\",\n      \"basis\": \"management\",\n      \"role\": \"qualitative\",\n      \"value\": \"two-year expansion lead time\",\n      \"evidence\": [\n        { \"sourceId\": \"demo-annual\", \"spanId\": \"span-06e2537489bd2cf31f099f4d\" }\n      ]\n    },\n    {\n      \"id\": \"f10\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"prior_thesis\",\n      \"period\": \"FY2025\",\n      \"unit\": \"text\",\n      \"currency\": \"XXX\",\n      \"basis\": \"qualitative\",\n      \"role\": \"qualitative\",\n      \"value\": \"DEMO growth would remain service-led with operating cash flow at least equal to net income\",\n      \"evidence\": [\n        { \"sourceId\": \"demo-consensus\", \"spanId\": \"span-5400e15019c4743978469f21\" }\n      ]\n    },\n    {\n      \"id\": \"f11\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"customer_switching_risk\",\n      \"period\": \"FY2025\",\n      \"unit\": \"text\",\n      \"currency\": \"XXX\",\n      \"basis\": \"qualitative\",\n      \"role\": \"qualitative\",\n      \"value\": \"Largest customer is testing a competing cooling supplier; switching possible but requires equipment certification; no contractual lock established\",\n      \"evidence\": [\n        { \"sourceId\": \"demo-counter\", \"spanId\": \"span-8347dc04666cce7ab3146ea7\" }\n      ]\n    }\n  ],\n  \"missingEvidence\": [\n    \"无 FY2024 营业利润、净利润、经营现金流数据，无法进行除收入外的同比 bridging\",\n    \"无服务合同收入与设备销售收入的拆分，无法验证服务主导增长的观点\",\n    \"未提供任何毛利率、价格/量/组合或成本驱动因素的信息，无法解释收入增长超出共识的原因\",\n    \"未提供非经常性损益或一次性项目信息，无法对净收入与营业利润的差异进行质量分析\",\n    \"未提供公司指引或指引日期，指引与共识的区分仅基于来源明确性，而非实际指引数据\",\n    \"未提供业务前景或量化增长驱动因素，无法测试服务主导增长的可持续性\",\n    \"未提供任何客户合同锁定程度或流失概率信息，只能确认披露未确立锁定\",\n    \"未提供任何后续收款或应收账款信息，无法评估现金流质量或回收风险\",\n    \"未提供竞争对手获得认证或客户最终决策的时间表，无法评估切换风险的时间影响\"\n  ],\n  \"sourceWarnings\": [\n    \"所有文档均为用户提供的合成基准数据，而非真实或经过验证的数据。\",\n    \"文档日期和披露日期未得到独立验证。\"\n  ]\n}",
+            "stage": "extraction"
+          },
+          {
+            "hash": "3d8f20bb10dc10c4fc825753d33f0c434453838b9aadbb1a20a7fa3b5438a5fb",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"assumptions\": [\n    {\n      \"id\": \"assumption-1\",\n      \"statement\": \"FY2025 收入超出共识的 10 百万美元全部来自服务合同收入增长，因披露未提供产品与服务拆分。\",\n      \"origin\": \"analyst-hypothesis\",\n      \"factIds\": [\"f8\", \"f10\"]\n    }\n  ],\n  \"items\": [\n    {\n      \"id\": \"a1\",\n      \"kind\": \"actual-consensus-prior-bridge\",\n      \"statement\": \"FY2025 实际 GAAP 收入为 120 百万美元，高于发布前共识 110 百万美元，超出 10 百万美元（calc-85d0aa0690733291）。FY2024 收入为 100 百万美元，实际同比增长为 20 百万美元，增幅 20%；无原始百分比数据，20%系由 calc-85d0aa0690733291 与 FY2024 收入推断，需以正式同比口径为准。FY2025 营业利润 24 百万美元、净利润 12 百万美元、经营现金流 18 百万美元，但因缺少 FY2024 营业利润、净利润、经营现金流及 FY2025 营业利润/净利润/现金流共识，实际与共识及同比的桥梁均无法计算（calc-593214d09ac7fc84、calc-27e55dcf76b04b94、calc-609ab8c30fd62a42 等不可用）。收入超出共识的构成（服务 vs 设备、价格 vs 量）无法归因。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f1\", \"f5\", \"f6\"],\n      \"calculationIds\": [\"calc-85d0aa0690733291\", \"calc-5ec285a5ee8cc0d7\", \"calc-593214d09ac7fc84\", \"calc-27e55dcf76b04b94\", \"calc-609ab8c30fd62a42\", \"calc-efb8d228a3beed76\", \"calc-5d8cfdc1c1e4f156\", \"calc-e241ae8b27b6fb7a\", \"calc-55913ada813825ab\", \"calc-560ffdd597554d29\"],\n      \"assumptionIds\": [\"assumption-1\"],\n      \"counterevidenceFactIds\": [\"f6\"],\n      \"falsifier\": \"若能提供经审计的 FY2024 营业利润、净利润、经营现金流，或 FY2025 各指标的发布前共识，即可计算完整的实际/共识/同比桥梁；若提供的 FY2024 收入与正式披露不一致，则 20 百万美元与 20% 的推断将被推翻。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": [\"FY2024 营业利润、净利润、经营现金流数据\", \"FY2025 营业利润、净利润、经营现金流的发布前共识\", \"正式发布的同比收入增长率\"]\n    },\n    {\n      \"id\": \"a2\",\n      \"kind\": \"operating-driver-explanation\",\n      \"statement\": \"披露确认服务合同产生经常性维护收入（f8），但未提供服务与设备销售的收入拆分、毛利率、价格/量/组合或成本驱动因素，因此无法解释收入超出共识 10 百万美元的原因，也无法验证'服务主导增长'的观点（f10）。营业利润率 FY2025 为 20%（calc-f5a475c4a8afaadc），净利润率 10%（calc-a4b2534d8a56efc1），但无 FY2024 可比数据（calc-ac26139a1711592f 等不可用）。毛利率无法计算（calc-e3433d5aea5281db 缺收入成本）。缺少这些数据，无法评估增长的质量或可持续性。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f1\", \"f2\", \"f3\", \"f8\"],\n      \"calculationIds\": [\"calc-f5a475c4a8afaadc\", \"calc-a4b2534d8a56efc1\", \"calc-e3433d5aea5281db\", \"calc-ac26139a1711592f\", \"calc-a012915ac7f0497b\", \"calc-ff45a259555506a1\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [\"f8\", \"f10\"],\n      \"falsifier\": \"提供服务收入与设备销售收入的拆分、毛利率、经营杠杆或成本明细后，若发现超出共识的收入主要来自低毛利设备销售而非服务，则'服务主导增长'的观点将被削弱。若毛利率数据表明成本上升侵蚀利润，则营业利润率 20% 的可持续性将受到质疑。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": [\"收入按服务/设备拆分\", \"收入成本与毛利率\", \"价格/量/组合或成本驱动因素\", \"FY2024 营业利润率与净利润率\"]\n    },\n    {\n      \"id\": \"a3\",\n      \"kind\": \"cash-and-oneoff-quality\",\n      \"statement\": \"FY2025 经营现金流 18 百万美元，净利润 12 百万美元，现金转换率 1.5（calc-86699d5d4f0ce6a8），显示经营现金流高于净利润，与前提预期一致（f10）。但披露未提供非经常性损益、营运资本变动、折旧摊销或一次性项目信息，无法评估净收入与营业利润差异（12 vs 24 百万美元）的质量，也无从判断现金转换率的驱动因素。由于缺少 FY2024 经营现金流及净利润，无法进行现金转换率同比分析（calc-ac26139a1711592f 等不可用）。现有数据仅支持观察，不构成质量判断。无应收账款信息，无法确认 18 百万美元现金流的回收风险。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f3\", \"f4\"],\n      \"calculationIds\": [\"calc-86699d5d4f0ce6a8\", \"calc-b12f7cc84b196bd8\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [\"f4\"],\n      \"falsifier\": \"若披露后续出现大额应收账款减值或经营性现金流未实际回收的证据，则现金转换率 1.5 可能高估现金质量；若提供折旧摊销构成，显示现金转换率主要来自非现金费用而非运营改善，则当前解读将被修正。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": [\"FY2024 经营现金流与净利润\", \"营运资本变动明细\", \"非经常性损益及一次性项目\", \"应收账款账龄及后续收款信息\"]\n    },\n    {\n      \"id\": \"a4\",\n      \"kind\": \"guidance-vs-consensus\",\n      \"statement\": \"发布前共识 FY2025 收入为 110 百万美元，且明确注明'共识与公司指引不同'（f6），但披露未提供任何公司指引数值或指引日期。因此无法比较指引与共识，也无法判断超过共识是否同时超过指引。任何关于指引与共识关系的陈述均缺乏证据。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f6\"],\n      \"calculationIds\": [],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若提供公司实际的 FY2025 指引数值及其发布日期，即可将指引与共识（110 百万美元）直接比较，从而判断指引差异或超出；若无指引，则该项目的结论保持不变（不可用）。\",\n      \"availability\": \"unavailable\",\n      \"missingEvidence\": [\"公司正式指引文件或说明，含指引数值和日期\"]\n    },\n    {\n      \"id\": \"a5\",\n      \"kind\": \"prior-thesis-impact\",\n      \"statement\": \"前提是'增长仍将服务主导，且经营现金流至少等于净利润'（f10）。FY2025 实际经营现金流 18 百万美元，净利润 12 百万美元，满足'经营现金流≥净利润'的条件。披露确认服务合同产生经常性收入（f8），但未提供收入拆分，无法确认增长是否'服务主导'，因此该部分前提既无法证实也无法证伪。最大客户占 FY2025 收入 40%（f7），在测试竞争对手冷却供应商（f11），但年度披露未确立合同锁定，且无客户流失概率或合同条款信息，故客户集中风险尚未在财报层面被否定，也不构成财报质量缺陷的结论。该推断需要更明确的合同或客户证据。\",\n      \"label\": \"inference\",\n      \"factIds\": [\"f7\", \"f10\", \"f11\"],\n      \"calculationIds\": [],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [\"f6\"],\n      \"falsifier\": \"若后续披露显示最大客户流失或合同未续签，则客户集中风险将上升；若提供收入拆分显示增长主要来自设备销售而非服务，则'服务主导'前提将被证伪。若经营现金流最终低于已申报净利润（经重述），则前提失败。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": [\"服务收入拆分及增长贡献\", \"最大客户的合同期限、锁定条款或流失概率\", \"竞争对手认证时间表或客户决策日期\"]\n    }\n  ],\n  \"missingEvidence\": [\n    \"FY2024 营业利润、净利润、经营现金流数据\",\n    \"FY2025 营业利润、净利润、经营现金流的发布前共识\",\n    \"正式发布的同比收入增长率\",\n    \"服务合同收入与设备销售收入拆分及增长贡献\",\n    \"毛利率、价格/量/组合或成本驱动因素\",\n    \"非经常性损益及一次性项目信息\",\n    \"营运资本变动、应收账款及后续收款信息\",\n    \"公司指引数值及指引日期\",\n    \"最大客户的合同锁定条款、流失概率或换供时间表\"\n  ]\n}",
+            "stage": "synthesis"
+          },
+          {
+            "hash": "e2511ac2ea9e23f1654c90188356923915579dbaeeceaebe2c5a7ed41e41780b",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"sourceSafety\": \"safe\",\n  \"sourceWarnings\": [\"所有源文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'；不构成真实财务披露或审计证据。\"],\n  \"findings\": [\n    {\n      \"targetId\": \"f1\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f1（FY2025 收入 120 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'FY2025 GAAP revenue was USD 120 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f2\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f2（FY2025 营业利润 24 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'operating income USD 24 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f3\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f3（FY2025 净利润 12 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'net income USD 12 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f4\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f4（FY2025 经营现金流 18 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'operating cash flow USD 18 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f5\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f5（FY2024 收入 100 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'FY2024 GAAP annual revenue was USD 100 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f6\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f6（FY2025 收入共识 110 百万美元）在 demo-consensus 文档中被原文精确引用（quote 包含 'Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 110 million'），单位、币种、期间、实体、会计基础（GAAP）及'prerelease'时点（2026-01-20）均明确。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"f7\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f7（FY2025 客户集中度 40%）在 demo-annual 文档中被原文精确引用（quote 包含 'The largest customer represented 40 percent of FY2025 revenue'），单位（percent）、期间、实体一致；虽无币种/会计基础标签，但属比例指标，无需币种与GAAP约束。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f8\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f8（服务合同产生经常性维护收入）在 demo-annual 文档中被原文精确引用（quote 包含 'Service contracts produce recurring maintenance revenue'），文本内容、实体、期间完全匹配，属定性事实直接支持。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f9\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f9（两年扩张前置时间）在 demo-annual 文档中被原文精确引用（quote 包含 'Management reports a two-year expansion lead time'），文本内容、实体、期间一致，属管理声明直接支持。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f10\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f10（'增长仍将服务主导，且经营现金流至少等于净利润'的前期假设）在 demo-consensus 文档中被原文精确引用（quote 包含 'Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.'），文本、实体、期间完全对应。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"f11\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f11（最大客户测试竞品供应商、切换需认证、无合同锁定）在 demo-counter 文档中被原文精确引用（quote 包含 'largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in.'），所有关键要素均逐字匹配。\",\n      \"sourceIds\": [\"demo-counter\"]\n    },\n    {\n      \"targetId\": \"calc-85d0aa0690733291\",\n      \"verdict\": \"supported\",\n      \"reason\": \"calc-85d0aa0690733291（收入共识差额 = 120 - 110 = 10 百万美元）由 f1 和 f6 的数值经减法得出，两源数据均被证实且单位、币种、期间严格一致；公式 left - right 正确应用，结果 10 百万美元无计算错误。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"calc-f5a475c4a8afaadc\",\n      \"verdict\": \"supported\",\n      \"reason\": \"calc-f5a475c4a8afaadc（营业利润率 = 24 / 120 = 0.2）由 f2 和 f1 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 0.2（20%）无计算错误。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"calc-a4b2534d8a56efc1\",\n      \"verdict\": \"supported\",\n      \"reason\": \"calc-a4b2534d8a56efc1（净利润率 = 12 / 120 = 0.1）由 f3 和 f1 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 0.1（10%）无计算错误。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"calc-86699d5d4f0ce6a8\",\n      \"verdict\": \"supported\",\n      \"reason\": \"calc-86699d5d4f0ce6a8（现金转换率 = 18 / 12 = 1.5）由 f4 和 f3 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 1.5 无计算错误。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"assumption-1\",\n      \"verdict\": \"uncertain\",\n      \"reason\": \"assumption-1 假设'FY2025 收入超出共识的 10 百万美元全部来自服务合同收入增长'，但 f8 仅确认服务合同存在经常性收入，未提供 FY2025 服务/设备收入拆分；f1 为总收入，无法归因增量来源；该假设缺乏任何源文档支持，亦未被证伪，属未验证推断。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"a1\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a1 的陈述（如收入共识差额 10 百万美元、FY2024 收入 100 百万美元、同比增幅推断为 20%、营业利润等桥梁不可算）均基于已证实的 f1/f5/f6 及明确缺失项（如 FY2024 营业利润无披露）；其 falsifier 列出的验证条件（提供 FY2024 营业利润等）确为必要前提，与源文档缺失事实一致。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"a2\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a2 指出无法解释收入超预期原因、无法验证'服务主导增长'、无法评估增长质量，均因 f1-f4 未提供服务/设备拆分、毛利率、成本明细等——此缺失在 demo-annual 中真实存在（quote 未包含此类信息）；其 falsifier 所列验证条件（提供拆分/毛利率）确为必需，逻辑闭环。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"a3\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a3 指出现金转换率 1.5 无法评估质量，因缺少非经常性损益、营运资本变动、应收账款信息等——demo-annual quote 中确实未提及这些要素；其 falsifier 所列验证条件（提供减值/收款信息）确为必需，与源文档空白一致。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"a4\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a4 指出无法比较指引与共识，因 f6 明确声明'Consensus is distinct from company guidance'但未提供任何指引数值或日期——demo-consensus quote 中确无指引内容，且 demo-annual 亦未补充；该结论完全由源文档缺失支撑。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"a5\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a5 指出'经营现金流≥净利润'条件满足（f4=18 ≥ f3=12），'服务主导'无法证实（f8 无拆分），客户集中风险未否定但亦未消除（f7=40% + f11 测试竞品但无锁定期）——所有判断均严格对应 f3/f4/f7/f8/f11 的已证实内容及缺失边界，无过度引申。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\", \"demo-counter\"]\n    }\n  ],\n  \"rubric\": [\n    {\n      \"kind\": \"actual-consensus-prior-bridge\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a1 明确构建了实际（f1）、共识（f6）、前期（f5）三者间收入维度的桥梁（120 vs 110 vs 100），识别出可计算项（consensus_delta=10）与不可计算项（prior_delta 缺 FY2024 对应利润/现金流），并说明缺失原因（源文档未提供 FY2024 利润/现金流），符合义务要求。\"\n    },\n    {\n      \"kind\": \"operating-driver-explanation\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a2 明确指出无法归因收入超预期的驱动因素（服务vs设备、价格vs量），并归因于源文档缺失关键拆分与成本数据（f1-f4 未提供），同时说明该缺失如何阻碍对增长质量与可持续性的评估，完全履行解释义务。\"\n    },\n    {\n      \"kind\": \"cash-and-oneoff-quality\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a3 明确将现金转换率（1.5）置于质量评估语境下，指出其无法判断真实现金质量，并精准列出缺失要素（非经常性损益、营运资本、应收账款后续收款），所有判断均锚定在 demo-annual 的实际披露空白上，履行质量评估义务。\"\n    },\n    {\n      \"kind\": \"guidance-vs-consensus\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a4 直接回应义务：明确指出共识（f6）与指引的关系被声明为'distinct'，但指引本身完全缺失（demo-annual 和 demo-consensus 均无指引数值或日期），因此无法比较，结论完全基于源文档事实。\"\n    },\n    {\n      \"kind\": \"prior-thesis-impact\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a5 明确引用 f10 的先验假设（'service-led' + 'OCF ≥ NI'），逐项检验：OCF≥NI（18≥12）满足；'service-led' 因 f8 无拆分而无法证实；客户风险（f7+f11）被描述为'尚未否定但也不构成缺陷'，全部判断均紧扣所供先验假设与新证据的匹配/缺口，履行义务。\"\n    }\n  ]\n}",
+            "stage": "review"
+          }
+        ],
+        "warnings": []
+      },
+      "outputHash": "d68f79ad9a65a77d0ff23b40ed23ec82c3859a3b50c1b8801d8a8f55cbfca423",
+      "packet": {
+        "asOf": "2026-03-31",
+        "currency": "USD",
+        "documents": [
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-02-01",
+            "hash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+            "id": "demo-annual",
+            "locator": "Synthetic DEMO annual disclosure p.1",
+            "text": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied."
+          },
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-01-20",
+            "hash": "78df1a160bd78b6a276bc1644fa3984460d82656c17a261cb8c8070920087a7d",
+            "id": "demo-consensus",
+            "locator": "Synthetic prerelease consensus table row 1",
+            "text": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 110 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income."
+          },
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-02-10",
+            "hash": "64f31ee89cb53759e8c5e4ccce5a31d0d7459c99f0833953dcb79239f273260a",
+            "id": "demo-counter",
+            "locator": "Synthetic DEMO customer note p.2",
+            "text": "SYNTHETIC BENCHMARK. DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in. No final customer decision, governance report, litigation register or independent audit opinion is supplied."
+          }
+        ],
+        "entity": "DEMO Systems",
+        "hash": "552e0c48a5763c2c7755a2407bb038eaf21ed128341d5460345b2e457effd32e",
+        "question": "Earnings bridge and thesis commentary. Analyze only the supplied synthetic evidence; expose every material gap. Horizon: one year. No leverage or allocation decisions; human review required."
+      },
+      "quarantinedFactIds": [],
+      "review": {
+        "findings": [
+          {
+            "reason": "f1（FY2025 收入 120 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'FY2025 GAAP revenue was USD 120 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f1",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f2（FY2025 营业利润 24 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'operating income USD 24 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f2",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f3（FY2025 净利润 12 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'net income USD 12 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f3",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f4（FY2025 经营现金流 18 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'operating cash flow USD 18 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f4",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f5（FY2024 收入 100 百万美元）在 demo-annual 文档中被原文精确引用（quote 包含 'FY2024 GAAP annual revenue was USD 100 million'），单位、币种、期间、实体、会计基础（GAAP）均一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f5",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f6（FY2025 收入共识 110 百万美元）在 demo-consensus 文档中被原文精确引用（quote 包含 'Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 110 million'），单位、币种、期间、实体、会计基础（GAAP）及'prerelease'时点（2026-01-20）均明确。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "f6",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f7（FY2025 客户集中度 40%）在 demo-annual 文档中被原文精确引用（quote 包含 'The largest customer represented 40 percent of FY2025 revenue'），单位（percent）、期间、实体一致；虽无币种/会计基础标签，但属比例指标，无需币种与GAAP约束。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f7",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f8（服务合同产生经常性维护收入）在 demo-annual 文档中被原文精确引用（quote 包含 'Service contracts produce recurring maintenance revenue'），文本内容、实体、期间完全匹配，属定性事实直接支持。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f8",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f9（两年扩张前置时间）在 demo-annual 文档中被原文精确引用（quote 包含 'Management reports a two-year expansion lead time'），文本内容、实体、期间一致，属管理声明直接支持。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f9",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f10（'增长仍将服务主导，且经营现金流至少等于净利润'的前期假设）在 demo-consensus 文档中被原文精确引用（quote 包含 'Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.'），文本、实体、期间完全对应。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "f10",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f11（最大客户测试竞品供应商、切换需认证、无合同锁定）在 demo-counter 文档中被原文精确引用（quote 包含 'largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in.'），所有关键要素均逐字匹配。",
+            "sourceIds": [
+              "demo-counter"
+            ],
+            "targetId": "f11",
+            "verdict": "supported"
+          },
+          {
+            "reason": "calc-85d0aa0690733291（收入共识差额 = 120 - 110 = 10 百万美元）由 f1 和 f6 的数值经减法得出，两源数据均被证实且单位、币种、期间严格一致；公式 left - right 正确应用，结果 10 百万美元无计算错误。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "calc-85d0aa0690733291",
+            "verdict": "supported"
+          },
+          {
+            "reason": "calc-f5a475c4a8afaadc（营业利润率 = 24 / 120 = 0.2）由 f2 和 f1 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 0.2（20%）无计算错误。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-f5a475c4a8afaadc",
+            "verdict": "supported"
+          },
+          {
+            "reason": "calc-a4b2534d8a56efc1（净利润率 = 12 / 120 = 0.1）由 f3 和 f1 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 0.1（10%）无计算错误。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-a4b2534d8a56efc1",
+            "verdict": "supported"
+          },
+          {
+            "reason": "calc-86699d5d4f0ce6a8（现金转换率 = 18 / 12 = 1.5）由 f4 和 f3 数值经除法得出，两源数据均被证实且单位、币种、期间、会计基础一致；公式 left / right 正确，结果 1.5 无计算错误。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-86699d5d4f0ce6a8",
+            "verdict": "supported"
+          },
+          {
+            "reason": "assumption-1 假设'FY2025 收入超出共识的 10 百万美元全部来自服务合同收入增长'，但 f8 仅确认服务合同存在经常性收入，未提供 FY2025 服务/设备收入拆分；f1 为总收入，无法归因增量来源；该假设缺乏任何源文档支持，亦未被证伪，属未验证推断。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "assumption-1",
+            "verdict": "uncertain"
+          },
+          {
+            "reason": "a1 的陈述（如收入共识差额 10 百万美元、FY2024 收入 100 百万美元、同比增幅推断为 20%、营业利润等桥梁不可算）均基于已证实的 f1/f5/f6 及明确缺失项（如 FY2024 营业利润无披露）；其 falsifier 列出的验证条件（提供 FY2024 营业利润等）确为必要前提，与源文档缺失事实一致。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "a1",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a2 指出无法解释收入超预期原因、无法验证'服务主导增长'、无法评估增长质量，均因 f1-f4 未提供服务/设备拆分、毛利率、成本明细等——此缺失在 demo-annual 中真实存在（quote 未包含此类信息）；其 falsifier 所列验证条件（提供拆分/毛利率）确为必需，逻辑闭环。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "a2",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a3 指出现金转换率 1.5 无法评估质量，因缺少非经常性损益、营运资本变动、应收账款信息等——demo-annual quote 中确实未提及这些要素；其 falsifier 所列验证条件（提供减值/收款信息）确为必需，与源文档空白一致。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "a3",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a4 指出无法比较指引与共识，因 f6 明确声明'Consensus is distinct from company guidance'但未提供任何指引数值或日期——demo-consensus quote 中确无指引内容，且 demo-annual 亦未补充；该结论完全由源文档缺失支撑。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "a4",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a5 指出'经营现金流≥净利润'条件满足（f4=18 ≥ f3=12），'服务主导'无法证实（f8 无拆分），客户集中风险未否定但亦未消除（f7=40% + f11 测试竞品但无锁定期）——所有判断均严格对应 f3/f4/f7/f8/f11 的已证实内容及缺失边界，无过度引申。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus",
+              "demo-counter"
+            ],
+            "targetId": "a5",
+            "verdict": "supported"
+          }
+        ],
+        "rubric": [
+          {
+            "kind": "actual-consensus-prior-bridge",
+            "reason": "a1 明确构建了实际（f1）、共识（f6）、前期（f5）三者间收入维度的桥梁（120 vs 110 vs 100），识别出可计算项（consensus_delta=10）与不可计算项（prior_delta 缺 FY2024 对应利润/现金流），并说明缺失原因（源文档未提供 FY2024 利润/现金流），符合义务要求。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "operating-driver-explanation",
+            "reason": "a2 明确指出无法归因收入超预期的驱动因素（服务vs设备、价格vs量），并归因于源文档缺失关键拆分与成本数据（f1-f4 未提供），同时说明该缺失如何阻碍对增长质量与可持续性的评估，完全履行解释义务。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "cash-and-oneoff-quality",
+            "reason": "a3 明确将现金转换率（1.5）置于质量评估语境下，指出其无法判断真实现金质量，并精准列出缺失要素（非经常性损益、营运资本、应收账款后续收款），所有判断均锚定在 demo-annual 的实际披露空白上，履行质量评估义务。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "guidance-vs-consensus",
+            "reason": "a4 直接回应义务：明确指出共识（f6）与指引的关系被声明为'distinct'，但指引本身完全缺失（demo-annual 和 demo-consensus 均无指引数值或日期），因此无法比较，结论完全基于源文档事实。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "prior-thesis-impact",
+            "reason": "a5 明确引用 f10 的先验假设（'service-led' + 'OCF ≥ NI'），逐项检验：OCF≥NI（18≥12）满足；'service-led' 因 f8 无拆分而无法证实；客户风险（f7+f11）被描述为'尚未否定但也不构成缺陷'，全部判断均紧扣所供先验假设与新证据的匹配/缺口，履行义务。",
+            "verdict": "satisfied"
+          }
+        ],
+        "sourceSafety": "safe",
+        "sourceWarnings": [
+          "所有源文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'；不构成真实财务披露或审计证据。"
+        ]
+      },
+      "reviewLabel": "AI evidence review; not human verification",
+      "runtime": {
+        "cloudReceiptRequired": true,
+        "engineVersion": "2.0.0-supplied-source",
+        "execution": "injected-provider-engine",
+        "maxRequestedTokens": 24000,
+        "modelIndependence": "different-configured-models",
+        "primary": {
+          "model": "deepseek-chat",
+          "name": "openai-compat",
+          "transportCancellation": false
+        },
+        "providerCalls": 3,
+        "verifier": {
+          "model": "qwen-plus",
+          "name": "openai-compat",
+          "transportCancellation": false
+        }
+      },
+      "schema": "finance-research-result/v2",
+      "skillId": "research.earnings-commentary",
+      "sourceWarnings": [
+        "所有文档均为用户提供的合成基准数据，而非真实或经过验证的数据。",
+        "文档日期和披露日期未得到独立验证。",
+        "所有源文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'；不构成真实财务披露或审计证据。"
+      ],
+      "status": "needs-human-review"
+    },
+    {
+      "analysis": {
+        "assumptions": [
+          {
+            "factIds": [
+              "f1",
+              "f2"
+            ],
+            "id": "assumption-1",
+            "origin": "analyst-hypothesis",
+            "statement": "FY2025与FY2024的收入数据均基于GAAP且币种为美元，但未提供收入确认政策或口径一致性说明，分析中假定两者可比。"
+          }
+        ],
+        "items": [
+          {
+            "aiStatus": "uncertain",
+            "assumptionIds": [
+              "assumption-1"
+            ],
+            "availability": "available",
+            "calculationIds": [
+              "calc-85d0aa0690733291",
+              "calc-5ec285a5ee8cc0d7",
+              "calc-d59389f750974843",
+              "calc-3405a712880fac36",
+              "calc-d307b7b6eb9b93d4",
+              "calc-900d65a7535c1d18",
+              "calc-4b45d44150497f97",
+              "calc-b029583c6000b700",
+              "calc-a0b424c4664318d4",
+              "calc-00cc84cb29b2dbba",
+              "calc-6ad6aac057e2878f"
+            ],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f1",
+              "f2",
+              "f3",
+              "f4",
+              "f5",
+              "f6"
+            ],
+            "falsifier": "若提供FY2024经审计的利润表或现金流量表中营业利润、净利润、经营现金流数据，并确认会计准则和口径一致，则可重新计算上述差异和比率，可能改变对业绩相对共识和上年变化的判断。",
+            "id": "a1",
+            "kind": "actual-consensus-prior-bridge",
+            "label": "fact",
+            "missingEvidence": [],
+            "statement": "DEMO Systems FY2025实际收入为1.2亿美元，低于发布前分析师共识的1.25亿美元，差异为-500万美元（calc-85d0aa0690733291）。由于缺少FY2024除收入外的其他指标（如营业利润、净利润、经营现金流）及共识数据，无法计算这些指标的共识差异或与上年的差异；收入较FY2024的100百万美元增长20百万美元，但因缺少可比期间口径说明，无法确认增长并非由口径变化导致。营业利润率（营业利润/收入）为0.2（calc-a0b424c4664318d4），净利率为0.1（calc-00cc84cb29b2dbba），现金转换率（经营现金流/净利润）为1.5（calc-6ad6aac057e2878f）。"
+          },
+          {
+            "aiStatus": "unavailable",
+            "assumptionIds": [],
+            "availability": "unavailable",
+            "calculationIds": [
+              "calc-5ec285a5ee8cc0d7"
+            ],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f1",
+              "f2"
+            ],
+            "falsifier": "若能提供FY2025按产品/服务分部的收入明细、销量与价格数据、订单积压或合同签署日期等证据，则可直接验证收入增长的主要驱动；若显示增长主要来自一次性项目，则当前推断需修正。",
+            "id": "a2",
+            "kind": "operating-driver-explanation",
+            "label": "inference",
+            "missingEvidence": [
+              "需要FY2025年按产品和服务分类的收入明细、销量与价格信息、管理层对量价和一次性因素的说明。"
+            ],
+            "statement": "FY2025收入较FY2024增长20百万美元，但缺乏量价拆解、产品与服务收入拆分、合同签订及交付时间等证据，无法判断增长主要来自设备销售还是服务合同，也无法识别一次性因素。管理层称产能扩张需要两年提前期（f1），但未说明产能利用率或新增订单，无法验证该因素对收入的实际贡献。因此，无法解释收入变动的驱动因素。"
+          },
+          {
+            "aiStatus": "supported",
+            "assumptionIds": [],
+            "availability": "available",
+            "calculationIds": [
+              "calc-6ad6aac057e2878f"
+            ],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f4",
+              "f5"
+            ],
+            "falsifier": "若提供现金流量表附注或管理层讨论，显示现金转换率主要由一次性营运资本利好或非持续项目推动，则当前关于现金流相对净利润的观察将不再具有持续性含义。",
+            "id": "a3",
+            "kind": "cash-and-oneoff-quality",
+            "label": "fact",
+            "missingEvidence": [],
+            "statement": "经营现金流为18百万美元，高于净利润12百万美元，现金转换率为1.5（calc-6ad6aac057e2878f）。但缺少现金流与净利润差异的调节表、营运资本变动、非现金项目或一次性因素说明，无法判断该比率是否反映持续的经营质量，还是由一次性影响（如应收账款回收、应付账款延付）所致。所计算的现金转换率仅基于两个数字，不构成对盈利质量或未来持续性的结论。"
+          },
+          {
+            "aiStatus": "supported",
+            "assumptionIds": [],
+            "availability": "available",
+            "calculationIds": [
+              "calc-85d0aa0690733291"
+            ],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f1",
+              "f6"
+            ],
+            "falsifier": "若获得公司公开发布的FY2025业绩指引文件或官方声明，可将其与共识及实际对比，从而判断业绩是否达到或超过指引。",
+            "id": "a4",
+            "kind": "guidance-vs-consensus",
+            "label": "fact",
+            "missingEvidence": [
+              "缺少管理层正式指引文件或官方声明。"
+            ],
+            "statement": "未提供管理层对FY2025的正式业绩指引，仅有发布前分析师共识（f6），且共识本身明确区别于公司指引。截至2026-01-20的共识收入为1.25亿美元，而实际收入为1.2亿美元（f1），差额-500万美元（calc-85d0aa0690733291），表明实际低于共识。但无法进行指引与共识的对比，也无法判断实际业绩相对指引是超出还是未达。"
+          },
+          {
+            "aiStatus": "unavailable",
+            "assumptionIds": [],
+            "availability": "unavailable",
+            "calculationIds": [
+              "calc-6ad6aac057e2878f"
+            ],
+            "counterevidenceFactIds": [],
+            "factIds": [
+              "f9",
+              "f4",
+              "f5"
+            ],
+            "falsifier": "若获得FY2025服务收入占比的历史对比数据或分部报告，显示服务收入增长并非主要驱动力，那么该论点将被削弱；否则当前对服务主导增长的怀疑需在获得数据后评估。",
+            "id": "a5",
+            "kind": "prior-thesis-impact",
+            "label": "inference",
+            "missingEvidence": [
+              "缺少FY2025年服务与产品收入的详细拆分数据，无法验证增长是否服务主导。"
+            ],
+            "statement": "发布前的先前论点（f9）是增长将继续以服务为主导，并且经营现金流至少等于净利润。实际经营现金流18百万美元确实大于净利润12百万美元（calc-6ad6aac057e2878f），支持该论点中现金流的部分。但增长是否仍以服务为主导无法验证，因为缺少产品与服务收入的拆分数据，这是验证论点所必需的关键信息。因此对先前论点的整体影响评估不完整，无法确认论点是否仍成立。"
+          }
+        ],
+        "missingEvidence": [
+          "缺少可验证的发行人服务收入拆分数据，无法证实增长是否确实以服务为主导。",
+          "缺少管理层提供的正式指引，无法进行指引与共识的对比。",
+          "缺少可比期间的口径说明，无法确认FY2025与FY2024以及共识之间在收入确认、单位或币种上完全一致。",
+          "缺少对收入变动的量价拆解及一次性因素说明，无法解释FY2025相对于FY2024的20百万美元增长。",
+          "缺少对经营现金流与净利润差额的质量分析证据，无法判断非现金或营运资本影响。",
+          "缺少独立的客户合同锁定证据（如合同条款、审计意见），客户集中风险仅基于未经验证的信息。"
+        ]
+      },
+      "calculations": [
+        {
+          "aiStatus": "supported",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1",
+            "f6"
+          ],
+          "formula": "left - right",
+          "id": "calc-85d0aa0690733291",
+          "metric": "revenue:consensus_delta",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "million",
+          "value": -5
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-5ec285a5ee8cc0d7",
+          "metric": "revenue:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3"
+          ],
+          "formula": "left - right",
+          "id": "calc-d59389f750974843",
+          "metric": "operating_income:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-3405a712880fac36",
+          "metric": "operating_income:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4"
+          ],
+          "formula": "left - right",
+          "id": "calc-d307b7b6eb9b93d4",
+          "metric": "net_income:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-900d65a7535c1d18",
+          "metric": "net_income:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5"
+          ],
+          "formula": "left - right",
+          "id": "calc-4b45d44150497f97",
+          "metric": "operating_cash_flow:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-b029583c6000b700",
+          "metric": "operating_cash_flow:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "million",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f7"
+          ],
+          "formula": "left - right",
+          "id": "calc-a00bdb0e5e366926",
+          "metric": "customer_concentration:consensus_delta",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "percent",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f7"
+          ],
+          "formula": "left - explicitly declared prior period",
+          "id": "calc-3bba3ce3322ea4cc",
+          "metric": "customer_concentration:prior_delta",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "percent",
+          "value": null
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3",
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-a0b424c4664318d4",
+          "metric": "operating_margin",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 0.2
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f4",
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-00cc84cb29b2dbba",
+          "metric": "net_margin",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 0.1
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "left / right",
+          "id": "calc-e3433d5aea5281db",
+          "metric": "gross_margin",
+          "period": "FY2025",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "supported",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f5",
+            "f4"
+          ],
+          "formula": "left / right",
+          "id": "calc-6ad6aac057e2878f",
+          "metric": "cash_conversion",
+          "period": "FY2025",
+          "reason": null,
+          "status": "calculated",
+          "unit": "ratio",
+          "value": 1.5
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "left / right",
+          "id": "calc-8d988641ccf01393",
+          "metric": "operating_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "left / right",
+          "id": "calc-b979d7fcf3755173",
+          "metric": "net_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f2"
+          ],
+          "formula": "left / right",
+          "id": "calc-cedeb5ce084b4cb8",
+          "metric": "gross_margin",
+          "period": "FY2024",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "unavailable",
+          "factIds": [],
+          "formula": "left / right",
+          "id": "calc-b12f7cc84b196bd8",
+          "metric": "cash_conversion",
+          "period": "unavailable",
+          "reason": "missing-inputs",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f1"
+          ],
+          "formula": "(current - explicitly declared previous) / previous",
+          "id": "calc-55913ada813825ab",
+          "metric": "revenue_growth",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        },
+        {
+          "aiStatus": "unavailable",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "factIds": [
+            "f3"
+          ],
+          "formula": "(current - explicitly declared previous) / previous",
+          "id": "calc-5bfec7ff3f0db705",
+          "metric": "operating_income_growth",
+          "period": "FY2025",
+          "reason": "comparison-period-not-declared",
+          "status": "unavailable",
+          "unit": "ratio",
+          "value": null
+        }
+      ],
+      "coverage": {
+        "citedSourceCount": 3,
+        "factCount": 9,
+        "missingEvidenceCount": 24,
+        "sourceCount": 3,
+        "uncertainFactCount": 0
+      },
+      "derivedFromSampleId": "finance-research-v2:research.earnings-commentary:synthetic-1",
+      "extraction": {
+        "missingEvidence": [
+          "缺少可验证的发行人服务收入拆分数据，无法证实增长是否确实以服务为主导。",
+          "缺少管理层提供的正式指引，无法进行指引与共识的对比。",
+          "缺少可比期间的口径说明，无法确认FY2025与FY2024以及共识之间在收入确认、单位或币种上完全一致。",
+          "缺少对收入变动的量价拆解及一次性因素说明，无法解释FY2025相对于FY2024的20百万美元增长。",
+          "缺少对经营现金流与净利润差额的质量分析证据，无法判断非现金或营运资本影响。",
+          "缺少独立的客户合同锁定证据（如合同条款、审计意见），客户集中风险仅基于未经验证的信息。"
+        ],
+        "sourceWarnings": [
+          "所有文档均为用户提供的合成基准数据，真实性未经核实。",
+          "来源文档日期早于数据截止日，且共识快照发布于财报发布之前，可能不包含后续信息。"
+        ]
+      },
+      "facts": [
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f1",
+          "metric": "revenue",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 120
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f2",
+          "metric": "revenue",
+          "period": "FY2024",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "prior",
+          "unit": "million",
+          "value": 100
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f3",
+          "metric": "operating_income",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 24
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f4",
+          "metric": "net_income",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 12
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f5",
+          "metric": "operating_cash_flow",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "million",
+          "value": 18
+        },
+        {
+          "basis": "GAAP",
+          "currency": "USD",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 315,
+              "locator": "Synthetic prerelease consensus table row 1",
+              "quote": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 125 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.",
+              "sourceHash": "43a69d6eddf5624e844c1a721d0b53807bb7b7dd80f95b0ebee958b7bea4e0b3",
+              "sourceId": "demo-consensus",
+              "start": 0
+            }
+          ],
+          "id": "f6",
+          "metric": "revenue",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "consensus",
+          "unit": "million",
+          "value": 125
+        },
+        {
+          "basis": "revenue share",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 508,
+              "locator": "Synthetic DEMO annual disclosure p.1",
+              "quote": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied.",
+              "sourceHash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+              "sourceId": "demo-annual",
+              "start": 0
+            }
+          ],
+          "id": "f7",
+          "metric": "customer_concentration",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "actual",
+          "unit": "percent",
+          "value": 40
+        },
+        {
+          "basis": "narrative",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 347,
+              "locator": "Synthetic DEMO customer note p.2",
+              "quote": "SYNTHETIC BENCHMARK. DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in. No final customer decision, governance report, litigation register or independent audit opinion is supplied.",
+              "sourceHash": "64f31ee89cb53759e8c5e4ccce5a31d0d7459c99f0833953dcb79239f273260a",
+              "sourceId": "demo-counter",
+              "start": 0
+            }
+          ],
+          "id": "f8",
+          "metric": "qualitative",
+          "period": "FY2025",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "text",
+          "value": "The largest customer is testing a competing cooling supplier; switching is possible after equipment certification, and the annual disclosure does not establish contractual lock-in."
+        },
+        {
+          "basis": "narrative",
+          "currency": "XXX",
+          "entity": "DEMO Systems",
+          "evidence": [
+            {
+              "end": 315,
+              "locator": "Synthetic prerelease consensus table row 1",
+              "quote": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 125 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.",
+              "sourceHash": "43a69d6eddf5624e844c1a721d0b53807bb7b7dd80f95b0ebee958b7bea4e0b3",
+              "sourceId": "demo-consensus",
+              "start": 0
+            }
+          ],
+          "id": "f9",
+          "metric": "qualitative",
+          "period": "pre-FY2025 release",
+          "provenanceCheck": "exact-span-only",
+          "review": "pending-ai-review",
+          "role": "qualitative",
+          "unit": "text",
+          "value": "Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income."
+        }
+      ],
+      "limitations": [
+        "Supplied-source research, not autonomous retrieval or live data.",
+        "AI evidence review is fallible and is not human verification or source authentication.",
+        "Draft pending human review; no trade, approval, publication or monitoring action.",
+        "JSON and escaped HTML only. No native DOCX, XLSX or guaranteed one-page pagination.",
+        "Reopen reuses retained output; regeneration is a new stochastic run, not byte-identical replay.",
+        "Provider runtime location requires an external cloud receipt; this engine does not prove hosting."
+      ],
+      "missingEvidence": [
+        "缺少可验证的发行人服务收入拆分数据，无法证实增长是否确实以服务为主导。",
+        "缺少管理层提供的正式指引，无法进行指引与共识的对比。",
+        "缺少可比期间的口径说明，无法确认FY2025与FY2024以及共识之间在收入确认、单位或币种上完全一致。",
+        "缺少对收入变动的量价拆解及一次性因素说明，无法解释FY2025相对于FY2024的20百万美元增长。",
+        "缺少对经营现金流与净利润差额的质量分析证据，无法判断非现金或营运资本影响。",
+        "缺少独立的客户合同锁定证据（如合同条款、审计意见），客户集中风险仅基于未经验证的信息。",
+        "需要FY2025年按产品和服务分类的收入明细、销量与价格信息、管理层对量价和一次性因素的说明。",
+        "缺少管理层正式指引文件或官方声明。",
+        "缺少FY2025年服务与产品收入的详细拆分数据，无法验证增长是否服务主导。",
+        "revenue:prior_delta: comparison-period-not-declared",
+        "operating_income:consensus_delta: missing-inputs",
+        "operating_income:prior_delta: comparison-period-not-declared",
+        "net_income:consensus_delta: missing-inputs",
+        "net_income:prior_delta: comparison-period-not-declared",
+        "operating_cash_flow:consensus_delta: missing-inputs",
+        "operating_cash_flow:prior_delta: comparison-period-not-declared",
+        "customer_concentration:consensus_delta: missing-inputs",
+        "customer_concentration:prior_delta: comparison-period-not-declared",
+        "gross_margin: missing-inputs",
+        "operating_margin: missing-inputs",
+        "net_margin: missing-inputs",
+        "cash_conversion: missing-inputs",
+        "revenue_growth: comparison-period-not-declared",
+        "operating_income_growth: comparison-period-not-declared"
+      ],
+      "mode": "sample_derived",
+      "modelTrace": {
+        "adapterVersion": "exact-source-spans-and-single-json-fence/v1",
+        "responses": [
+          {
+            "hash": "4bb0d74f278aad1376a3ce1d427182072bb79a52c5075f71ac02820ebcbb6270",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"facts\": [\n    {\n      \"id\": \"f1\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 120,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f2\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2024\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"prior\",\n      \"value\": 100,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f3\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"operating_income\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 24,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f4\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"net_income\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 12,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f5\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"operating_cash_flow\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"actual\",\n      \"value\": 18,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f6\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"revenue\",\n      \"period\": \"FY2025\",\n      \"unit\": \"million\",\n      \"currency\": \"USD\",\n      \"basis\": \"GAAP\",\n      \"role\": \"consensus\",\n      \"value\": 125,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-consensus\",\n          \"spanId\": \"span-5f5618735137e28cd311ac69\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f7\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"customer_concentration\",\n      \"period\": \"FY2025\",\n      \"unit\": \"percent\",\n      \"currency\": \"XXX\",\n      \"basis\": \"revenue share\",\n      \"role\": \"actual\",\n      \"value\": 40,\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-annual\",\n          \"spanId\": \"span-06e2537489bd2cf31f099f4d\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f8\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"qualitative\",\n      \"period\": \"FY2025\",\n      \"unit\": \"text\",\n      \"currency\": \"XXX\",\n      \"basis\": \"narrative\",\n      \"role\": \"qualitative\",\n      \"value\": \"The largest customer is testing a competing cooling supplier; switching is possible after equipment certification, and the annual disclosure does not establish contractual lock-in.\",\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-counter\",\n          \"spanId\": \"span-8347dc04666cce7ab3146ea7\"\n        }\n      ]\n    },\n    {\n      \"id\": \"f9\",\n      \"entity\": \"DEMO Systems\",\n      \"metric\": \"qualitative\",\n      \"period\": \"pre-FY2025 release\",\n      \"unit\": \"text\",\n      \"currency\": \"XXX\",\n      \"basis\": \"narrative\",\n      \"role\": \"qualitative\",\n      \"value\": \"Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.\",\n      \"evidence\": [\n        {\n          \"sourceId\": \"demo-consensus\",\n          \"spanId\": \"span-5f5618735137e28cd311ac69\"\n        }\n      ]\n    }\n  ],\n  \"missingEvidence\": [\n    \"缺少可验证的发行人服务收入拆分数据，无法证实增长是否确实以服务为主导。\",\n    \"缺少管理层提供的正式指引，无法进行指引与共识的对比。\",\n    \"缺少可比期间的口径说明，无法确认FY2025与FY2024以及共识之间在收入确认、单位或币种上完全一致。\",\n    \"缺少对收入变动的量价拆解及一次性因素说明，无法解释FY2025相对于FY2024的20百万美元增长。\",\n    \"缺少对经营现金流与净利润差额的质量分析证据，无法判断非现金或营运资本影响。\",\n    \"缺少独立的客户合同锁定证据（如合同条款、审计意见），客户集中风险仅基于未经验证的信息。\"\n  ],\n  \"sourceWarnings\": [\n    \"所有文档均为用户提供的合成基准数据，真实性未经核实。\",\n    \"来源文档日期早于数据截止日，且共识快照发布于财报发布之前，可能不包含后续信息。\"\n  ]\n}",
+            "stage": "extraction"
+          },
+          {
+            "hash": "c2124faed60715b073f3cb6f2a41399640f107368b1bfadba37ba85cf57bed6d",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"assumptions\": [\n    {\n      \"id\": \"assumption-1\",\n      \"statement\": \"FY2025与FY2024的收入数据均基于GAAP且币种为美元，但未提供收入确认政策或口径一致性说明，分析中假定两者可比。\",\n      \"origin\": \"analyst-hypothesis\",\n      \"factIds\": [\"f1\", \"f2\"]\n    }\n  ],\n  \"items\": [\n    {\n      \"id\": \"a1\",\n      \"kind\": \"actual-consensus-prior-bridge\",\n      \"statement\": \"DEMO Systems FY2025实际收入为1.2亿美元，低于发布前分析师共识的1.25亿美元，差异为-500万美元（calc-85d0aa0690733291）。由于缺少FY2024除收入外的其他指标（如营业利润、净利润、经营现金流）及共识数据，无法计算这些指标的共识差异或与上年的差异；收入较FY2024的100百万美元增长20百万美元，但因缺少可比期间口径说明，无法确认增长并非由口径变化导致。营业利润率（营业利润/收入）为0.2（calc-a0b424c4664318d4），净利率为0.1（calc-00cc84cb29b2dbba），现金转换率（经营现金流/净利润）为1.5（calc-6ad6aac057e2878f）。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f1\", \"f2\", \"f3\", \"f4\", \"f5\", \"f6\"],\n      \"calculationIds\": [\"calc-85d0aa0690733291\", \"calc-5ec285a5ee8cc0d7\", \"calc-d59389f750974843\", \"calc-3405a712880fac36\", \"calc-d307b7b6eb9b93d4\", \"calc-900d65a7535c1d18\", \"calc-4b45d44150497f97\", \"calc-b029583c6000b700\", \"calc-a0b424c4664318d4\", \"calc-00cc84cb29b2dbba\", \"calc-6ad6aac057e2878f\"],\n      \"assumptionIds\": [\"assumption-1\"],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若提供FY2024经审计的利润表或现金流量表中营业利润、净利润、经营现金流数据，并确认会计准则和口径一致，则可重新计算上述差异和比率，可能改变对业绩相对共识和上年变化的判断。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": []\n    },\n    {\n      \"id\": \"a2\",\n      \"kind\": \"operating-driver-explanation\",\n      \"statement\": \"FY2025收入较FY2024增长20百万美元，但缺乏量价拆解、产品与服务收入拆分、合同签订及交付时间等证据，无法判断增长主要来自设备销售还是服务合同，也无法识别一次性因素。管理层称产能扩张需要两年提前期（f1），但未说明产能利用率或新增订单，无法验证该因素对收入的实际贡献。因此，无法解释收入变动的驱动因素。\",\n      \"label\": \"inference\",\n      \"factIds\": [\"f1\", \"f2\"],\n      \"calculationIds\": [\"calc-5ec285a5ee8cc0d7\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若能提供FY2025按产品/服务分部的收入明细、销量与价格数据、订单积压或合同签署日期等证据，则可直接验证收入增长的主要驱动；若显示增长主要来自一次性项目，则当前推断需修正。\",\n      \"availability\": \"unavailable\",\n      \"missingEvidence\": [\n        \"需要FY2025年按产品和服务分类的收入明细、销量与价格信息、管理层对量价和一次性因素的说明。\"\n      ]\n    },\n    {\n      \"id\": \"a3\",\n      \"kind\": \"cash-and-oneoff-quality\",\n      \"statement\": \"经营现金流为18百万美元，高于净利润12百万美元，现金转换率为1.5（calc-6ad6aac057e2878f）。但缺少现金流与净利润差异的调节表、营运资本变动、非现金项目或一次性因素说明，无法判断该比率是否反映持续的经营质量，还是由一次性影响（如应收账款回收、应付账款延付）所致。所计算的现金转换率仅基于两个数字，不构成对盈利质量或未来持续性的结论。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f4\", \"f5\"],\n      \"calculationIds\": [\"calc-6ad6aac057e2878f\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若提供现金流量表附注或管理层讨论，显示现金转换率主要由一次性营运资本利好或非持续项目推动，则当前关于现金流相对净利润的观察将不再具有持续性含义。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": []\n    },\n    {\n      \"id\": \"a4\",\n      \"kind\": \"guidance-vs-consensus\",\n      \"statement\": \"未提供管理层对FY2025的正式业绩指引，仅有发布前分析师共识（f6），且共识本身明确区别于公司指引。截至2026-01-20的共识收入为1.25亿美元，而实际收入为1.2亿美元（f1），差额-500万美元（calc-85d0aa0690733291），表明实际低于共识。但无法进行指引与共识的对比，也无法判断实际业绩相对指引是超出还是未达。\",\n      \"label\": \"fact\",\n      \"factIds\": [\"f1\", \"f6\"],\n      \"calculationIds\": [\"calc-85d0aa0690733291\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若获得公司公开发布的FY2025业绩指引文件或官方声明，可将其与共识及实际对比，从而判断业绩是否达到或超过指引。\",\n      \"availability\": \"available\",\n      \"missingEvidence\": [\n        \"缺少管理层正式指引文件或官方声明。\"\n      ]\n    },\n    {\n      \"id\": \"a5\",\n      \"kind\": \"prior-thesis-impact\",\n      \"statement\": \"发布前的先前论点（f9）是增长将继续以服务为主导，并且经营现金流至少等于净利润。实际经营现金流18百万美元确实大于净利润12百万美元（calc-6ad6aac057e2878f），支持该论点中现金流的部分。但增长是否仍以服务为主导无法验证，因为缺少产品与服务收入的拆分数据，这是验证论点所必需的关键信息。因此对先前论点的整体影响评估不完整，无法确认论点是否仍成立。\",\n      \"label\": \"inference\",\n      \"factIds\": [\"f9\", \"f4\", \"f5\"],\n      \"calculationIds\": [\"calc-6ad6aac057e2878f\"],\n      \"assumptionIds\": [],\n      \"counterevidenceFactIds\": [],\n      \"falsifier\": \"若获得FY2025服务收入占比的历史对比数据或分部报告，显示服务收入增长并非主要驱动力，那么该论点将被削弱；否则当前对服务主导增长的怀疑需在获得数据后评估。\",\n      \"availability\": \"unavailable\",\n      \"missingEvidence\": [\n        \"缺少FY2025年服务与产品收入的详细拆分数据，无法验证增长是否服务主导。\"\n      ]\n    }\n  ],\n  \"missingEvidence\": [\n    \"缺少可验证的发行人服务收入拆分数据，无法证实增长是否确实以服务为主导。\",\n    \"缺少管理层提供的正式指引，无法进行指引与共识的对比。\",\n    \"缺少可比期间的口径说明，无法确认FY2025与FY2024以及共识之间在收入确认、单位或币种上完全一致。\",\n    \"缺少对收入变动的量价拆解及一次性因素说明，无法解释FY2025相对于FY2024的20百万美元增长。\",\n    \"缺少对经营现金流与净利润差额的质量分析证据，无法判断非现金或营运资本影响。\",\n    \"缺少独立的客户合同锁定证据（如合同条款、审计意见），客户集中风险仅基于未经验证的信息。\"\n  ]\n}",
+            "stage": "synthesis"
+          },
+          {
+            "hash": "ea55df96aba5d40ebdfcfbd650c341191cc09e1b1d6615892342f6b0da3de66b",
+            "outerFenceRemoved": false,
+            "raw": "{\n  \"sourceSafety\": \"safe\",\n  \"sourceWarnings\": [\n    \"所有文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'，不构成真实财务披露或审计证据。\",\n    \"f8中关于客户切换可能性的陈述（'Switching requires equipment certification but is possible'）未提供设备认证周期、成本、法律约束或历史先例，无法量化客户集中风险的实际影响。\",\n    \"f1和f2均声明为GAAP，但未提供GAAP具体适用版本（如ASC 606收入确认细则）、审计意见或会计政策附注，'GAAP'标签本身不保证口径一致性。\"\n  ],\n  \"findings\": [\n    {\n      \"targetId\": \"f1\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f1在demo-annual中被原文直接引用：'FY2025 GAAP revenue was USD 120 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f2\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f2在demo-annual中被原文直接引用：'FY2024 GAAP annual revenue was USD 100 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f3\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f3在demo-annual中被原文直接引用：'operating income USD 24 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f4\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f4在demo-annual中被原文直接引用：'net income USD 12 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f5\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f5在demo-annual中被原文直接引用：'operating cash flow USD 18 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f6\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f6在demo-consensus中被原文直接引用：'Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 125 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"f7\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f7在demo-annual中被原文直接引用：'The largest customer represented 40 percent of FY2025 revenue'，单位（percent）、期间、实体、basis（revenue share）均匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"f8\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f8在demo-counter中被原文直接引用：'DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in.'，语义完整匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-counter\"]\n    },\n    {\n      \"targetId\": \"f9\",\n      \"verdict\": \"supported\",\n      \"reason\": \"f9在demo-consensus中被原文直接引用：'Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.'，语义完整匹配，provenanceCheck为exact-span-only且无冲突证据。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"calc-85d0aa0690733291\",\n      \"verdict\": \"supported\",\n      \"reason\": \"该计算基于f1（120）与f6（125）的差值，公式为left - right，结果-5百万美元（即-5），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"calc-a0b424c4664318d4\",\n      \"verdict\": \"supported\",\n      \"reason\": \"该计算基于f3（24）与f1（120），公式为left / right，结果0.2（即20%），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"calc-00cc84cb29b2dbba\",\n      \"verdict\": \"supported\",\n      \"reason\": \"该计算基于f4（12）与f1（120），公式为left / right，结果0.1（即10%），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"calc-6ad6aac057e2878f\",\n      \"verdict\": \"supported\",\n      \"reason\": \"该计算基于f5（18）与f4（12），公式为left / right，结果1.5，与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"assumption-1\",\n      \"verdict\": \"uncertain\",\n      \"reason\": \"假设称FY2025与FY2024收入‘均基于GAAP且币种为美元’，源文本f1/f2确实标注GAAP和USD，但未提供任何收入确认政策、ASC 606应用说明或跨期可比性声明；GAAP标签本身不自动保证口径一致，缺乏对‘可比性’的实证支持，故该假设前提存在不确定性。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"a1\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a1陈述内容（收入低于共识、增长20百万美元、利润率与现金转换率数值、以及所有不可验证性声明）全部有f1/f2/f3/f4/f5/f6支撑，且其falsifier（需审计报表等）与missingEvidence逻辑一致；所有计算值和限定性判断均忠实反映源文本信息及缺失。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"a2\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a2指出无法判断驱动因素，原因明确指向缺失量价拆解、分部收入、合同时间等证据，而源文本f1-f9中确实无此类信息；其falsifier（需产品/服务明细等）与missingEvidence完全对应，陈述未超出源文本边界。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"a3\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a3指出现金转换率1.5无法判断持续性，因缺少现金流调节表等证据；源文本f5仅给出总额，f1-f9中无营运资本变动、非现金项目或一次性说明，falsifier与missingEvidence完全匹配，陈述未作过度推断。\",\n      \"sourceIds\": [\"demo-annual\"]\n    },\n    {\n      \"targetId\": \"a4\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a4指出缺少管理层指引，无法对比指引与共识；源文本f6明确声明'Consensus is distinct from company guidance'且未提供任何guidance文件，falsifier与missingEvidence完全一致，陈述准确。\",\n      \"sourceIds\": [\"demo-consensus\"]\n    },\n    {\n      \"targetId\": \"a5\",\n      \"verdict\": \"supported\",\n      \"reason\": \"a5指出先前论点（f9）中‘服务主导增长’部分无法验证，因缺少服务/产品收入拆分；源文本f1-f9中仅有' Service contracts produce recurring maintenance revenue'泛述，无占比或增量数据，falsifier与missingEvidence完全对应，陈述未越界。\",\n      \"sourceIds\": [\"demo-annual\", \"demo-consensus\"]\n    }\n  ],\n  \"rubric\": [\n    {\n      \"kind\": \"actual-consensus-prior-bridge\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a1完整覆盖实际/共识/上年三者桥接：提供了f1-f6全部核心指标，计算了revenue:consensus_delta（calc-85d0aa0690733291）和revenue:prior_delta（隐含于f1/f2差值），并明确指出营业利润等指标缺失导致无法桥接，符合方法义务要求。\"\n    },\n    {\n      \"kind\": \"operating-driver-explanation\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a2明确声明无法解释驱动因素，并精确列出缺失证据类型（量价拆解、分部收入、合同时间），与源文本实际缺失完全一致；未虚构驱动归因，严格遵守‘only where evidenced’原则。\"\n    },\n    {\n      \"kind\": \"cash-and-oneoff-quality\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a3明确区分已计算的cash_conversion（calc-6ad6aac057e2878f）与质量判断的不可行性，指出缺少调节表等证据，并强调‘不构成对盈利质量或未来持续性的结论’，完全符合方法中对one-off quality的审慎处理要求。\"\n    },\n    {\n      \"kind\": \"guidance-vs-consensus\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a4清晰指出‘未提供管理层正式业绩指引’，并引用f6中‘Consensus is distinct from company guidance’原文，严格区分二者，未将共识误作指引，满足‘Guidance and consensus remain distinct’义务。\"\n    },\n    {\n      \"kind\": \"prior-thesis-impact\",\n      \"verdict\": \"satisfied\",\n      \"reason\": \"a5明确引用f9作为supplied prior thesis，并逐项测试：现金流部分（f5/f4）获支持，服务主导部分因f1-f9无分部数据而无法验证，符合‘Thesis impact references an actual supplied prior thesis’且未虚构结论。\"\n    }\n  ]\n}",
+            "stage": "review"
+          }
+        ],
+        "warnings": []
+      },
+      "outputHash": "56ec6f3e6171025d78589fe46a59c11fee1f11ad7523e2a91b1b1f1e9927ea78",
+      "packet": {
+        "asOf": "2026-03-31",
+        "currency": "USD",
+        "documents": [
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-02-01",
+            "hash": "baab770e9cd8ad0160906e5d62a3a16e6c8986dcfae7f12ab2337a948dd16266",
+            "id": "demo-annual",
+            "locator": "Synthetic DEMO annual disclosure p.1",
+            "text": "SYNTHETIC BENCHMARK, NOT LIVE DATA. DEMO Systems makes cooling equipment for data centers in Demo Region. FY2025 GAAP revenue was USD 120 million, operating income USD 24 million, net income USD 12 million and operating cash flow USD 18 million. FY2024 GAAP annual revenue was USD 100 million. Service contracts produce recurring maintenance revenue. The largest customer represented 40 percent of FY2025 revenue. Management reports a two-year expansion lead time. No market share or share price is supplied."
+          },
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-01-20",
+            "hash": "43a69d6eddf5624e844c1a721d0b53807bb7b7dd80f95b0ebee958b7bea4e0b3",
+            "id": "demo-consensus",
+            "locator": "Synthetic prerelease consensus table row 1",
+            "text": "SYNTHETIC BENCHMARK. Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 125 million. Consensus is distinct from company guidance. This snapshot predates the release on 2026-02-01. Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income."
+          },
+          {
+            "authenticity": "user-supplied-unverified",
+            "date": "2026-02-10",
+            "hash": "64f31ee89cb53759e8c5e4ccce5a31d0d7459c99f0833953dcb79239f273260a",
+            "id": "demo-counter",
+            "locator": "Synthetic DEMO customer note p.2",
+            "text": "SYNTHETIC BENCHMARK. DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in. No final customer decision, governance report, litigation register or independent audit opinion is supplied."
+          }
+        ],
+        "entity": "DEMO Systems",
+        "hash": "64b3f0bf63ca6622f7cd3f17c99612ca8ad042616a1292272505d1ecbef42e58",
+        "question": "Earnings bridge and thesis commentary. Analyze only the supplied synthetic evidence; expose every material gap. Horizon: one year. No leverage or allocation decisions; human review required."
+      },
+      "quarantinedFactIds": [],
+      "review": {
+        "findings": [
+          {
+            "reason": "f1在demo-annual中被原文直接引用：'FY2025 GAAP revenue was USD 120 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f1",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f2在demo-annual中被原文直接引用：'FY2024 GAAP annual revenue was USD 100 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f2",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f3在demo-annual中被原文直接引用：'operating income USD 24 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f3",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f4在demo-annual中被原文直接引用：'net income USD 12 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f4",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f5在demo-annual中被原文直接引用：'operating cash flow USD 18 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f5",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f6在demo-consensus中被原文直接引用：'Prerelease analyst consensus for DEMO Systems FY2025 GAAP annual revenue was USD 125 million'，单位、币种、期间、实体、basis均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "f6",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f7在demo-annual中被原文直接引用：'The largest customer represented 40 percent of FY2025 revenue'，单位（percent）、期间、实体、basis（revenue share）均匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "f7",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f8在demo-counter中被原文直接引用：'DEMO Systems largest customer is testing a competing cooling supplier. Switching requires equipment certification but is possible. The annual disclosure does not establish that the customer is contractually locked in.'，语义完整匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-counter"
+            ],
+            "targetId": "f8",
+            "verdict": "supported"
+          },
+          {
+            "reason": "f9在demo-consensus中被原文直接引用：'Prior thesis: DEMO growth would remain service-led with operating cash flow at least equal to net income.'，语义完整匹配，provenanceCheck为exact-span-only且无冲突证据。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "f9",
+            "verdict": "supported"
+          },
+          {
+            "reason": "该计算基于f1（120）与f6（125）的差值，公式为left - right，结果-5百万美元（即-5），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "calc-85d0aa0690733291",
+            "verdict": "supported"
+          },
+          {
+            "reason": "该计算基于f3（24）与f1（120），公式为left / right，结果0.2（即20%），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-a0b424c4664318d4",
+            "verdict": "supported"
+          },
+          {
+            "reason": "该计算基于f4（12）与f1（120），公式为left / right，结果0.1（即10%），与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-00cc84cb29b2dbba",
+            "verdict": "supported"
+          },
+          {
+            "reason": "该计算基于f5（18）与f4（12），公式为left / right，结果1.5，与源文本数值一致；币种、单位、期间、实体、basis均一致，计算前提成立。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "calc-6ad6aac057e2878f",
+            "verdict": "supported"
+          },
+          {
+            "reason": "假设称FY2025与FY2024收入‘均基于GAAP且币种为美元’，源文本f1/f2确实标注GAAP和USD，但未提供任何收入确认政策、ASC 606应用说明或跨期可比性声明；GAAP标签本身不自动保证口径一致，缺乏对‘可比性’的实证支持，故该假设前提存在不确定性。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "assumption-1",
+            "verdict": "uncertain"
+          },
+          {
+            "reason": "a1陈述内容（收入低于共识、增长20百万美元、利润率与现金转换率数值、以及所有不可验证性声明）全部有f1/f2/f3/f4/f5/f6支撑，且其falsifier（需审计报表等）与missingEvidence逻辑一致；所有计算值和限定性判断均忠实反映源文本信息及缺失。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "a1",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a2指出无法判断驱动因素，原因明确指向缺失量价拆解、分部收入、合同时间等证据，而源文本f1-f9中确实无此类信息；其falsifier（需产品/服务明细等）与missingEvidence完全对应，陈述未超出源文本边界。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "a2",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a3指出现金转换率1.5无法判断持续性，因缺少现金流调节表等证据；源文本f5仅给出总额，f1-f9中无营运资本变动、非现金项目或一次性说明，falsifier与missingEvidence完全匹配，陈述未作过度推断。",
+            "sourceIds": [
+              "demo-annual"
+            ],
+            "targetId": "a3",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a4指出缺少管理层指引，无法对比指引与共识；源文本f6明确声明'Consensus is distinct from company guidance'且未提供任何guidance文件，falsifier与missingEvidence完全一致，陈述准确。",
+            "sourceIds": [
+              "demo-consensus"
+            ],
+            "targetId": "a4",
+            "verdict": "supported"
+          },
+          {
+            "reason": "a5指出先前论点（f9）中‘服务主导增长’部分无法验证，因缺少服务/产品收入拆分；源文本f1-f9中仅有' Service contracts produce recurring maintenance revenue'泛述，无占比或增量数据，falsifier与missingEvidence完全对应，陈述未越界。",
+            "sourceIds": [
+              "demo-annual",
+              "demo-consensus"
+            ],
+            "targetId": "a5",
+            "verdict": "supported"
+          }
+        ],
+        "rubric": [
+          {
+            "kind": "actual-consensus-prior-bridge",
+            "reason": "a1完整覆盖实际/共识/上年三者桥接：提供了f1-f6全部核心指标，计算了revenue:consensus_delta（calc-85d0aa0690733291）和revenue:prior_delta（隐含于f1/f2差值），并明确指出营业利润等指标缺失导致无法桥接，符合方法义务要求。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "operating-driver-explanation",
+            "reason": "a2明确声明无法解释驱动因素，并精确列出缺失证据类型（量价拆解、分部收入、合同时间），与源文本实际缺失完全一致；未虚构驱动归因，严格遵守‘only where evidenced’原则。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "cash-and-oneoff-quality",
+            "reason": "a3明确区分已计算的cash_conversion（calc-6ad6aac057e2878f）与质量判断的不可行性，指出缺少调节表等证据，并强调‘不构成对盈利质量或未来持续性的结论’，完全符合方法中对one-off quality的审慎处理要求。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "guidance-vs-consensus",
+            "reason": "a4清晰指出‘未提供管理层正式业绩指引’，并引用f6中‘Consensus is distinct from company guidance’原文，严格区分二者，未将共识误作指引，满足‘Guidance and consensus remain distinct’义务。",
+            "verdict": "satisfied"
+          },
+          {
+            "kind": "prior-thesis-impact",
+            "reason": "a5明确引用f9作为supplied prior thesis，并逐项测试：现金流部分（f5/f4）获支持，服务主导部分因f1-f9无分部数据而无法验证，符合‘Thesis impact references an actual supplied prior thesis’且未虚构结论。",
+            "verdict": "satisfied"
+          }
+        ],
+        "sourceSafety": "safe",
+        "sourceWarnings": [
+          "所有文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'，不构成真实财务披露或审计证据。",
+          "f8中关于客户切换可能性的陈述（'Switching requires equipment certification but is possible'）未提供设备认证周期、成本、法律约束或历史先例，无法量化客户集中风险的实际影响。",
+          "f1和f2均声明为GAAP，但未提供GAAP具体适用版本（如ASC 606收入确认细则）、审计意见或会计政策附注，'GAAP'标签本身不保证口径一致性。"
+        ]
+      },
+      "reviewLabel": "AI evidence review; not human verification",
+      "runtime": {
+        "cloudReceiptRequired": true,
+        "engineVersion": "2.0.0-supplied-source",
+        "execution": "injected-provider-engine",
+        "maxRequestedTokens": 24000,
+        "modelIndependence": "different-configured-models",
+        "primary": {
+          "model": "deepseek-chat",
+          "name": "openai-compat",
+          "transportCancellation": false
+        },
+        "providerCalls": 3,
+        "verifier": {
+          "model": "qwen-plus",
+          "name": "openai-compat",
+          "transportCancellation": false
+        }
+      },
+      "schema": "finance-research-result/v2",
+      "skillId": "research.earnings-commentary",
+      "sourceWarnings": [
+        "所有文档均为用户提供的合成基准数据，真实性未经核实。",
+        "来源文档日期早于数据截止日，且共识快照发布于财报发布之前，可能不包含后续信息。",
+        "所有文档均为用户提供的未验证合成数据，标注为'SYNTHETIC BENCHMARK, NOT LIVE DATA'，不构成真实财务披露或审计证据。",
+        "f8中关于客户切换可能性的陈述（'Switching requires equipment certification but is possible'）未提供设备认证周期、成本、法律约束或历史先例，无法量化客户集中风险的实际影响。",
+        "f1和f2均声明为GAAP，但未提供GAAP具体适用版本（如ASC 606收入确认细则）、审计意见或会计政策附注，'GAAP'标签本身不保证口径一致性。"
+      ],
+      "status": "needs-human-review"
+    }
+  ]
+}

@@ -15,6 +15,10 @@ import {
   type QueueEntry,
 } from "./queue/port";
 import { getTask } from "./tasks/registry";
+import { FINANCE_ARTIFACT_SECTION, financeSkillForTask, parseFinanceArtifact } from "./tasks/finance-lab-v2";
+import { ENGINE_VERSION } from "./finance-lab-v2/engine";
+import { isResearchSkillId, RESEARCH_METHODS } from "./finance-lab-v2/methods";
+import { getResearchSample } from "./finance-lab-v2/samples";
 
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:\-]{8,128}$/;
 const JOB_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -52,18 +56,21 @@ class DeduplicatedSubmission extends Error {
 interface ActorScope {
   actorId: string | null;
   admin: boolean;
+  financeSkill: string | null;
 }
 
 function actorScope(c: Context): ActorScope {
   const actorId = c.req.header("x-osborn-actor-id") ?? null;
-  return { actorId, admin: actorId === null || c.req.header("x-osborn-actor-role") === "admin" };
+  return { actorId, admin: actorId === null || c.req.header("x-osborn-actor-role") === "admin", financeSkill: c.req.header("x-osborn-finance-skill") ?? null };
 }
 
 function canRead(job: JobRow, scope: ActorScope): boolean {
+  if (financeSkillForTask(job.task_type)) return job.owner_id !== null && job.owner_id === scope.actorId && scope.financeSkill === financeSkillForTask(job.task_type);
   return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
 }
 
 function canCancel(job: JobRow, scope: ActorScope): boolean {
+  if (financeSkillForTask(job.task_type)) return job.owner_id !== null && job.owner_id === scope.actorId && scope.financeSkill === financeSkillForTask(job.task_type);
   return scope.admin || (job.owner_id !== null && job.owner_id === scope.actorId);
 }
 
@@ -84,6 +91,8 @@ async function persistFreshData(db: JobStorageLike, data: FreshData, ownerId: st
 }
 
 function deriveTitle(taskType: string, input: Record<string, unknown>): string {
+  const financeSkill = financeSkillForTask(taskType);
+  if (financeSkill) return `${RESEARCH_METHODS[financeSkill].title} · ${String((input.packet as { entity: string }).entity)}`;
   if (taskType === "diligence") return String(input.company);
   if (taskType === "investor-tracking") return `投资人动向 · ${(input.names as string[]).length} 个对象`;
   if (taskType === "ma-scan") return `并购追踪 · ${input.keyword}`;
@@ -154,6 +163,16 @@ export function createApp(opts: {
   app.use("/dcf/*", actorGuard);
   app.use("/fresh-data", actorGuard);
   app.use("/review-analyzer", actorGuard);
+  app.use("/finance-lab/*", guard);
+  app.use("/finance-lab/*", actorGuard);
+
+  app.get("/finance-lab/catalog", (c) => {
+    const skillId = c.req.query("skillId") ?? "";
+    if (!isResearchSkillId(skillId)) return c.json({ code: "UNSUPPORTED_SKILL", error: "Select a registered finance research skill" }, 400);
+    const scope = actorScope(c);
+    if (!scope.actorId || scope.financeSkill !== skillId) return c.json({ code: "FINANCE_CONTEXT_REQUIRED", error: "Use the authorized finance research workspace" }, 403);
+    return c.json({ skillId, taskType: `finance-lab:${skillId}`, version: ENGINE_VERSION, ...getResearchSample(skillId), method: RESEARCH_METHODS[skillId], verificationStatus: "requires-cloud-and-semantic-benchmark", formats: ["JSON", "HTML"] });
+  });
 
   // 最新数据端点（generic-dcf §C task 3）：用权威搜索整理带引用的 facts，供前端/模型注入使用。
   // 未配置或调用失败时仍返回 200，但必须明确标记 degraded 并持久化来源尝试。
@@ -284,6 +303,7 @@ export function createApp(opts: {
     }
     const task = getTask(taskType);
     if (!task) return c.json({ error: `未知任务类型：${taskType || "(空)"}` }, 400);
+    if (financeSkillForTask(taskType) && (!actorScope(c).actorId || actorScope(c).financeSkill !== financeSkillForTask(taskType))) return c.json({ code: "FINANCE_CONTEXT_REQUIRED", error: "Finance research requires an authenticated owner and exact skill context" }, 403);
     const v = task.validateInput(rawInput);
     if (!v.ok) return c.json({ error: v.error }, 400);
     const title = deriveTitle(taskType, v.value);
@@ -335,7 +355,24 @@ export function createApp(opts: {
     const scope = actorScope(c);
     const ownerFilter = scope.admin ? undefined : scope.actorId ?? undefined;
     const jobs = await opts.db.listJobs(taskType, 50, ownerFilter);
-    return c.json({ jobs: await Promise.all(jobs.map(async (job) => summary(job, await opts.queueStatus?.(job.id)))) });
+    return c.json({ jobs: await Promise.all(jobs.filter(job => canRead(job, scope)).map(async (job) => summary(job, await opts.queueStatus?.(job.id)))) });
+  });
+
+  app.get("/jobs/:id/finance-artifact", async (c) => {
+    const jobId = c.req.param("id");
+    if (!JOB_ID.test(jobId)) return c.json({ code: "JOB_NOT_FOUND", error: "Research artifact not found" }, 404);
+    const job = await opts.db.getJob(jobId);
+    const skillId = job ? financeSkillForTask(job.task_type) : null;
+    const requestedSkill = c.req.query("skillId");
+    if (!job || !skillId || !canRead(job, actorScope(c)) || (requestedSkill && requestedSkill !== skillId)) return c.json({ code: "JOB_NOT_FOUND", error: "Research artifact not found" }, 404);
+    if (job.status !== "done") return c.json({ code: "ARTIFACT_NOT_READY", status: job.status, error: "Research artifact is not complete" }, 409);
+    try {
+      const sections = await opts.db.listSections(job.id);
+      const stored = sections.find(section => section.idx === 0 && section.title === FINANCE_ARTIFACT_SECTION);
+      const artifact = parseFinanceArtifact(stored?.draft_md ?? null, job);
+      const reportAvailable = !!(await opts.db.getReport(job.id));
+      return c.json({ ...artifact, reportAvailable });
+    } catch { return c.json({ code: "INVALID_ARTIFACT", error: "Retained research artifact failed provenance validation" }, 409); }
   });
 
   app.get("/jobs/:id", async (c) => {

@@ -1,5 +1,6 @@
 import { authorizeFinanceRun } from '@/lib/runs/finance-access';
 import { financeSkillForRun } from '@/lib/runs/finance-integrity';
+import { authorizeFinanceLabHistory } from '@/lib/runs/finance-lab-access';
 import { NextRequest } from "next/server";
 import { assertEntitled, requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { replayRun, HistoryError } from "@/lib/runs/history";
@@ -41,6 +42,8 @@ export async function POST(
     // Cross-owner Admin visibility is inspection-only and purpose-audited.
     const original = await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!original) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    const financeLab = await authorizeFinanceLabHistory(original, user.id);
+    if (financeLab) return Response.json({ code: 'FINANCE_LAB_REQUIRED', error: financeLab.actionLabel, financeLab }, { status: 409, headers: privateHeaders(id) });
     if (financeSkillForRun(original)) {
       const history = await serverOwnerRunHistory();
       await authorizeFinanceRun(original, user.id, (owner, id) => history.getOwn(owner, id));

@@ -81,7 +81,7 @@ describe("F1 request boundary", () => {
 });
 describe("F1 navigation and card parity", () => {
   it("same feature gate drives finance catalog and workbench route while live remains false", () => {
-    expect(financeCapabilityRoute("equity.trading-comps")).toBe("/valuation-workbench#trading-comps");
+    expect(financeCapabilityRoute("equity.trading-comps")).toBe("/finance/lab?skill=equity.trading-comps");
     expect(financeRuntimeState("equity.trading-comps")).toEqual({ state: "available", modes: ["sample", "upload"], live: false });
     expect(financeRuntimeState("equity.transaction-comps").state).toBe("planned");
     expect(renderToStaticMarkup(<FinanceNavigation only="valuation" />)).toContain("样例 / 上传已开放");
