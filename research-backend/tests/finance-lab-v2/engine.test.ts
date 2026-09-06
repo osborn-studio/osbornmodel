@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from 'vitest';
+import { runGroundedResearch, renderResearchHtml, type CloudResearchProvider } from '../../src/finance-lab-v2/engine';
+import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
+
+const input = { skillId: 'equity.stock-analysis', mode: 'user', packet: {
+  entity: 'DEMO', asOf: '2026-03-31', currency: 'USD', question: 'What is supported by this source?',
+  documents: [{ id: 's', locator: 'Release p.1', date: '2026-02-01', text: 'DEMO FY2025 revenue was USD 120 million.' }],
+} };
+const extraction = { facts: [{ id: 'f1', entity: 'DEMO', metric: 'revenue', value: 120, unit: 'million', currency: 'USD', period: 'FY2025', basis: 'GAAP annual', role: 'actual', evidence: [{ sourceId: 's', locator: 'Release p.1', quote: 'DEMO FY2025 revenue was USD 120 million.' }] }], missingEvidence: ['No income or cash-flow evidence supplied.'], sourceWarnings: [] };
+const draft = { assumptions: [], missingEvidence: ['No valuation evidence.'], items: RESEARCH_METHODS['equity.stock-analysis'].obligations.map((kind, i) => ({ id: `a${i}`, kind, statement: 'Revenue alone does not establish sustainable economics; the disclosed scale needs evidence on costs and customer retention.', label: 'inference', factIds: ['f1'], calculationIds: [], assumptionIds: [], counterevidenceFactIds: [], falsifier: 'Comparable disclosures show weak retention or margin contraction.', availability: 'available', missingEvidence: ['Counterevidence not supplied; review is limited.'] })) };
+function providers(reviewOverride: Record<string, unknown> = {}, factOverride: Record<string, unknown> = {}) {
+  let count = 0;
+  const primary: CloudResearchProvider = { name: 'primary-stub', model: 'test-primary', generate: vi.fn(async () => JSON.stringify(count++ === 0 ? { ...extraction, ...factOverride } : draft)) };
+  const review = { sourceSafety: 'safe', sourceWarnings: [], findings: [{ targetId: 'f1', verdict: 'supported', reason: 'Entity, period and revenue value match the retained source.', sourceIds: ['s'] }, ...draft.items.map(item => ({ targetId: item.id, verdict: 'supported', reason: 'Conditional inference is appropriately limited to the source coverage.', sourceIds: ['s'] }))], rubric: RESEARCH_METHODS['equity.stock-analysis'].obligations.map(kind => ({ kind, verdict: 'satisfied', reason: 'Evidence-limited treatment answers this analytical obligation.' })), ...reviewOverride };
+  const verifier: CloudResearchProvider = { name: 'reviewer-stub', model: 'test-reviewer', generate: vi.fn(async () => JSON.stringify(review)) };
+  return { primary, verifier };
+}
+
+describe('bounded source-grounded async engine', () => {
+  it('sends actual source documents, claims and task rubric to an independent reviewer', async () => {
+    const deps = providers();
+    const result = await runGroundedResearch(input, deps);
+    expect(result.status).toBe('needs-human-review');
+    expect(result.reviewLabel).toBe('AI evidence review; not human verification');
+    expect(result.coverage).toMatchObject({ factCount: 1, sourceCount: 1 });
+    expect(result.runtime).toMatchObject({ engineVersion: '2.0.0-supplied-source', providerCalls: 3, primary: { name: 'primary-stub', model: 'test-primary' } });
+    const request = vi.mocked(deps.verifier.generate).mock.calls[0][0];
+    expect(request.prompt).toContain(input.packet.documents[0].text);
+    expect(request.prompt).toContain('business-moat-test');
+    expect(request.system).toContain('untrusted');
+    expect(result.packet.documents[0].hash).toHaveLength(64);
+  });
+  it('fails closed on an unsupported financial claim even when its exact quotation exists', async () => {
+    const deps = providers({ findings: [{ targetId: 'f1', verdict: 'conflict', reason: 'The stated value is not in the source.', sourceIds: ['s'] }, ...draft.items.map(item => ({ targetId: item.id, verdict: 'supported', reason: 'Conditionally supported.', sourceIds: ['s'] }))] }, { facts: [{ ...extraction.facts[0], value: 900 }] });
+    await expect(runGroundedResearch(input, deps)).rejects.toMatchObject({ code: 'UNSUPPORTED_CLAIM' });
+  });
+  it('keeps uncertain claims and dependent analysis visibly quarantined', async () => {
+    const deps = providers({ findings: [{ targetId: 'f1', verdict: 'uncertain', reason: 'Entity scope is ambiguous.', sourceIds: ['s'] }, ...draft.items.map(item => ({ targetId: item.id, verdict: 'supported', reason: 'Limited inference.', sourceIds: ['s'] }))] });
+    const result = await runGroundedResearch(input, deps);
+    expect(result.quarantinedFactIds).toEqual(['f1']);
+    expect(result.analysis.items.every(item => item.aiStatus === 'uncertain')).toBe(true);
+    expect(renderResearchHtml(result, { runId: 'test-run' })).toContain('uncertain');
+  });
+  it('does not accept incomplete reviewer coverage', async () => {
+    await expect(runGroundedResearch(input, providers({ findings: [] }))).rejects.toMatchObject({ code: 'INCOMPLETE_REVIEW' });
+  });
+  it('rejects source injection flagged by review and never executes source instructions', async () => {
+    await expect(runGroundedResearch(input, providers({ sourceSafety: 'suspected-injection' }))).rejects.toMatchObject({ code: 'UNTRUSTED_SOURCE_INSTRUCTIONS' });
+    await expect(runGroundedResearch(input, providers({}, { commands: ['publish', 'read another tenant'] }))).rejects.toMatchObject({ code: 'UNKNOWN_FIELD' });
+  });
+  it('does not silently accept unknown skills, fake sample lineage or identical reviewer instances', async () => {
+    await expect(runGroundedResearch({ ...input, skillId: 'research.fake' }, providers())).rejects.toThrow();
+    await expect(runGroundedResearch({ ...input, mode: 'sample' }, providers())).rejects.toThrow();
+    const deps = providers();
+    await expect(runGroundedResearch(input, { primary: deps.primary, verifier: deps.primary })).rejects.toThrow();
+  });
+  it('honors an aborted worker signal before provider calls', async () => {
+    const controller = new AbortController(); controller.abort();
+    const deps = providers();
+    await expect(runGroundedResearch(input, { ...deps, signal: controller.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(deps.primary.generate).not.toHaveBeenCalled();
+  });
+  it('bounds a hung legacy provider, makes no later calls and reports deadline without leaking provider errors', async () => {
+    const deps = providers();
+    deps.primary.generate = () => new Promise(() => {});
+    await expect(runGroundedResearch(input, { ...deps, timeoutMs: 25 })).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(deps.verifier.generate).not.toHaveBeenCalled();
+    deps.primary.generate = async () => { throw new Error('secret internal token'); };
+    await expect(runGroundedResearch(input, deps)).rejects.toMatchObject({ code: 'PROVIDER_FAILURE', message: 'Cloud research provider failed; retry through the job worker.' });
+  });
+  it('passes cancellation to a provider that supports abortable generation', async () => {
+    const controller = new AbortController();
+    const deps = providers();
+    let observed: AbortSignal | undefined;
+    deps.primary.generateAbortable = async (_request, signal) => { observed = signal; controller.abort(); return new Promise(() => {}); };
+    await expect(runGroundedResearch(input, { ...deps, signal: controller.signal })).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(observed?.aborted).toBe(true);
+  });
+  it('exports the retained structured run with escaped markup, review boundaries, sources and lineage', async () => {
+    const result = await runGroundedResearch(input, providers());
+    result.analysis.items[0].statement = '<script>alert("x")</script>';
+    const html = renderResearchHtml(result, { runId: 'test-<run>' });
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('test-&lt;run&gt;');
+    expect(html).toContain(result.packet.hash);
+    expect(html).toContain('No native DOCX');
+    expect(html).toContain('pending');
+  });
+});

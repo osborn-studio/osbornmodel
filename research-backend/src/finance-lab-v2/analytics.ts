@@ -109,5 +109,7 @@ export function computeResearchAnalytics(skillId: ResearchSkillId, facts: Fact[]
     return row('research_coverage_score', evidence, new Set(evidence.flatMap(f => f.evidence.map(e => e.sourceId))).size, 'count', 'distinct documents supporting actual/exposure facts; lower means verification priority, never allocation');
   })];
   if (!rows.length) rows.push(row(`${kind}:coverage`, [], null, 'unavailable', 'No supported comparable inputs', 'missing-task-specific-evidence'));
-  return rows;
+  // Several unavailable metrics can have no premise IDs. Scope each row to its
+  // deterministic position so they never collide in the review target namespace.
+  return rows.map((value, index) => ({ ...value, id: `calc-${hashValue({ skillId, index, metric: value.metric, factIds: value.factIds }).slice(0, 16)}` }));
 }
