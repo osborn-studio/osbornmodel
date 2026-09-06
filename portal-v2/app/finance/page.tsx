@@ -1,3 +1,5 @@
+import CompanyUpdate from '@/components/company-research/CompanyUpdate';
+import {companyUpdateEnabled} from '@/lib/playground/finance-flags';
 import PortfolioReview from '@/components/finance/PortfolioReview';
 import {SKILLS as REVIEW_SKILLS} from '@/lib/finance-kernels/portfolio-review/schema';
 import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
@@ -16,6 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function FinancePage() {
   if (!(await isAuthenticated())) redirect("/login");
   const forecast = threeStatementEnabled() ? await pageAccess("skill", "finance.three-statement-forecast") : null;
+  const update = companyUpdateEnabled() ? await pageAccess("skill", "research.company-update") : null;
   const onepager = companyOnepagerEnabled() ? await pageAccess("skill", "research.company-onepager") : null;
   const factAccess = await Promise.all(SKILLS.map(async skill => ({ skill, enabled: financialFactsEnabled(skill), access: financialFactsEnabled(skill) ? await pageAccess("skill", skill) : null })));
   const allowedSkills = factAccess.filter(s=>s.enabled && s.access?.ok).map(s=>s.skill);
@@ -30,6 +33,9 @@ export default async function FinancePage() {
     {allowedSkills.length > 0 && <FinancialFacts allowedSkills={allowedSkills} />}
     {factAccess.filter(s=>s.enabled && !s.access?.ok).map(s=><p key={s.skill}>{s.skill}：未授权 · 需要对应 Skill grant</p>)}
     {forecast && (forecast.ok ? <ThreeStatement /> : <p>三表预测：未授权 · 需要 finance.three-statement-forecast Skill grant</p>)}
+    <div id="company">
+    {update && (update.ok ? <CompanyUpdate /> : <p>公司跟踪更新：未授权 · 需要 research.company-update Skill grant</p>)}
     {onepager && (onepager.ok ? <CompanyOnePager /> : <p>公司一页纸：未授权 · 需要 research.company-onepager Skill grant</p>)}
+    </div>
   </main>;
 }

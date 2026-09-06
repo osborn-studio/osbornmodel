@@ -44,7 +44,7 @@ export const TrialRunSchema = z.object({
   if (duration < 0 || duration !== run.durationMs) ctx.addIssue({ code: "custom", message: "duration must match timestamps", path: ["durationMs"] });
   const modes = { sample: ["synthetic"], upload: ["user-provided"], live: ["public-sources", "licensed-provider"] };
   if (!modes[run.mode].includes(run.data.mode)) ctx.addIssue({ code: "custom", message: "trial/data mode mismatch", path: ["data", "mode"] });
-  if (run.outcome.status === "succeeded" && (!run.data.sources.length || !run.data.asOf || !run.data.currency || !run.data.unit || !run.data.periods.length)) {
+  if (run.outcome.status === "succeeded" && (!run.data.sources.length || !run.data.asOf || (!run.data.currency && run.skillId !== "research.company-update") || !run.data.unit || (!run.data.periods.length && run.skillId !== "research.company-update"))) {
     ctx.addIssue({ code: "custom", message: "successful finance output requires dated, normalized facts", path: ["data"] });
   }
   for (const [field, kind] of [["exports", "export"], ["feedback", "feedback"]] as const) {

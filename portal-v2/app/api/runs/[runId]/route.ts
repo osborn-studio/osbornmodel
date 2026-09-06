@@ -1,3 +1,5 @@
+import { savedUpdate } from '@/lib/finance-kernels/company-update/runtime';
+import { companyUpdateEnabled } from '@/lib/playground/finance-flags';
 import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
 import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
 import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
@@ -47,6 +49,11 @@ export async function GET(
       )
       : await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!detail) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    if(detail.modelId==='finance-company-update'||detail.skillId==='research.company-update'){
+      await assertEntitled('skill','research.company-update');
+      if(!companyUpdateEnabled())return Response.json({error:'Company update disabled'},{status:503});
+      await savedUpdate(detail,user.id,async(owner,id)=>(await serverOwnerRunHistory()).getOwn(owner,id));
+    }
     const reviewSkill=reviewSkillForModel(detail.modelId) ?? (isReviewSkill(detail.skillId)?detail.skillId:null);
     if(reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))return Response.json({error:'Portfolio review disabled'},{status:503});await savedReview(detail,user.id,reviewSkill);}
     const skill = factSkillForModel(detail.modelId);

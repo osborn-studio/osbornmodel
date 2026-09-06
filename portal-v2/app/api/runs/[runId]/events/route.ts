@@ -1,3 +1,4 @@
+import {UpdateError} from '@/lib/finance-kernels/company-update/runtime';
 import {ReviewError} from '@/lib/finance-kernels/portfolio-review/runtime';
 import { requireUser, accessErrorResponse } from "@/lib/auth-server";
 import { correlationId, privateHeaders, runHistoryEnabled } from "@/lib/runs/http";
@@ -43,6 +44,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ run
   } catch (error) {
     const access = accessErrorResponse(error);
     if (access) return access;
-    return Response.json({ error: (error instanceof TrialEventError || error instanceof ReviewError) ? error.message : "运行事件保存失败，请重试" }, { status: (error instanceof TrialEventError || error instanceof ReviewError) ? error.status : 503, headers });
+    return Response.json({ error: (error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.message : "运行事件保存失败，请重试" }, { status: (error instanceof UpdateError || error instanceof TrialEventError || error instanceof ReviewError) ? error.status : 503, headers });
   }
 }

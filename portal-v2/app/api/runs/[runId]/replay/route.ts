@@ -1,3 +1,5 @@
+import { savedUpdate } from '@/lib/finance-kernels/company-update/runtime';
+import { companyUpdateEnabled } from '@/lib/playground/finance-flags';
 import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
 import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
 import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
@@ -44,6 +46,12 @@ export async function POST(
     // Cross-owner Admin visibility is inspection-only and purpose-audited.
     const original = await (await serverOwnerRunHistory()).getOwn(user.id, runId);
     if (!original) throw new HistoryError("RUN_NOT_FOUND", 404, "运行记录不存在", false);
+    if(original.modelId==='finance-company-update'||original.skillId==='research.company-update'){
+      await assertEntitled('skill','research.company-update');
+      if(!companyUpdateEnabled())return Response.json({error:'Company update disabled'},{status:503});
+      await savedUpdate(original,user.id,async(owner,id)=>(await serverOwnerRunHistory()).getOwn(owner,id));
+      return Response.json({error:'Replay this retained run in the company update workbench'},{status:409});
+    }
     const reviewSkill=reviewSkillForModel(original.modelId) ?? (isReviewSkill(original.skillId)?original.skillId:null);
     if(reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))return Response.json({error:'Portfolio review disabled'},{status:503});await savedReview(original,user.id,reviewSkill);return Response.json({error:'Replay this retained run in its finance workbench'},{status:409});}
     const skill = factSkillForModel(original.modelId);

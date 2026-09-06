@@ -1,3 +1,5 @@
+import { savedUpdate } from '@/lib/finance-kernels/company-update/runtime';
+import { companyUpdateEnabled } from '@/lib/playground/finance-flags';
 import {reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
 import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
 import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
@@ -49,6 +51,13 @@ export async function GET(request: NextRequest) {
       : null;
     const visiblePage = [];
     for (const item of page) {
+      if(item.modelId==='finance-company-update'){
+        if(item.userId!==user.id||!companyUpdateEnabled())continue;
+        try{await assertEntitled('skill','research.company-update');}catch{continue;}
+        const detail=await (await serverOwnerRunHistory()).getOwn(user.id,item.id);if(!detail)continue;
+        await savedUpdate(detail,user.id,async(owner,id)=>(await serverOwnerRunHistory()).getOwn(owner,id));
+        visiblePage.push({...item,resultDisplaySummary:detail.resultDisplaySummary});continue;
+      }
       const reviewSkill=reviewSkillForModel(item.modelId);
       if(reviewSkill){
         if(item.userId!==user.id || !portfolioReviewEnabled(reviewSkill))continue;

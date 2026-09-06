@@ -1,3 +1,5 @@
+import { savedUpdate, UpdateError } from '@/lib/finance-kernels/company-update/runtime';
+import { companyUpdateEnabled } from '@/lib/playground/finance-flags';
 import {portfolioReviewEnabled} from '@/lib/playground/finance-flags';
 import {isReviewSkill,reviewSkillForModel} from '@/lib/finance-kernels/portfolio-review/schema';
 import {savedReview} from '@/lib/finance-kernels/portfolio-review/runtime';
@@ -84,8 +86,15 @@ export async function serverTrialEventStore(): Promise<import("./trial-events").
       }
       const reviewSkill=run && (reviewSkillForModel(run.modelId) ?? (isReviewSkill(run.skillId)?run.skillId:null));
       if(run && reviewSkill){await assertEntitled('skill',reviewSkill);if(!portfolioReviewEnabled(reviewSkill))throw Error('PORTFOLIO_REVIEW_DISABLED');await savedReview(run,userId,reviewSkill);}
+      if(run && (run.modelId==='finance-company-update'||run.skillId==='research.company-update')){
+        if(run.modelId!=='finance-company-update'||run.skillId!=='research.company-update')throw new UpdateError(404,'Run not found');
+        await assertEntitled('skill','research.company-update');
+        if(!companyUpdateEnabled())throw new Error('COMPANY_UPDATE_DISABLED');
+        await savedUpdate(run,userId,(owner,id)=>history.getOwn(owner,id));
+      }
       return run;
     },
+    getBaselineOwn: (userId, runId) => history.getOwn(userId, runId),
     async append(event) {
       const { error } = await supabaseAdmin().from("trial_run_events").insert({
         id: event.eventId, run_id: event.runId, user_id: event.actorId,
