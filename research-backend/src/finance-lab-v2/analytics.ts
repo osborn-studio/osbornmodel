@@ -49,10 +49,12 @@ const same = (facts: Fact[]) => facts.every(f => compatible(facts[0], f)) ? null
 function growth(facts: Fact[], forecast = false): ComputedEvidence[] {
   const result: ComputedEvidence[] = [];
   for (const current of grouped(facts.filter(f => f.role === (forecast ? 'forecast' : 'actual') && (forecast ? f.metric==='revenue' : ['revenue','operating_income','receivables','eps'].includes(f.metric))), ['entity','metric','period'])) {
+    current.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
     const a = current[0];
-    const previous = facts.filter(f => f.entity === a.entity && f.metric === a.metric && f.period === a.comparisonPeriod && f.role === (forecast ? 'actual' : 'prior'));
     const metric = forecast ? 'forecast_growth' : a.metric === 'eps' ? 'eps:prior_growth' : `${a.metric}_growth`;
+    if (current.length !== 1) { result.push(row(metric,current,null,'ratio','(current - explicitly declared previous) / previous','ambiguous-inputs')); continue; }
     if (!a.comparisonPeriod) { result.push(row(metric, current, null, 'ratio', '(current - explicitly declared previous) / previous', 'comparison-period-not-declared')); continue; }
+    const previous = facts.filter(f => f.entity === a.entity && f.metric === a.metric && f.period === a.comparisonPeriod && f.role === (forecast ? 'actual' : 'prior'));
     result.push(recipe(metric, [current, previous], 'ratio', '(current - explicitly declared previous) / previous', ([x,y]) => !compatible(x,y,false) ? 'incomparable-entity-unit-currency-basis' : (y.value as number) <= 0 ? 'nonpositive-growth-base' : null, ([x,y]) => (x-y)/y));
   }
   return result;
