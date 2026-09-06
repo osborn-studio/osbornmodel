@@ -37,7 +37,7 @@ it('loads a saved run with GET only; StrictMode abort and a late response cannot
   expect(reads.filter(r => !r.signal?.aborted)).toHaveLength(0); // Successful initial read is cleaned up after its loaded marker is set.
 });
 it('owner denial is visible and never fabricates a saved result', async () => {
-  const fetcher=vi.fn(async (url: string, _init?:RequestInit) => url.includes('&runId=') ? Response.json({ error: '没有找到此技能的本人运行。' }, { status: 404 }) : Response.json(url.includes('sample=true') ? { input: dcfWorkbook.sample, sampleId: 'sample' } : { runs: [] }));
+  const fetcher=vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>(async url => url.includes('&runId=') ? Response.json({ error: '没有找到此技能的本人运行。' }, { status: 404 }) : Response.json(url.includes('sample=true') ? { input: dcfWorkbook.sample, sampleId: 'sample' } : { runs: [] }));
   vi.stubGlobal('fetch',fetcher);
   await mount(); expect(host.querySelector('[role="alert"]')?.textContent).toContain('没有找到');
   expect(host.querySelector('.lab-run-identity')).toBeNull(); expect(host.textContent).not.toContain('云端已保存');
@@ -48,7 +48,7 @@ it('owner denial is visible and never fabricates a saved result', async () => {
 it.each(EXTENDED_SKILLS.filter(s=>s.kind==='research'))('$id loads retained source packets via GET without retaining or reanalyzing implicitly',async skill=>{
   const sample=getResearchSample(skill.id),packet={...sample.packet,question:'保留的合成测试问题，不代表模型生成。'};
   const fixture={runId,skillId:skill.id,input:{packet},mode:'sample_derived',version:'2.0.0',result:{facts:[],calculations:[],analysis:{items:[]},limitations:['仅用于只读界面测试，不是云端报告证明。']}};
-  const fetcher=vi.fn(async(url:string,_init?:RequestInit)=>Response.json(url.includes('&runId=')?fixture:url.includes('sample=true')?sample:url.includes('jobs=true')?{jobs:[]}:{runs:[]}));
+  const fetcher=vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>(async url=>Response.json(url.includes('&runId=')?fixture:url.includes('sample=true')?sample:url.includes('jobs=true')?{jobs:[]}:{runs:[]}));
   vi.stubGlobal('fetch',fetcher);await mount(skill.id);
   expect((host.querySelector('[data-path="question"]') as HTMLTextAreaElement).value).toBe(packet.question);
   expect((host.querySelector('[data-path="documents.0.text"]') as HTMLTextAreaElement).value).toBe(packet.documents[0].text);
