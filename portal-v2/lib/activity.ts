@@ -44,6 +44,9 @@ export function normalizeFinanceLabPageView(route: unknown, skillId: unknown): U
 }
 
 export function classifyFeatureRequest(method: string, pathname: string, query?: URLSearchParams): UsageEventInput | null {
+  // This candidate records a verified successful use in its authorized handler.
+  // Do not double-count the proxy's best-effort pre-handler request event.
+  if (pathname === '/api/finance/earnings-quality') return null;
   const normalizedMethod = method.toUpperCase();
   if (!WRITE_METHODS.has(normalizedMethod)) return null;
   if (!pathname.startsWith("/api/") || EXCLUDED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return null;

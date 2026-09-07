@@ -48,6 +48,12 @@ jobs:
         working-directory: portal-v2
         run: npm test
 
+      - name: Earnings quality Chromium component check (mock auth boundary)
+        working-directory: portal-v2
+        run: |
+          npx playwright install --with-deps chromium
+          node tests/earnings-quality/browser.verify.mjs
+
       # Fail-loud on any critical/high npm advisory. Moderate/low warned via `npm audit`
       # output above; escalation to fail happens when Next/React/vite ecosystem ships
       # a new fix and we've forgotten to bump.
