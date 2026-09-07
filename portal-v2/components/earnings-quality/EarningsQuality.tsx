@@ -34,7 +34,7 @@ export default function EarningsQuality(){
   <p className="lab-lead">财报更新 → 现金质量核查 → 前置 Thesis 条件变化。一个固定内核，由 Model 与 Alpha 共同采用。</p>
   <p className="lab-limitation">候选版 {manifest.engineVersion} · 仅全年有来源事实的确定性计算。不是完整研报，不是投资建议。原来的95分不适用于这里。</p>
   <section className="lab-panel"><h2>1 / 哪些质量已经检验？</h2><div className="eq-scroll"><table><thead><tr><th>证据层</th><th>当前状态</th><th>能说明什么</th></tr></thead><tbody>
-   <tr><th>数值与边界回归</th><td>发布候选记录：45项通过</td><td>含跨币种、错期、非正分母、缺证据、重复事实；并非45家公司的研报。</td></tr>
+   <tr><th>数值与边界回归</th><td>发布候选记录：46项通过</td><td>含跨币种、错期、非正分母、缺证据、重复事实；并非46家公司的研报。</td></tr>
    <tr><th>固定真实财报样本</th><td>Apple FY2024／FY2023</td><td>8个年报事实人工核对；下面可以比较标准答案与实际结果。</td></tr>
    <tr><th>原始数据抽取</th><td>SEC JSON解析合约已测</td><td>只支持显式CIK、accession、全年期间和USD；尚无实时端到端抽取证明。</td></tr>
    <tr><th>模型同题对比／研报人审</th><td>未完成</td><td>尚不能声称超过旧版、其他模型或库库。算术回归不能代替专家评测。</td></tr>
