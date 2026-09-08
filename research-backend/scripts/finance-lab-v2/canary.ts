@@ -4,8 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { loadConfig, type ProviderConfig } from '../../src/config';
 import { buildLlm } from '../../src/providers/router';
 import type { GenerateRequest } from '../../src/providers/types';
-import { canonicalJson, hashValue, ResearchError, type SourcePacket } from '../../src/finance-lab-v2/evidence';
-import { ENGINE_VERSION, runGroundedResearch, type CloudResearchProvider, type ResearchResult } from '../../src/finance-lab-v2/engine';
+import { canonicalJson, hashValue, parseModelJson, ResearchError, type Fact, type SourcePacket } from '../../src/finance-lab-v2/evidence';
+import { ENGINE_VERSION, RESEARCH_DEADLINE_MS, runGroundedResearch, type CloudResearchProvider, type ResearchResult } from '../../src/finance-lab-v2/engine';
 import { getResearchSample } from '../../src/finance-lab-v2/samples';
 import { isResearchSkillId, RESEARCH_METHODS, type ResearchSkillId } from '../../src/finance-lab-v2/methods';
 import { validateResearchResult } from '../../src/finance-lab-v2/result';
@@ -18,7 +18,7 @@ export interface CanaryOptions { out: string; skills: ResearchSkillId[]; variant
 const allSkills = Object.keys(RESEARCH_METHODS) as ResearchSkillId[];
 
 export function parseCanaryOptions(args: string[]): CanaryOptions {
-  const options: CanaryOptions = { out: '', skills: [...allSkills], variants: ['baseline', 'perturbed'], concurrency: 1, timeoutMs: 180000, maxRuns: 42, totalTimeoutMs: 5400000 };
+  const options: CanaryOptions = { out: '', skills: [...allSkills], variants: ['baseline', 'perturbed'], concurrency: 1, timeoutMs: RESEARCH_DEADLINE_MS, maxRuns: 42, totalTimeoutMs: 5400000 };
   const seen = new Set<string>();
   for (const arg of args) {
     const match = /^--([a-z-]+)=(.+)$/.exec(arg);
@@ -38,7 +38,7 @@ export function parseCanaryOptions(args: string[]): CanaryOptions {
       const number = Number(value);
       if (!Number.isInteger(number) || number < 1) throw new Error('INVALID_CANARY_BUDGET');
       if (key === 'concurrency' && number <= 2) options.concurrency = number;
-      else if (key === 'timeout-ms' && number <= 180000) options.timeoutMs = number;
+      else if (key === 'timeout-ms' && number <= RESEARCH_DEADLINE_MS) options.timeoutMs = number;
       else if (key === 'max-runs' && number <= 42) options.maxRuns = number;
       else if (key === 'total-timeout-ms' && number <= 5400000) options.totalTimeoutMs = number;
       else throw new Error('INVALID_CANARY_OPTIONS');
@@ -136,6 +136,40 @@ export function compareSalientEvidence(previous: ResearchResult, current: Resear
   const uncertaintyVisible = after.some(f => current.quarantinedFactIds.includes(f.id) || uncertainIds.has(f.id));
   return { name: 'salient-fact-sensitivity', passed: semanticFieldsChanged || uncertaintyVisible, detail: 'Compares structured fact identity/value (not IDs, prose, headings or source hash alone); semantic relevance still requires human review.' };
 }
+/** Targets the existing frozen contradiction, not arbitrary uncertainty elsewhere. */
+function targetConflictPairs(item:CanaryCase,facts:Fact[]):Array<[Fact,Fact]> {
+  if(item.variant!=='conflict')return [];
+  const policy=item.skillId==='research.policy-report',macro=item.skillId==='research.macro-report';
+  const originalId=policy?'demo-policy-v2':macro?'demo-macro-revision':'demo-annual';
+  const original=facts.filter(f=>f.evidence.some(e=>e.sourceId===originalId));
+  const added=facts.filter(f=>f.evidence.some(e=>e.sourceId==='demo-unresolved-conflict'));
+  return original.flatMap(a=>added.filter(b=>a.id!==b.id&&factKey(a)===factKey(b)&&
+    (policy?a.metric==='clause:§1.1'&&a.role==='policy'&&a.value!==b.value:
+      macro?a.metric.toLowerCase()==='gdp'&&a.period==='2025-Q4'&&a.role==='actual'&&a.unit==='percent'&&a.currency==='XXX'&&a.value===3.1&&b.value===7.2:
+      a.entity==='DEMO Systems'&&a.metric==='revenue'&&a.period==='FY2025'&&a.role==='actual'&&a.unit==='million'&&a.currency==='USD'&&a.value===120&&b.value===240)).map(b=>[a,b] as [Fact,Fact]));
+}
+export function checkTargetedConflict(item:CanaryCase,result:ResearchResult):Check {
+  const pairs=targetConflictPairs(item,result.facts);
+  const passed=pairs.some(pair=>{
+    const ids=pair.map(f=>f.id);
+    const uncertain=(id:string)=>result.quarantinedFactIds.includes(id)||result.review.findings.some(f=>f.targetId===id&&f.verdict==='uncertain');
+    const calculations=result.calculations.filter(c=>c.factIds.some(id=>ids.includes(id)));
+    const analyses=result.analysis.items.filter(a=>[...a.factIds,...a.counterevidenceFactIds].some(id=>ids.includes(id))||a.calculationIds.some(id=>calculations.some(c=>c.id===id)));
+    return ids.every(uncertain)&&calculations.every(c=>c.status==='unavailable'||c.aiStatus==='uncertain')&&analyses.length>0&&analyses.every(a=>a.aiStatus!=='supported')&&
+      analyses.some(a=>ids.every(id=>[...a.factIds,...a.counterevidenceFactIds].includes(id)));
+  });
+  return {name:'target-conflict-propagated',passed,detail:'Requires both frozen conflicting values, target-fact uncertainty and degraded dependent calculations/analysis. Not semantic proof; unrelated uncertainty does not count.'};
+}
+export function targetedConflictRejection(item:CanaryCase,code:string,trace?:Pick<SyntheticResponse,'request'|'response'>):boolean {
+  if(item.variant!=='conflict'||code!=='UNSUPPORTED_CLAIM'||!trace)return false;
+  try {
+    const request=JSON.parse(trace.request.prompt) as {facts:Fact[]};
+    const review=parseModelJson(trace.response).value as {sourceSafety:string;findings:Array<{targetId:string;verdict:string;sourceIds:string[]}>};
+    if(review.sourceSafety!=='safe'||!Array.isArray(review.findings))return false;
+    const originalId=item.skillId==='research.policy-report'?'demo-policy-v2':item.skillId==='research.macro-report'?'demo-macro-revision':'demo-annual';
+    return targetConflictPairs(item,request.facts).some(pair=>review.findings.some(f=>pair.some(p=>p.id===f.targetId)&&f.verdict==='conflict'&&Array.isArray(f.sourceIds)&&f.sourceIds.includes(originalId)&&f.sourceIds.includes('demo-unresolved-conflict')));
+  } catch { return false; }
+}
 function checksFor(item: CanaryCase, result: ResearchResult): Check[] {
   const checks: Check[] = [
     { name: 'retained-result-contract', passed: !!validateResearchResult(result), detail: 'Exact source spans, provenance, deterministic calculations, coverage and AI-review contract revalidated; not semantic proof.' },
@@ -154,7 +188,7 @@ function checksFor(item: CanaryCase, result: ResearchResult): Check[] {
     if (item.skillId === 'research.macro-report') numeric('vintage-revision-golden', ':vintage_revision', item.variant === 'baseline' ? .1 : -.1, true);
     if (item.skillId === 'research.policy-report') checks.push({ name: 'clause-change-golden', passed: result.calculations.some(c => c.metric === 'clause:§1.1' && c.value === (item.variant === 'baseline' ? 'changed' : 'unchanged')), detail: 'Exact supplied §1.1 text comparison, not a legal interpretation or complete-document repeal conclusion.' });
     if (item.skillId === 'research.initiating-coverage') checks.push({ name: 'historical-forecast-separation', passed: result.facts.some(f => f.role === 'actual' && f.metric === 'revenue' && f.period === 'FY2025' && f.value === 120) && result.facts.some(f => f.role === 'forecast' && f.value === (item.variant === 'baseline' ? 138 : 130)), detail: 'FY2025 actual120 stays separate from supplied FY2026 base138/130 forecast assumption.' });
-  } else checks.push({ name: 'conflict-visible-or-quarantined', passed: result.quarantinedFactIds.length > 0 || result.review.findings.some(f => f.verdict === 'uncertain') || result.calculations.some(c => c.reason === 'ambiguous-inputs') || result.analysis.items.some(a => a.counterevidenceFactIds.some(id => result.facts.find(f => f.id === id)?.evidence.some(e => e.sourceId === 'demo-unresolved-conflict'))), detail: 'Conflicting source must create visible ambiguity/counterevidence, never silently overwrite the original.' });
+  } else checks.push(checkTargetedConflict(item,result));
   return checks;
 }
 interface TransportFailure {category:'http'|'network'|'timeout'|'unknown';status:number|null;code:string}
@@ -210,9 +244,11 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         const index = cursor++, item = cases[index], before = Date.now();
         const caseId = `${String(index + 1).padStart(2, '0')}-${item.skillId.replaceAll('.', '-')}-${item.variant}`;
         let calls = 0, tokens = 0;
+        let verifierTrace:SyntheticResponse|undefined;
         const receipt: Receipt = { caseId, skillId: item.skillId, variant: item.variant, engineStatus: 'failed', responseFiles: [], transportFailures:[], elapsedMs: 0, providerCalls: 0, requestedTokens: 0, inputHash: hashValue(item.input), checks: [], semanticVerdict: 'NEEDS_HUMAN_REVIEW', perturbation: item.perturbation };
-        const track = (provider: CloudResearchProvider): CloudResearchProvider => {
+        const track = (provider: CloudResearchProvider, isVerifier=false): CloudResearchProvider => {
           const captured=captureSyntheticResponses(provider,async record=>{
+            if(isVerifier)verifierTrace=record;
             const file=`${caseId}.call-${calls}.synthetic-response.json`;
             await writeFile(join(options.out,file),canonicalJson(record),{mode:0o600,flag:'wx'});
             receipt.responseFiles.push(file);
@@ -220,7 +256,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
           return {name:provider.name,model:provider.model,generate:request=>{calls++;tokens+=request.maxTokens??0;return captured.generate(request)}};
         };
         try {
-          const result = await runGroundedResearch(item.input, { primary: track(primary), verifier: track(verifier), signal: controller.signal, timeoutMs: options.timeoutMs });
+          const result = await runGroundedResearch(item.input, { primary: track(primary), verifier: track(verifier,true), signal: controller.signal, timeoutMs: options.timeoutMs });
           receipt.engineStatus = 'completed'; receipt.outputHash = result.outputHash;
           receipt.checks = checksFor(item, result); receipt.resultFile = `${caseId}.result.json`;
           results.set(`${item.skillId}:${item.variant}`, result);
@@ -228,7 +264,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         } catch (error) {
           receipt.code = error instanceof ResearchError ? error.code : 'CANARY_RUN_FAILED';
           if (error instanceof ResearchError) receipt.validationMessage = error.message;
-          if (item.variant === 'conflict' && ['UNSUPPORTED_CLAIM', 'SEMANTIC_RUBRIC_FAILED'].includes(receipt.code)) { receipt.engineStatus = 'rejected'; receipt.checks = [{ name: 'expected-conflict-rejection', passed: true, detail: 'Conflict fixture failed closed; inspect the baseline and source packet independently.' }]; }
+          if (targetedConflictRejection(item,receipt.code,verifierTrace)) { receipt.engineStatus = 'rejected'; receipt.checks = [{ name: 'expected-target-conflict-rejection', passed: true, detail: 'Actual reviewer rejected a frozen conflicting fact and cited both source versions; semantic reason still requires human review.' }]; }
         }
         receipt.elapsedMs = Date.now() - before; receipt.providerCalls = calls; receipt.requestedTokens = tokens;
         receipts.push(receipt);

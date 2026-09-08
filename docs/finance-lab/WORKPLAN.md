@@ -2,6 +2,14 @@
 
 User requested real Stitch GUI/flow redesign, usable manual tests for the first ten and remaining nineteen Kuku-derived financial skills, GPT-6 + Claude Fable 5.1 adversarial rebuilding, cloud-only production execution, and later OsbornHub upgrade integration. This ledger is progress, not a completion claim.
 
+## Current release update — 2026-09-06
+
+PR #67 was approved and merged at `21a6fccddcedc156cc897a285961dcd93b8c0f68`. Both `https://www.osbornmodel.com` and `https://osbornmodel.com` now resolve to `dpl_4pybTLneYgA5VqVTL9sxHH3M6Vyi`, promoted at 08:30:45 UTC. Its application tree matches the fully browser-tested fifteen-capability release. Merged-main CI passed; current login/domain/ready checks passed. No backend restart, new migration or new member grant occurred in this promotion. Rollback is `dpl_D2AtZiTesSxvLcUgngzPfo7sE3F1`; research remains disabled.
+
+The follow-up branch is `codex/finance-research14-cloud`. Candidate backend `602f41e` isolates financial JSON model pairs from existing applications, adds transport cancellation/identity/usage validation, and keeps the new pair disabled unless explicitly configured. Both existing credentials returned valid real model responses; a new key is not currently required. The fourteen research capabilities are **not complete or production-enabled**. Complete transport is distinct from financial acceptance: current probes found a source-basis mismatch, undeclared citation, invalid growth falsifier and a long-response timeout.
+
+Candidate engineering gates: backend689 passed/10 existing skips; portal2576 passed/3 existing skips; typecheck, build, exact source snapshot, dependency audit and secret scan passed; lint0 errors/191 warnings; PostgreSQL17 rehearsal392 assertions passed (unchanged pgvector0004 explicitly excluded). Only never-applied `0028` is repinned after read-only verification of zero production research versions; released migrations0001–0027 are unchanged. See [model-pair decision and activation gates](../decisions/ADR-001-finance-only-cloud-model-pair.md). Historical snapshots below remain evidence of their own dates, not claims that PR67 is still unmerged.
+
 ## Boundaries
 
 - Preserve existing production f99d37b and frozen v1 kernels/migrations/history.
@@ -17,9 +25,9 @@ User requested real Stitch GUI/flow redesign, usable manual tests for the first 
 | B | 29 distinct candidate skill contracts and executable evaluation specifications for later Hub promotion | Complete candidate bundle in catalog draft PR25, commit b6798d4:116 preserved cases;91 deterministic assertions/rejections passed,25 structure/provenance-only;21 mutation checks and29 skill validations passed. No Hub production promotion or semantic all29 acceptance |
 | C | Five remaining supplied-data kernels: DCF, sensitivity, OHLC analytics, macro vintages, monitor simulation | Deployed and verified: candidate5/5 and final custom-domain5/5 passed sample+meaningful edit, owner read, replay, immutable export, persisted feedback, saved deep links and skill browsing events. Final first10 regression also passed,15/15 enabled capabilities verified |
 | D | Fourteen remaining report/analysis capabilities: evidence-aware cloud model generation and independent review | Implemented candidate engine/queue/retention/forms, but real primary/verifier semantic and contract benchmark failed. Remain disabled; no0028 or backend/provider change. See FINAL_BENCHMARK |
-| E | Integrated routes/permissions/version registration, browser/cloud acceptance, review, deploy, Hub integration | Unified29 UI, exact19 history/access and per-skill privacy-minimized browsing telemetry implemented.0027 applied;35 exact new5 grants added to7 existing human members;0028 not applied. Research flag false. Model PR67 and Hub PR25 remain draft, not merged |
+| E | Integrated routes/permissions/version registration, browser/cloud acceptance, review, deploy, Hub integration | Unified29 UI, exact19 history/access and per-skill privacy-minimized browsing telemetry implemented.0027 applied;35 exact new5 grants added to7 existing human members;0028 not applied. Research flag false. Model PR67 merged and deployed; Hub PR25 remains draft |
 
-Active model worktree: finance-lab-worktree, branch codex/finance-lab-v2, base f99d37b.
+Active model worktree: finance-lab-worktree, branch codex/finance-research14-cloud, base merged PR67 at21a6fcc.
 Candidate Hub worktree: finance29-catalog-worktree, branch codex/finance29-v2, base 750cdda.
 osstack evidence: ../osstack-evidence/finance-lab-v2 (relative to the Model container directory, not this git repository).
 

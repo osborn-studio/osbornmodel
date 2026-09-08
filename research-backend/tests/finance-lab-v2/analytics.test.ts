@@ -9,6 +9,15 @@ function fact(id: string, metric: string, value: number | string, extra: Partial
     evidence: [{ sourceId: 'release', locator: 'p.1', sourceHash: 'a'.repeat(64), quote: String(value), start: 0, end: 1 }], provenanceCheck: 'exact-span-only', review: 'pending-ai-review', ...extra };
 }
 describe('task-specific deterministic evidence', () => {
+  it('reports current-group ambiguity before missing comparison periods independent of order',()=>{
+    for(const role of ['actual','forecast'] as const){
+      const inputs=[fact('a','revenue',120,{role}),fact('b','revenue',120,{role,comparisonPeriod:'FY2024'}),fact('p','revenue',100,{role:role==='actual'?'prior':'actual',period:'FY2024'})];
+      const metric=role==='actual'?'revenue_growth':'forecast_growth';
+      const get=(facts:Fact[])=>computeResearchAnalytics('research.initiating-coverage',facts).find(c=>c.metric===metric&&c.period==='FY2025');
+      expect(get(inputs)).toMatchObject({status:'unavailable',reason:'ambiguous-inputs',value:null});
+      expect(get([...inputs].reverse())).toEqual(get(inputs));
+    }
+  });
   it('defines exactly fourteen research methods with different analytical obligations', () => {
     expect(Object.keys(RESEARCH_METHODS)).toHaveLength(14);
     expect(new Set(Object.values(RESEARCH_METHODS).map(method => method.obligations.join('|'))).size).toBe(14);

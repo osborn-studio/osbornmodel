@@ -4,8 +4,8 @@ do $$
 declare
   skill text;
   model text;
-  release_digest text := 'sha256:bfb3f74c74f0505b67ed50314ddfd32f8bc26bf786be5d876b97bc1431ab2c89';
-  source_commit text := '388c7553a268695eac055dbfed8665c7520a51dc';
+  release_digest text := 'sha256:a6072fad75ce1cafebf7fee29844f55899adc402eee55343c8a5d7d8641c0e6c';
+  source_commit text := '602f41ef2f18b3bc2569c9ede8e69415e646634d';
 begin
   foreach skill in array array[
     'equity.stock-analysis','research.industry-onepager','research.company-deep-report',
@@ -49,7 +49,7 @@ begin
   meta:=new.runtime_manifest->'financeLabResearch'; artifact:=meta->'artifact';
   if jsonb_typeof(meta) is distinct from 'object'
     or meta->>'schema' is distinct from 'finance-lab-research-retention/v2'
-    or meta->>'releaseDigest' is distinct from 'sha256:bfb3f74c74f0505b67ed50314ddfd32f8bc26bf786be5d876b97bc1431ab2c89'
+    or meta->>'releaseDigest' is distinct from 'sha256:a6072fad75ce1cafebf7fee29844f55899adc402eee55343c8a5d7d8641c0e6c'
     or jsonb_typeof(artifact) is distinct from 'object'
     or artifact->>'schema' is distinct from 'finance-research-artifact/v2'
     or artifact->>'version' is distinct from '2.0.0-supplied-source'

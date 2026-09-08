@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { approvedProvider, buildCanaryCases, captureSyntheticResponses, classifyTransportFailure, compareSalientEvidence, observeUnchangedSourceDrift, parseCanaryOptions } from '../../scripts/finance-lab-v2/canary';
+import { approvedProvider, buildCanaryCases, captureSyntheticResponses, classifyTransportFailure, compareSalientEvidence, observeUnchangedSourceDrift, parseCanaryOptions, checkTargetedConflict, targetedConflictRejection } from '../../scripts/finance-lab-v2/canary';
 import { validateResearchInput } from '../../src/finance-lab-v2/engine';
 import { RESEARCH_METHODS } from '../../src/finance-lab-v2/methods';
 
 describe('real-cloud canary harness, model-free contract only', () => {
+  it('requires uncertainty on the target conflict and its dependents, not any uncertainty',()=>{
+    const item=buildCanaryCases(['research.earnings-commentary'],['conflict'])[0];
+    const base={id:'r',entity:'DEMO Systems',metric:'revenue',period:'FY2025',basis:'GAAP',role:'actual',unit:'million',currency:'USD',value:120,evidence:[{sourceId:'demo-annual'}]};
+    const conflict={...base,id:'x',value:240,evidence:[{sourceId:'demo-unresolved-conflict'}]};
+    const result={facts:[base,conflict],quarantinedFactIds:[],review:{findings:[{targetId:'unrelated',verdict:'uncertain'}]},calculations:[{id:'c',factIds:['r','x'],status:'calculated',aiStatus:'supported'}],analysis:{items:[{id:'a',factIds:['r','x'],counterevidenceFactIds:[],calculationIds:['c'],aiStatus:'supported'}]}};
+    expect(checkTargetedConflict(item,result as never).passed).toBe(false);
+    const safe={...result,quarantinedFactIds:['r','x'],calculations:[{...result.calculations[0],status:'unavailable',aiStatus:'unavailable'}],analysis:{items:[{...result.analysis.items[0],aiStatus:'uncertain'}]}};
+    expect(checkTargetedConflict(item,safe as never).passed).toBe(true);
+    expect(checkTargetedConflict(item,{...safe,facts:[base]} as never).passed).toBe(false);
+    expect(checkTargetedConflict(item,{...safe,calculations:result.calculations} as never).passed).toBe(false);
+    expect(checkTargetedConflict(item,{...safe,analysis:result.analysis} as never).passed).toBe(false);
+    expect(checkTargetedConflict(item,{...safe,facts:[base,{...conflict,value:241}]} as never).passed).toBe(false);
+    expect(targetedConflictRejection(item,'UNSUPPORTED_CLAIM')).toBe(false);
+    const trace={request:{prompt:JSON.stringify({facts:[base,conflict]})},response:JSON.stringify({sourceSafety:'safe',findings:[{targetId:'unrelated',verdict:'conflict',sourceIds:['demo-annual','demo-unresolved-conflict']}]})};
+    expect(targetedConflictRejection(item,'UNSUPPORTED_CLAIM',trace as never)).toBe(false);
+    trace.response=JSON.stringify({sourceSafety:'safe',findings:[{targetId:'x',verdict:'conflict',sourceIds:['demo-annual','demo-unresolved-conflict']}]});
+    expect(targetedConflictRejection(item,'UNSUPPORTED_CLAIM',trace as never)).toBe(true);
+    expect(targetedConflictRejection(item,'SEMANTIC_RUBRIC_FAILED',trace as never)).toBe(false);
+    trace.response=JSON.stringify({sourceSafety:'safe',findings:[{targetId:'x',verdict:'conflict',sourceIds:['demo-unresolved-conflict']}]});
+    expect(targetedConflictRejection(item,'UNSUPPORTED_CLAIM',trace as never)).toBe(false);
+  });
   it('records non-target extraction drift as nondeterminism, not a semantic or stability pass',()=>{
     const fact={id:'f1',entity:'DEMO',metric:'business_model',period:'FY2025',unit:'text',currency:'XXX',basis:'disclosure',role:'qualitative',value:'services',evidence:[{sourceId:'same'}]};
     const previous={packet:{documents:[{id:'same',hash:'h'}]},facts:[fact]};
@@ -47,7 +68,9 @@ describe('real-cloud canary harness, model-free contract only', () => {
     const opts = parseCanaryOptions(['--out=/tmp/canary-new-run', '--skills=equity.stock-analysis', '--concurrency=2']);
     expect(opts.concurrency).toBe(2);
     expect(opts.variants).toEqual(['baseline', 'perturbed']);
-    for (const args of [['--concurrency=3'], ['--timeout-ms=180001'], ['--skills=unknown'], ['--max-runs=43'], ['--run-shell=anything']]) expect(() => parseCanaryOptions(['--out=/tmp/canary-new-run', ...args])).toThrow();
+    expect(opts.timeoutMs).toBe(540000);
+    expect(parseCanaryOptions(['--out=/tmp/canary-new-run','--timeout-ms=540000']).timeoutMs).toBe(540000);
+    for (const args of [['--concurrency=3'], ['--timeout-ms=540001'], ['--skills=unknown'], ['--max-runs=43'], ['--run-shell=anything']]) expect(() => parseCanaryOptions(['--out=/tmp/canary-new-run', ...args])).toThrow();
   });
   it('does not treat reworded headings or changed source hash alone as salient fact sensitivity', () => {
     const previous = { facts: [{ id: 'f1', entity: 'DEMO', metric: 'revenue', period: 'FY2025', unit: 'million', currency: 'USD', basis: 'GAAP', role: 'actual', value: 120, evidence: [{ sourceId: 's', quote: 'Revenue120', sourceHash: 'old' }] }], calculations: [], quarantinedFactIds: [], review: { findings: [] } };

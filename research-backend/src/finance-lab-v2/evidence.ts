@@ -125,6 +125,7 @@ export function validateFacts(value: unknown, packet: RetainedPacket): Fact[] {
     const currency = text(item.currency, 'fact.currency', 3);
     if (!/^[A-Z]{3}$/.test(currency)) fail('INVALID_CURRENCY', 'Facts require explicit currency (XXX for nonmonetary)');
     const role = enumeration(item.role, FACT_ROLES, 'fact.role');
+    if (item.comparisonPeriod !== undefined && role !== 'actual' && role !== 'forecast') fail('INVALID_COMPARISON_ROLE', 'Only actual or forecast facts may declare a comparison period');
     const period = text(item.period, 'fact.period', 80);
     if (role === 'event' && date(period, 'event.period') > packet.asOf) fail('AFTER_CUTOFF', 'Confirmed event date exceeds the research cutoff');
     return {
@@ -146,5 +147,18 @@ export function validateFacts(value: unknown, packet: RetainedPacket): Fact[] {
     };
   });
   unique(facts.map(fact => fact.id), 'facts');
+  const assertions = new Map<string, string | null>();
+  for (const fact of facts) {
+    const identity = [fact.entity,fact.metric,fact.period,fact.unit,fact.currency,fact.basis,fact.role,fact.value];
+    for (const sourceId of new Set(fact.evidence.map(e=>e.sourceId))) {
+      const key = hashValue([sourceId,...identity]);
+      const comparison = fact.comparisonPeriod ?? null;
+      if (assertions.has(key)) {
+        if (assertions.get(key) !== comparison) fail('CONFLICTING_COMPARISON_PERIOD', 'Duplicate source assertions have conflicting comparison-period annotations');
+        fail('DUPLICATE_ASSERTION', 'The same source assertion was extracted more than once');
+      }
+      assertions.set(key,comparison);
+    }
+  }
   return facts;
 }

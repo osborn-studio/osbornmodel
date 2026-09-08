@@ -4,15 +4,15 @@
   "files": [
     {
       "path": "finance-lab-v2/analytics.ts",
-      "sha256": "07d39548f423386f5a07143786d77eb01b974f728159222797ff14df036e60dd"
+      "sha256": "c6ad84382aea67edd4696c805fba2313249528a68bbbacfcc74eb0ac9aa915a8"
     },
     {
       "path": "finance-lab-v2/engine.ts",
-      "sha256": "e4629b57de0bd5da5f0dd2496c9a0c069250361082c384517f5a177b0004d506"
+      "sha256": "1686c390cdf9eefac07daf1f043e7efee1fe978ac8a19ddccd816eee189241f0"
     },
     {
       "path": "finance-lab-v2/evidence.ts",
-      "sha256": "e272ff4e15f8c2c474e508eda3ce0f28427cf452c9af04e6c51fd8ab2a660e15"
+      "sha256": "c6a56a02c44d6867cacb06f59dd09817feedff967e8df0b8116edd3399dbbd4c"
     },
     {
       "path": "finance-lab-v2/methods.ts",
@@ -39,5 +39,5 @@
       "sha256": "a352efca30ce8a0184d60464ed773d1f8b8fb26bbe725d94e46c9386d431aa4e"
     }
   ],
-  "digest": "sha256:01af0fbfc5278f7fc2b6bf195a2d221c0425fc622445300a9fc299db28ab01a6"
+  "digest": "sha256:fc4c988db54cdc78365e2fe29707e5d8fe92f19d3d3f18b4ff95a1389161f293"
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Db } from "../src/db";
 import { runJob } from "../src/pipeline/run";
 import { MockLlm } from "../src/providers/mock";
@@ -8,6 +8,14 @@ function deps(db: Db) {
 }
 
 describe("runJob 多任务", () => {
+  it('ordinary tasks ignore the separately enabled finance provider pair', async () => {
+    const db = new Db(':memory:');
+    const job = db.createResearchJob('ma-scan', '并购 · 锂电', JSON.stringify({ keyword: '锂电' }));
+    const financeProvider = { name: 'finance-must-not-run', generate: vi.fn(async () => { throw Error('Wrong provider route'); }) };
+    await runJob(job.id, { ...deps(db), financeResearch: { primary: financeProvider, verifier: financeProvider } });
+    expect(db.getJob(job.id)?.status).toBe('done');
+    expect(financeProvider.generate).not.toHaveBeenCalled();
+  });
   it("investor-tracking 跑到 done，units=对象数", async () => {
     const db = new Db(":memory:");
     const job = db.createResearchJob("investor-tracking", "投资人动向 · 2", JSON.stringify({ names: ["红杉", "高瓴"], period: "近一个月" }));

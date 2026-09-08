@@ -8,7 +8,7 @@ The output directory must have an existing parent and must not itself exist. Fil
 node --import tsx scripts/finance-lab-v2/canary.ts --out=/var/lib/osbornmodel/finance14-canary-unique --concurrency=2
 ```
 
-Default: all fourteen skills × frozen baseline + meaningful perturbation = 28 runs, at most 84 provider calls / 672,000 requested output tokens. Each run has a 180-second deadline; the whole command has a 90-minute deadline. Concurrency defaults to one, maximum two. These are conservative caps, not estimates of actual cost. Existing legacy transports may consume their outstanding request budget after caller cancellation.
+Default: all fourteen skills × frozen baseline + meaningful perturbation = 28 runs, at most 84 provider calls / 672,000 requested output tokens. Each run has a 540-second deadline; the whole command has a 90-minute deadline. Concurrency defaults to one, maximum two. These are requested-answer caps, not billable-token or cost limits: thinking-enabled transports may add reasoning tokens. Existing legacy transports may consume their outstanding request budget after caller cancellation. This historical CLI does not enforce the owner's cumulative CNY100 authorization and must not be used as an unmetered replacement for the separately metered cloud experiment.
 
 Use `--skills=equity.stock-analysis,research.earnings-commentary` for a small authorized canary. `--cases=all` adds unresolved-source-conflict cases: 42 runs maximum, 126 calls / 1,008,000 requested output tokens. `--cases=conflict` runs only negative fixtures. A requested perturbation always requires a baseline in the same invocation. `--max-runs=N`, `--timeout-ms=N` and `--total-timeout-ms=N` can lower budgets, never exceed the hard limits. No automatic retries.
 
@@ -26,6 +26,8 @@ All receipts state `NEEDS_HUMAN_REVIEW` for semantic verdict. The harness does n
 
 Accepted engine results also retain the three original response strings and hashes in `modelTrace`. The adapter only resolves registered exact source spans and removes one complete outer JSON code fence, with a visible warning. It does not repair quotations, invent missing facts, move prose into evidence-gap fields, rewrite semantics, or accept repeated obligations. Retained-result validation reconstructs each stage from those raw responses.
 # Existing DashScope verifier
+
+The follow-up candidate has a separate, disabled-by-default financial model pair; see [ADR-001](../../../docs/decisions/ADR-001-finance-only-cloud-model-pair.md). This legacy CLI still tests its explicitly injected legacy providers. Do not mistake its results for tests of the new production adapter or an enabled financial configuration.
 
 The canary permits the exact configured Beijing OpenAI-compatible endpoint `https://dashscope.aliyuncs.com/compatible-mode/v1` for the existing Qwen verifier. This endpoint is documented in [Alibaba Cloud Model Studio](https://www.alibabacloud.com/help/tc/model-studio/model-calling-in-sub-workspace). No wildcard hosts, alternate paths, new account, or provider reconfiguration are permitted by this guard.
 

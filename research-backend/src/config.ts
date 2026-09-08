@@ -8,6 +8,13 @@ export interface ProviderConfig {
   model: string;
 }
 
+export interface FinanceResearchConfig {
+  pair: 'qwen38-deepseek4' | 'deepseek4-qwen38';
+  /** Runtime-only credentials reused from explicitly matched official provider configuration. */
+  qwenApiKey: string;
+  deepseekApiKey: string;
+}
+
 export interface SearchConfig {
   provider: string;
   apiKey: string;          // legacy (tavily)
@@ -46,6 +53,8 @@ export interface Config {
   jobReconcileMaxAdopt: number;
   primary: ProviderConfig;
   verifier: ProviderConfig;
+  /** Absent means disabled. Never falls back to the legacy provider pair. */
+  financeResearch?: FinanceResearchConfig;
   search: SearchConfig;
 }
 
@@ -125,6 +134,20 @@ export function loadConfig(env: Env = process.env): Config {
       anysearchKey: env.ANYSEARCH_API_KEY ?? "",
     },
   };
+
+  if (env.FINANCE_RESEARCH_MODEL_PAIR !== undefined) {
+    const pair = env.FINANCE_RESEARCH_MODEL_PAIR;
+    const deepseekBase = cfg.primary.baseUrl?.replace(/\/$/, '');
+    const qwenBase = cfg.verifier.baseUrl?.replace(/\/$/, '');
+    if ((pair !== 'qwen38-deepseek4' && pair !== 'deepseek4-qwen38') ||
+      cfg.primary.provider !== 'openai-compat' || cfg.verifier.provider !== 'openai-compat' ||
+      !deepseekBase || !['https://api.deepseek.com', 'https://api.deepseek.com/v1'].includes(deepseekBase) ||
+      qwenBase !== 'https://dashscope.aliyuncs.com/compatible-mode/v1' ||
+      !cfg.primary.apiKey.trim() || !cfg.verifier.apiKey.trim()) {
+      throw new Error('FINANCE_RESEARCH_CONFIGURATION_INVALID');
+    }
+    cfg.financeResearch = { pair, qwenApiKey: cfg.verifier.apiKey, deepseekApiKey: cfg.primary.apiKey };
+  }
 
   for (const [name, p] of [["PRIMARY", cfg.primary], ["VERIFIER", cfg.verifier]] as const) {
     if (p.provider !== "mock" && !p.apiKey) throw new Error(`${name}_PROVIDER=${p.provider} 需要 ${name}_API_KEY`);

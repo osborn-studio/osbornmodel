@@ -11,6 +11,20 @@ const fact = {
 };
 
 describe('supplied-source provenance contract', () => {
+  it('rejects duplicate same-source assertions and contradictory comparison annotations without choosing one',()=>{
+    const input=validatePacket(packet);
+    expect(()=>validateFacts([fact,{...fact,id:'copy'}],input)).toThrowError(expect.objectContaining({code:'DUPLICATE_ASSERTION'}));
+    for(const facts of [[fact,{...fact,id:'copy',comparisonPeriod:'FY2024'}],[{...fact,comparisonPeriod:'FY2023'},{...fact,id:'copy',comparisonPeriod:'FY2024'}]]){
+      for(const ordered of [facts,[...facts].reverse()])expect(()=>validateFacts(ordered,input)).toThrowError(expect.objectContaining({code:'CONFLICTING_COMPARISON_PERIOD'}));
+    }
+    expect(validateFacts([fact,{...fact,id:'conflict',value:240}],input)).toHaveLength(2);
+    const other={...packet.documents[0],id:'other',locator:'other'};
+    expect(validateFacts([fact,{...fact,id:'corroboration',evidence:[{...fact.evidence[0],sourceId:'other',locator:'other'}]}],validatePacket({...packet,documents:[...packet.documents,other]}))).toHaveLength(2);
+  });
+  it('only permits comparisonPeriod on actual or forecast facts',()=>{
+    for(const role of ['prior','consensus','guidance','policy','event','exposure','qualitative'])expect(()=>validateFacts([{...fact,role,period:'2026-02-01',comparisonPeriod:'FY2024'}],validatePacket(packet))).toThrowError(expect.objectContaining({code:'INVALID_COMPARISON_ROLE'}));
+    for(const role of ['actual','forecast'])expect(validateFacts([{...fact,role,comparisonPeriod:'FY2024'}],validatePacket(packet))[0].comparisonPeriod).toBe('FY2024');
+  });
   it('retains exact text, source hashes and quoted span offsets without claiming semantic proof', () => {
     const input = validatePacket(packet);
     const [output] = validateFacts([fact], input);
