@@ -65,8 +65,21 @@ export function useLabSession(
     s.failedInitialRunId !== initialRunId
   );
   useEffect(() => {
-    if (allowed && !initialLoading) cache?.set("finance:" + id, s.editor);
-  }, [cache, id, allowed, initialLoading, s.editor]);
+    if (
+      allowed &&
+      !initialLoading &&
+      !(initialRunId && s.failedInitialRunId === initialRunId)
+    )
+      cache?.set("finance:" + id, s.editor);
+  }, [
+    cache,
+    id,
+    allowed,
+    initialLoading,
+    initialRunId,
+    s.failedInitialRunId,
+    s.editor,
+  ]);
   const active = useRef(id);
   active.current = id;
   const operation = useRef<AbortController | null>(null),

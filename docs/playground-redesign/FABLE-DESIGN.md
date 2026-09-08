@@ -20,3 +20,7 @@ The bespoke application paths remain canonical to preserve their published model
 Standard earnings interpretation and earnings quality use different input and retention contracts. They share navigation, but their samples, results and storage claims are not merged. The quality mode keeps its exact released calculation kernel and independent reference fixtures.
 
 Drafts are retained only in the authenticated frame's React memory across SPA navigation. No new database, localStorage, cookie, or provider is introduced. Refreshing or closing the document still warns about unsaved input. Opening a saved-run URL always reads that run from the server instead of restoring an unrelated draft.
+
+## Final review follow-up
+
+A second targeted Fable 5.1 code review confirmed authorization parity and latest-operation retry handling. Its search-input concern was addressed with urgent local text state; URL synchronization ignores stale transition renders by checking the current browser URL. Filters no longer depend on URLSearchParams.size. Failed saved-run reads also leave an existing tab draft intact.

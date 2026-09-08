@@ -1,25 +1,38 @@
 "use client";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CATEGORIES } from "@/lib/experience/catalog";
 import type { SkillCard } from "@/lib/experience/availability";
 
 export default function SkillDirectory({ skills }: { skills: SkillCard[] }) {
   const params = useSearchParams();
-  const query = (params.get("q") ?? "").slice(0, 200),
+  const urlQuery = (params.get("q") ?? "").slice(0, 200),
     category = CATEGORIES.some((c) => c.id === params.get("category"))
       ? params.get("category")!
       : "",
     readyOnly = params.get("ready") === "1";
+  const [query, setQuery] = useState(urlQuery);
+  useEffect(() => {
+    // Next publishes native history changes in a transition. An older URL render
+    // must never overwrite a newer urgent input value (including IME composition).
+    const currentQuery = (
+      new URLSearchParams(window.location.search).get("q") ?? ""
+    ).slice(0, 200);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reconcile external browser navigation, while rejecting stale transition renders.
+    if (urlQuery === currentQuery) setQuery(urlQuery);
+  }, [urlQuery]);
   function filter(next: { category?: string; ready?: boolean; q?: string }) {
     const cat = next.category ?? category,
       ready = next.ready ?? readyOnly,
       q = next.q ?? query;
+    setQuery(q);
     const search = new URLSearchParams();
     if (cat) search.set("category", cat);
     if (ready) search.set("ready", "1");
     if (q) search.set("q", q);
-    window.history.replaceState(null, "", search.size ? `/?${search}` : "/");
+    const encoded = search.toString();
+    window.history.replaceState(null, "", encoded ? `/?${encoded}` : "/");
   }
   const matching = skills.filter(
     (s) =>

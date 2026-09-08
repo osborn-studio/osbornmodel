@@ -133,3 +133,10 @@ it('a failed deep-link read does not hijack a later run retry',async()=>{
  await act(async()=>button('重试').click());expect(host.textContent).toContain('saved-a');expect(postCount).toBe(2);
  expect(fetcher.mock.calls.filter(([url])=>url.includes('?runId=')).length).toBe(reads);
 });
+
+it('a missing saved-run deep link leaves the earlier tab draft intact',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.includes('?runId=')?Response.json({error:'missing'},{status:404}):Response.json({runs:[]})));
+ await mount();const show=async(initialRunId?:string)=>act(async()=>root.render(<DraftMemoryProvider><FinanceLab key={initialRunId??'draft'} initialSkill="equity.trading-comps" initialRunId={initialRunId} allowedSkills={['equity.trading-comps']} enabledSkills={['equity.trading-comps']}/></DraftMemoryProvider>));
+ await show();await inputValue('peers.0.share_price','17');await show('missing');expect(host.querySelector('[role=alert]')).not.toBeNull();await show();
+ expect((host.querySelector('[data-path="peers.0.share_price"]') as HTMLInputElement).value).toBe('17');
+});

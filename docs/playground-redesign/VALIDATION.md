@@ -2,7 +2,7 @@
 
 Validated with Node 22.23.1, matching CI.
 
-- Full Vitest regression: 234 files, 2,593 tests passed. Three opt-in tests skipped by default; both browser editor suites are run separately. The unrelated Buffett cloud database integration test remains opt-in.
+- Full Vitest regression: 234 files, 2,594 tests passed. Three opt-in tests skipped by default; both browser editor suites are run separately. The unrelated Buffett cloud database integration test remains opt-in.
 - Next.js production build passed; ESLint completed with zero errors and existing repository warnings.
 - Secret scan and git whitespace checks passed.
 - Real Chromium earnings-quality component: independent Apple/synthetic expected results, edited facts, empty and invalid inputs, service error, export, keyboard focus, and four viewport widths.
