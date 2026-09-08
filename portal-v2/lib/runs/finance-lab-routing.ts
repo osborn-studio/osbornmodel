@@ -13,6 +13,6 @@ export const financeLabRunModel = (run: { modelId: string; skillId?: string | nu
 export function financeLabRunLink(run: { id: string; modelId: string }): string | null {
   const model = financeLabModel(run.modelId);
   if (!model || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(run.id)) return null;
-  return `/finance/lab?skill=${encodeURIComponent(model.skillId)}&runId=${encodeURIComponent(run.id)}`;
+  return `/playground/${encodeURIComponent(model.skillId)}?runId=${encodeURIComponent(run.id)}`;
 }
-export const financeLabActionLabel = (kind: 'research' | 'calculation') => kind === 'research' ? '在实验室查看报告 / 重新分析（非确定性重放）' : '在实验室查看计算 / 确定性重放';
+export const financeLabActionLabel = (kind: 'research' | 'calculation') => kind === 'research' ? '在工作区查看报告 / 重新分析（非确定性重放）' : '在工作区查看计算 / 确定性重放';

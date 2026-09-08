@@ -19,7 +19,7 @@ it.each(EXTENDED_SKILLS)('$id requires its canonical skill grant, never another 
   expect(resolveModelAccess([{ resourceKind: 'skill', resourceId: 'unknown.skill', effect: 'allow' }], subject, model.id)).toBe(false);
   expect(resolveModelAccess([{ resourceKind: 'skill', resourceId: skill.id, effect: 'allow' }, { resourceKind: 'skill', resourceId: skill.id, effect: 'deny' }], subject, model.id)).toBe(false);
   const runId = '11111111-1111-4111-8111-111111111111';
-  expect(financeLabRunLink({ id: runId, modelId: model.id })).toBe(`/finance/lab?skill=${encodeURIComponent(skill.id)}&runId=${runId}`);
+  expect(financeLabRunLink({ id: runId, modelId: model.id })).toBe(`/playground/${encodeURIComponent(skill.id)}?runId=${runId}`);
   const route = `/api/finance/lab/${skill.kind === 'research' ? 'research' : 'calculations'}`;
   expect(classifyFeatureRequest('POST', route, new URLSearchParams({ skillId: skill.id, private: 'must-not-log' }))).toEqual({ event_kind: 'feature_request', route, http_method: 'POST', resource_type: 'skill', resource_id: skill.id });
 });

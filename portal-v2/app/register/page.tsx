@@ -19,15 +19,15 @@ export default function RegisterPage() {
     else { setErr(CODE_MESSAGES[body.code as string] ?? body.error ?? "注册失败"); }
   }
   return (
-    <AuthShell title="注册" subtitle="首批用户登录后自动激活；名额用完后注册需管理员审批。">
+    <AuthShell title="注册" subtitle="创建登录账户。注册后可按账户的开通状态进入工作区。">
       <form onSubmit={submit} className="grid gap-4">
         <label className="grid gap-2">
           <span style={{ fontSize: 11.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--panel-muted)" }}>邮箱</span>
-          <input className="lux-input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+          <input className="lux-input" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
         </label>
         <label className="grid gap-2">
           <span style={{ fontSize: 11.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--panel-muted)" }}>密码</span>
-          <input className="lux-input" placeholder="留空＝默认密码 12345678" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+          <input className="lux-input" placeholder="设置登录密码（至少 6 位）" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={6} />
         </label>
         <button className="lux-btn mt-1" type="submit">创建账号</button>
         <div aria-live="polite" style={{ color: "#8fd6ab", minHeight: 18, fontSize: 13 }}>{msg}</div>

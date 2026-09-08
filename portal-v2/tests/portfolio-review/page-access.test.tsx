@@ -4,8 +4,8 @@ const auth = vi.hoisted(() => ({ currentUser: vi.fn(), fetchAccessContext: vi.fn
 vi.mock("@/lib/auth-server", () => auth);
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => ({}) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); } }));
-import Page from "@/app/finance/lab/page";
-const render = async () => renderToStaticMarkup(await Page({searchParams:Promise.resolve({})}));
+import Page from "@/app/playground/[skillId]/page";
+const render = async (skillId="equity.transaction-comps") => renderToStaticMarkup(await Page({params:Promise.resolve({skillId}),searchParams:Promise.resolve({})}));
 beforeEach(() => {
   for (const flag of ["FINANCE_TRANSACTION_COMPS_ENABLED", "FINANCE_PORTFOLIO_DIAGNOSIS_ENABLED", "FINANCE_INVESTMENT_REVIEW_ENABLED", "RUN_PERSISTENCE_ENABLED", "RUN_HISTORY_ENABLED", "RUN_REPLAY_ENABLED", "FINANCE_TRIAL_EVENTS_ENABLED"]) vi.stubEnv(flag, "true");
   auth.currentUser.mockResolvedValue({ id: "member-a", role: "member", status: "active", tier: "free" });
@@ -20,10 +20,10 @@ it("per-skill page grants are independent, explicit deny wins and flags match ca
   for (const [i,id] of ids.entries()) {
     const grant={resourceKind:'skill',resourceId:id,effect:'allow'};
     auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});
-    const html=await render();expect(html).toContain('2 / 云端运行');expect(html).toContain('运行固定样例');
-    for(const other of ids.filter(s=>s!==id))expect(html).toContain('data-skill="'+other+'"');
-    auth.fetchAccessContext.mockResolvedValue({grants:[grant,{...grant,effect:'deny'}],memberships:[]});expect(await render()).not.toContain('2 / 云端运行');
-    auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});vi.stubEnv(flags[i],'false');expect(await render()).not.toContain('2 / 云端运行');vi.stubEnv(flags[i],'true');
+    const html=await render(id);expect(html).toContain('2 / 云端运行');expect(html).toContain('运行固定样例');
+    for(const other of ids.filter(s=>s!==id))expect(await render(other)).not.toContain('运行固定样例');
+    auth.fetchAccessContext.mockResolvedValue({grants:[grant,{...grant,effect:'deny'}],memberships:[]});expect(await render(id)).not.toContain('2 / 云端运行');
+    auth.fetchAccessContext.mockResolvedValue({grants:[grant],memberships:[]});vi.stubEnv(flags[i],'false');expect(await render(id)).not.toContain('2 / 云端运行');vi.stubEnv(flags[i],'true');
   }
   auth.currentUser.mockResolvedValue(null);await expect(render()).rejects.toThrow('redirect:/login');
 });

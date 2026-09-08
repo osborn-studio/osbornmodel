@@ -33,44 +33,13 @@ export function PlaygroundShell({
 }: PlaygroundShellProps) {
   return (
     <div>
-      <header
-        className="mb-5 rounded-2xl bg-white p-5"
-        style={{ border: "1px solid var(--border)" }}
-        aria-label={`${title} 运行元数据`}
-      >
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="num mb-1 text-[10px] font-semibold tracking-[.14em]" style={{ color: "var(--gold)" }}>
-              {skillId}
-            </p>
-            <h1 className="font-display text-2xl font-semibold">{title}</h1>
-          </div>
-          <dl className="flex flex-wrap items-end gap-x-6 gap-y-2 text-[11px]" aria-label="版本元组">
-            <div><dt className="mb-0.5" style={{ color: "var(--soft)" }}>Skill 版本</dt><dd className="num font-semibold">{version.skillVersion}</dd></div>
-            <div><dt className="mb-0.5" style={{ color: "var(--soft)" }}>引擎版本</dt><dd className="num font-semibold">{version.engineVersion}</dd></div>
-            {version.sourceModelVersion ? (
-              <div><dt className="mb-0.5" style={{ color: "var(--soft)" }}>源模型</dt><dd className="num font-semibold">{version.sourceModelVersion}</dd></div>
-            ) : null}
-            <div>
-              <dt className="mb-0.5" style={{ color: "var(--soft)" }}>运行状态</dt>
-              <dd>
-                <span
-                  role="status"
-                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                  style={{
-                    color: runStatus === "failed" ? "var(--negative)" : "var(--positive)",
-                    border: `1px solid var(--border)`,
-                  }}
-                >
-                  {RUN_STATUS_TEXT[runStatus]}
-                </span>
-              </dd>
-            </div>
-          </dl>
-        </div>
+      <header className="mb-6 border-b border-[var(--border)] pb-5" aria-label={`${title} 运行元数据`}>
+        <p className="experience-kicker">SKILL WORKSPACE</p>
+        <div className="flex flex-wrap items-center justify-between gap-4"><h1 className="text-[26px] font-medium">{title}</h1><span role="status" className="text-[12px]" style={{color:runStatus==='failed'?'var(--negative)':'var(--primary)'}}>{RUN_STATUS_TEXT[runStatus]}</span></div>
+        <details className="mt-4 text-[11px] text-[var(--muted)]"><summary>能力与计算版本 +</summary><p className="num my-3">{skillId}</p><dl className="flex flex-wrap gap-x-6 gap-y-2" aria-label="版本元组"><div><dt>Skill 版本</dt><dd>{version.skillVersion}</dd></div><div><dt>引擎版本</dt><dd>{version.engineVersion}</dd></div>{version.sourceModelVersion&&<div><dt>源模型</dt><dd>{version.sourceModelVersion}</dd></div>}</dl></details>
       </header>
       <div className={sidePanel ? "grid items-start gap-5 lg:grid-cols-[1fr_320px]" : undefined}>
-        <main className="min-w-0">{children}</main>
+        <section className="min-w-0" aria-label="输入与结果">{children}</section>
         {sidePanel ? <aside className="min-w-0">{sidePanel}</aside> : null}
       </div>
       <p className="mt-5 text-center text-[11px]" style={{ color: "var(--soft)" }}>

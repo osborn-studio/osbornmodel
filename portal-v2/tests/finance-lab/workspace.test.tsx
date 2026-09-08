@@ -8,7 +8,7 @@ import { LAB_SKILLS } from '@/lib/finance-lab/catalog';
 import { sampleInput as onepagerSample } from '@/lib/finance-kernels/company-onepager';
 import { adaptOnePager, demoCurrent, calculate as updateOutput } from '@/lib/finance-kernels/company-update';
 let root: Root; let host: HTMLDivElement;
-afterEach(async () => { if (root) await act(async () => root.unmount()); host?.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { if (root) await act(async () => root.unmount()); host?.remove(); if(vi.isFakeTimers()){vi.runOnlyPendingTimers();vi.useRealTimers();} vi.unstubAllGlobals(); });
 async function mount(initialSkill = 'equity.trading-comps', allowedSkills = ['equity.trading-comps','research.company-onepager']) {
   (globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT = true;
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host);
@@ -46,17 +46,17 @@ it('503 retries preserve idempotency key; 422/429 are actionable and recoverable
   const bodies = fetcher.mock.calls.filter(financePost).map(c => JSON.parse(String(c[1]?.body)));
   expect(new Set(bodies.map(b => b.idempotencyKey)).size).toBe(1);
 });
-it('an exact unavailable deep link cannot run or fetch; all 29 remain discoverable', async () => {
+it('an unavailable workspace cannot run or fetch and has no nested discovery navigation', async () => {
   const fetcher = vi.fn(); vi.stubGlobal('fetch', fetcher);
   await mount('research.industry-onepager', []);
   expect(host.textContent).toContain('此技能尚未开放给当前账号'); expect(button('运行固定样例')).toBeUndefined(); expect(fetcher).not.toHaveBeenCalled();
-  expect(host.querySelectorAll('nav[aria-label="金融技能"] button')).toHaveLength(29);
+  expect(host.querySelector('nav[aria-label="金融技能"]')).toBeNull();
 });
 it('ignores late run response after switching skill and isolates results', async () => {
   let resolve!: (r: Response) => void;
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => url==='/api/activity'?Promise.resolve(new Response(null,{status:204})):init?.method === 'POST' ? new Promise<Response>(r => { resolve = r; }) : Promise.resolve(Response.json({ runs: [] }))));
   await mount(); await act(async () => button('运行固定样例').click());
-  await act(async () => (host.querySelector('button[data-skill="research.company-onepager"]') as HTMLButtonElement).click());
+  await act(async () => root.render(<StrictMode><FinanceLab key="research.company-onepager" initialSkill="research.company-onepager" allowedSkills={['research.company-onepager']} enabledSkills={['research.company-onepager']}/></StrictMode>));
   await act(async () => resolve(Response.json(saved)));
   expect(host.textContent).not.toContain('saved-a'); expect(host.querySelectorAll('h1')).toHaveLength(1);
 });
@@ -90,6 +90,7 @@ it('company update explicitly initializes sample then reruns against the same re
  expect(body.input.baselineRunId).toBe(baselineId);expect(body.input.current.metrics[0].observation.value).toBe(140);expect(body).not.toHaveProperty('mode');expect(body.input).not.toHaveProperty('baseline');
 });
 it('history read, export and replay always use a saved run despite draft changes',async()=>{
+ vi.useFakeTimers({toFake:['setTimeout']});
  const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
   if(init?.method==='POST'&&JSON.parse(String(init.body)).action==='export')return new Response('a,b');
   return Response.json(url.includes('?runId=')||init?.method==='POST'?saved:{runs:[{id:'saved-a',createdAt:'2026-09-01'}]});
@@ -106,4 +107,29 @@ it('history read, export and replay always use a saved run despite draft changes
  expect(posts[1]).toMatchObject({action:'replay',runId:'saved-a'});expect(posts[1]).not.toHaveProperty('input');
  expect((host.querySelector('[data-path="peers.0.share_price"]') as HTMLInputElement).value).toBe('99');
  expect(click).toHaveBeenCalledOnce();click.mockRestore();
+});
+
+import {DraftMemoryProvider} from '@/components/experience/DraftMemory';
+it('shared frame retains edited inputs across route remounts without retaining an in-flight state',async()=>{
+ const fetcher=vi.fn<(url:string,init?:RequestInit)=>Promise<Response>>(async()=>Response.json({runs:[]}));vi.stubGlobal('fetch',fetcher);
+ await mount();
+ const show=async(id:string)=>act(async()=>root.render(<DraftMemoryProvider><FinanceLab key={id} initialSkill={id} allowedSkills={[id]} enabledSkills={[id]}/></DraftMemoryProvider>));
+ await show('equity.trading-comps');await inputValue('peers.0.share_price','17');await show('research.company-onepager');await show('equity.trading-comps');
+ expect((host.querySelector('[data-path="peers.0.share_price"]') as HTMLInputElement).value).toBe('17');expect(button('运行当前输入').disabled).toBe(false);expect(fetcher.mock.calls.filter(financePost)).toHaveLength(0);
+});
+
+it('a failed deep-link read does not hijack a later run retry',async()=>{
+ let postCount=0;
+ const fetcher=vi.fn(async(url:string,init?:RequestInit)=>{
+  if(url==='/api/activity')return new Response(null,{status:204});
+  if(url.includes('?runId='))return Response.json({error:'missing run'},{status:404});
+  if(init?.method==='POST')return ++postCount===1?Response.json({error:'temporary'},{status:503}):Response.json(saved);
+  return Response.json({runs:[]});
+ });vi.stubGlobal('fetch',fetcher);await mount();
+ await act(async()=>root.render(<FinanceLab key="deep" initialSkill="equity.trading-comps" initialRunId="missing" allowedSkills={['equity.trading-comps']} enabledSkills={['equity.trading-comps']}/>));
+ expect(host.querySelector('[role=alert]')).not.toBeNull();
+ await act(async()=>button('运行固定样例').click());expect(host.textContent).toContain('服务暂不可用');
+ const reads=fetcher.mock.calls.filter(([url])=>url.includes('?runId=')).length;
+ await act(async()=>button('重试').click());expect(host.textContent).toContain('saved-a');expect(postCount).toBe(2);
+ expect(fetcher.mock.calls.filter(([url])=>url.includes('?runId=')).length).toBe(reads);
 });

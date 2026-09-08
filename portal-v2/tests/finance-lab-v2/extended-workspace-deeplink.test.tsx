@@ -33,10 +33,8 @@ it('loads a saved run with GET only; StrictMode abort and a late response cannot
   const field = host.querySelector('[data-path="wacc"]') as HTMLInputElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '0.2'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   const readCount = reads.length;
-  await act(async () => (host.querySelector('[data-skill="research.company-onepager"]') as HTMLButtonElement).click());
-  expect(new URLSearchParams(window.location.search).has('runId')).toBe(false);
-  for (const read of reads.slice(0, -1)) await act(async () => read.finish(Response.json(saved)));
-  await act(async () => (host.querySelector(`[data-skill="${skillId}"]`) as HTMLButtonElement).click());
+  // A late StrictMode read must not overwrite a user's edit in this workspace.
+  for (const read of reads.slice(0,-1)) await act(async()=>read.finish(Response.json(saved)));
   expect((host.querySelector('[data-path="wacc"]') as HTMLInputElement).value).toBe('0.2');
   expect(reads).toHaveLength(readCount); expect(host.textContent).toContain(runId);
   expect(fetcher.mock.calls.some(financePost)).toBe(false);

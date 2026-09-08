@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FINANCE_CAPABILITIES, financeCapabilityRoute } from '@/lib/playground/finance-registry';
+import { FINANCE_CAPABILITIES } from '@/lib/playground/finance-registry';
 import { FINANCE_MODELS } from '@/lib/runs/finance-integrity';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -10,7 +10,8 @@ const auth = vi.hoisted(() => ({currentUser:vi.fn(),fetchAccessContext:vi.fn(),i
 vi.mock('@/lib/auth-server', () => auth);
 vi.mock('@/lib/supabase/server', () => ({supabaseServer:async()=>({})}));
 vi.mock('next/navigation', () => ({redirect:(path:string)=>{throw new Error('redirect:'+path);}}));
-import Finance from '@/app/finance/lab/page';
+import Finance from '@/app/playground/[skillId]/page';
+import {skillDestination} from '@/lib/experience/catalog';
 beforeEach(() => {
  for (const f of [...skills.map(s=>s[1]),...commonFlags]) vi.stubEnv(f,'true');
  auth.currentUser.mockResolvedValue({id:'member-a',role:null,status:'active',tier:'free'});
@@ -20,16 +21,16 @@ beforeEach(() => {
 afterEach(()=>vi.unstubAllEnvs());
 it('all ten catalog links reach one selected Lab workspace with no duplicate anchors',async()=>{
  for (const capability of FINANCE_CAPABILITIES) {
-  const route=financeCapabilityRoute(capability.skillId)!;
+  const route=skillDestination(capability.skillId)!;
   const url=new URL(route,'https://example.test');
-  expect(url.pathname).toBe('/finance/lab');
+  expect(url.pathname).toBe('/playground/'+capability.skillId);
   const page=document.createElement('div');
-  page.innerHTML=renderToStaticMarkup(await Finance({searchParams:Promise.resolve({skill:url.searchParams.get('skill')!})}));
+  page.innerHTML=renderToStaticMarkup(await Finance({params:Promise.resolve({skillId:capability.skillId}),searchParams:Promise.resolve({})}));
   expect(page.querySelectorAll('h1')).toHaveLength(1);
   expect(page.querySelector('h1')?.textContent).toBe(capability.title);
-  expect(page.querySelector(`button[data-skill="${capability.skillId}"]`)?.getAttribute('aria-current')).toBe('page');
+  expect(page.querySelector('nav[aria-label="金融技能"]')).toBeNull();
   expect(page.querySelector('main textarea,main input,main button')).not.toBeNull();
-  expect(page.textContent).toContain('人工核查');
+  expect(page.textContent).toContain('准备输入');
   const ids=[...page.querySelectorAll('[id]')].map(e=>e.id);
   expect(new Set(ids).size).toBe(ids.length);
   const endpoint=capability.skillId==='finance.three-statement-forecast'?'three-statement':capability.skillId.split('.')[1];

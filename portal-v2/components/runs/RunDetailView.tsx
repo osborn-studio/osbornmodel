@@ -61,7 +61,7 @@ export function RunDetailView({ runId, admin, replayEnabled, eventsEnabled = fal
   }
 
   if (error && !run) return <p role="alert" className="rounded-lg border border-[#f0c8cd] bg-[#fff4f5] p-3 text-[12px] text-[var(--negative)]">{error}</p>;
-  if (financeLab) return <section className="rounded-xl border border-[var(--border)] bg-white p-4"><h1 className="text-[22px] font-semibold">{financeLab.name}</h1><p className="my-3 text-sm">此候选运行使用独立的输入与结果合同。请在实验室读取并核验保留证据；不会通过通用重放或导出接口处理。</p><Link className="font-semibold underline" href={financeLabRunLink({ id: runId, modelId: financeLab.id })!}>{financeLabActionLabel(financeLab.kind)}</Link></section>;
+  if (financeLab) return <section className="rounded-xl border border-[var(--border)] bg-white p-4"><h1 className="text-[22px] font-semibold">{financeLab.name}</h1><p className="my-3 text-sm">请在这项能力的工作区中查看保存的输入、结果与来源，并使用对应的导出和重放操作。</p><Link className="font-semibold underline" href={financeLabRunLink({ id: runId, modelId: financeLab.id })!}>{financeLabActionLabel(financeLab.kind)}</Link></section>;
   if (!run) return <p className="text-[12px] text-[var(--muted)]">加载运行证据…</p>;
 
   return (
