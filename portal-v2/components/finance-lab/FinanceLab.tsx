@@ -36,6 +36,7 @@ export default function FinanceLab({initialSkill,initialRunId,allowedSkills,enab
    <label className="lab-mobile-select">当前技能<select value={selected} onChange={e=>select(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.title}>{LAB_SKILLS.filter(s=>s.group===g.id).map(s=><option key={s.id} value={s.id}>{s.title} · {status(s.id)}</option>)}</optgroup>)}</select></label>
    {!extended&&<><div className="lab-title"><div><p className="lab-eyebrow">{skill.id}</p><h1>{skill.title}</h1><p className="lab-lead">{skill.useCase}</p></div><span className="lab-badge">{status(selected)}</span></div>
    <p className="lab-limitation">能力边界 · {skill.limitation}</p>
+   {selected==='finance.earnings-interpretation'&&allowed&&<p><Link href="/finance/earnings-quality">财报质量候选版：查看真实财报标准答案、历史错误与跨产品固定内核 ↗</Link></p>}
    {!allowed?<section className="lab-panel lab-unavailable"><h2>{status(selected)}</h2><p>{!enabledSkills.includes(selected)?'此技能的服务器运行开关尚未启用。':'当前账号尚未获得这项技能的使用权限。权限由服务器核验。'}</p><p>可从左侧选择已开放的技能。</p></section>:<>
     <div className="lab-training"><strong>练习指南</strong><p>{skill.exercise.text}</p><small>样例背景：{skill.context} 合成数据仅供教学；改编后仍不代表真实公司事实。</small></div>
     <ol className="lab-steps"><li><b>1</b>准备输入</li><li><b>2</b>云端运行</li><li><b>3</b>核对结果</li></ol>
