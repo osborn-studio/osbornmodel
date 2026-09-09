@@ -49,7 +49,7 @@ export default async function BlthDcfPage() {
   };
 
   return (
-    <ModelShell title={model.name} currency={model.currency} version={model.version}>
+    <ModelShell hideTitle title={model.name} currency={model.currency} version={model.version}>
       <BlthWorkbench
         key={meta.id}
         model={meta}

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { currentUser } from "@/lib/auth-server";
 import { redirect } from "next/navigation";
 import { MyWork } from "@/components/memory/MyWork";
@@ -13,12 +12,12 @@ export default async function HistoryPage() {
   const user = await currentUser();
   if (!user) redirect("/login?from=/history");
   return (
-    <main className="mx-auto" style={{ maxWidth: 760, padding: "34px 24px 60px" }}>
+    <main className="mx-auto" style={{ maxWidth: 1000, padding: "34px 24px 60px" }}>
       <div className="mb-5">
-        <Link href="/" style={{ fontSize: 12.5, color: "var(--muted)" }}>← 返回工作台</Link>
         <h1 className="font-semibold tracking-tight" style={{ fontSize: 26, marginTop: 8 }}>
           {user.role === "admin" ? "运行审计" : "我的运行历史"}
         </h1>
+        <p className="mt-3 text-[13px] leading-7 text-[var(--muted)]">查看已保存的云端输入、结果与来源。浏览器本地工具和财报质量模式的输出，请在各自工作区导出保存。</p>
       </div>
       {process.env.RUN_HISTORY_ENABLED === "true" ? (
         <RunHistory

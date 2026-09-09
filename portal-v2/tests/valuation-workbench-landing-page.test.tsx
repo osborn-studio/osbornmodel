@@ -30,7 +30,6 @@ import { pageValuationLandingAccess } from "@/lib/access/page-guard";
 import ValuationWorkbenchPage from "@/app/valuation-workbench/page";
 import {
   BUFFETT_SYSTEM_FLOW_SKILL_ID,
-  CXMT_DOUBLE_BAND_SKILL_ID,
 } from "@/lib/playground/registry";
 
 const ALL = {
@@ -45,7 +44,7 @@ const page = (profile?: string) =>
   ValuationWorkbenchPage({ searchParams: Promise.resolve(profile === undefined ? {} : { profile }) });
 
 /** Next redirect() 抛出的 NEXT_REDIRECT 错误；digest 形如 NEXT_REDIRECT;replace;<url>;307; */
-async function redirectTarget(profile: string): Promise<string> {
+async function redirectTarget(profile?: string): Promise<string> {
   try {
     await page(profile);
   } catch (error) {
@@ -83,52 +82,13 @@ describe("旧 profile 服务端重定向（守卫之前）", () => {
   });
 });
 
-describe("授权（窄页面守卫）", () => {
-  it("无任何四个原子 grant → Upsell（不渲染卡片）", async () => {
-    vi.mocked(pageValuationLandingAccess).mockResolvedValue({ ok: false, tier: "free", cards: { ...NONE } });
-    const html = renderToStaticMarkup(await page());
-    expect(html).toContain("升级");
-    expect(html).not.toContain("打开工作台");
+describe("唯一估值发现入口", () => {
+  it.each([undefined,"unknown"])("旧聚合页 %s 跳到统一目录", async profile => {
+    await expect(redirectTarget(profile)).resolves.toBe('/?category=valuation');
   });
-
-  it("仅持有单一 grant 也进入 landing，其余卡片锁定", async () => {
-    vi.mocked(pageValuationLandingAccess).mockResolvedValue({
-      ok: true,
-      tier: "free",
-      cards: { ...NONE, [CXMT_DOUBLE_BAND_SKILL_ID]: true },
-    });
-    const html = renderToStaticMarkup(await page());
-    expect(html).toContain("原子 Skill 工作台");
-    expect((html.match(/打开工作台/g) ?? []).length).toBe(1);
-    expect(html).toContain("未授权");
-  });
-});
-
-describe("landing 渲染内容", () => {
-  it("恰好四张卡片（含 route/版本/运行时类型），流程六步、组合声明与预警中心可见", async () => {
-    const html = renderToStaticMarkup(await page());
-    for (const skillId of ["investment.buffett-system-flow", "equity.valuation-model-core", "equity.cxmt-double-band", "equity.blth-dcf"]) {
-      expect(html).toContain(skillId);
-    }
-    expect((html.match(/打开工作台/g) ?? []).length).toBe(4);
-    expect(html).toContain("/playground/buffett-system-flow");
-    expect(html).toContain("workflow");
-    expect(html).toContain("skill v0.2.0"); // BLTH 展示版本
-    expect(html).toContain("equity.auditable-valuation-workbench@0.2.0");
-    expect(html).toContain("不实现任何估值公式");
-    expect(html).toContain("研究");
-    expect(html).toContain("报告");
-    expect(html).toContain("预警中心");
-    expect(html).toContain("终值集中度");
-    expect(html).toContain("WACC 合理性");
-    expect(html).toContain("来源链不完整");
-    expect(html).toContain("recent-runs");
-  });
-
-  it("不渲染任何公式/计算结果或私有数值", async () => {
-    const html = renderToStaticMarkup(await page());
-    expect(html).not.toMatch(/perShare|enterpriseValue|内在价值：/);
-    expect(html).not.toMatch(/requestHash|idempotencyKey|evidence\[/);
+  it("有限示例仍需原有授权",async()=>{
+    vi.mocked(pageValuationLandingAccess).mockResolvedValue({ok:false,tier:'free',cards:{...NONE}});
+    expect(renderToStaticMarkup(await page('nike-china-sotp'))).toContain('需要授权');
   });
 });
 

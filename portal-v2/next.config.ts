@@ -6,6 +6,11 @@ import { researchBackendOrigin } from "./lib/backend-origin";
 if (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV) researchBackendOrigin();
 
 const nextConfig: NextConfig = {
+  // Vercel uploads the portal alone. Cross-repository test fixtures are checked
+  // by the full tsconfig in CI; the cloud app build checks production sources.
+  typescript: {
+    tsconfigPath: process.env.VERCEL === "1" ? "tsconfig.build.json" : "tsconfig.json",
+  },
   // Playwright and local operator checks use 127.0.0.1 while Next may advertise
   // localhost. Allow only this loopback origin for development HMR; production is unaffected.
   allowedDevOrigins: ["127.0.0.1"],

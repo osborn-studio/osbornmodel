@@ -147,7 +147,7 @@ export default function ModelWorkbench({ model, initialResult = null, durableRun
           </Link>
         </div>
       )}
-      <div className="grid gap-5 lg:grid-cols-[340px_1fr] items-start">
+      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[340px_minmax(0,1fr)] items-start">
       <WorkbenchForm
         vals={vals}
         groups={groups}

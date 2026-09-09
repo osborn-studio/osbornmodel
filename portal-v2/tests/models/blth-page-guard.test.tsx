@@ -87,14 +87,14 @@ describe("/models/blth-dcf 真实页面守卫（pageModelAccess → resolveModel
     withGrants([SKILL("equity.blth-dcf")]);
     const html = await renderPage();
     expect(html).toContain("百利天恒 综合 DCF 估值");
-    expect(html).not.toContain("该模型需要更高套餐");
+    expect(html).not.toContain("这项能力需要授权");
   });
 
   it("直接 model/blth-dcf allow 仍进入页面（兼容既有 model grant）", async () => {
     withGrants([MODEL("blth-dcf")]);
     const html = await renderPage();
     expect(html).toContain("百利天恒 综合 DCF 估值");
-    expect(html).not.toContain("该模型需要更高套餐");
+    expect(html).not.toContain("这项能力需要授权");
   });
 
   it("skill deny 压过 model allow（deny 优先）→ Upsell", async () => {
@@ -103,8 +103,8 @@ describe("/models/blth-dcf 真实页面守卫（pageModelAccess → resolveModel
       SKILL("equity.blth-dcf", "deny"),
     ]);
     const html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
-    expect(html).toContain("当前套餐：free");
+    expect(html).toContain("这项能力需要授权");
+    expect(html).toContain("请联系管理员");
     expect(html).not.toContain("百利天恒 综合 DCF 估值");
   });
 
@@ -115,14 +115,14 @@ describe("/models/blth-dcf 真实页面守卫（pageModelAccess → resolveModel
       SKILL("investment.buffett-system-flow"),
     ]);
     const html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
+    expect(html).toContain("这项能力需要授权");
     expect(html).not.toContain("百利天恒 综合 DCF 估值");
   });
 
   it("无任何 grant（默认拒绝）→ Upsell", async () => {
     withGrants([]);
     const html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
+    expect(html).toContain("这项能力需要授权");
   });
 
   it("无 tier/通配符捷径：高 tier profile 与 resource_id=* 均不进入页面", async () => {
@@ -146,13 +146,13 @@ describe("/models/blth-dcf 真实页面守卫（pageModelAccess → resolveModel
       } as any;
     });
     let html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
-    expect(html).toContain("当前套餐：pro");
+    expect(html).toContain("这项能力需要授权");
+    expect(html).toContain("请联系管理员");
 
     // 通配符 resource_id "*" 只字面匹配名为 "*" 的资源，不解锁 model kind。
     withGrants([MODEL("*"), SKILL("*")]);
     html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
+    expect(html).toContain("这项能力需要授权");
     expect(html).not.toContain("百利天恒 综合 DCF 估值");
   });
 });

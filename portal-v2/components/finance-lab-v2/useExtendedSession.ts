@@ -1,15 +1,18 @@
 'use client';
+import {useWorkspaceDrafts} from '@/components/experience/DraftMemory';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { blankInput, data, endpoint, list, request, savedView, type Data, type Job, type Mode, type SavedView } from '@/lib/finance-lab-v2/client';
 interface Session {draft:Data|null;sample:Data|null;sampleId:string;mode:Mode;saved:SavedView|null;history:Data[];nextCursor:string|null;jobs:Job[];job:Job|null;busy:boolean;error:string;notice:string;feedback:string;tab:string;retry:Data|null;loadedInitialRunId:string|null;failedInitialRunId:string|null}
 const empty:Session={draft:null,sample:null,sampleId:'',mode:'sample',saved:null,history:[],nextCursor:null,jobs:[],job:null,busy:false,error:'',notice:'',feedback:'',tab:'results',retry:null,loadedInitialRunId:null,failedInitialRunId:null};
 function jobView(raw:Data):Job {const id=String(raw.jobId??raw.id??'');if(!id)throw new Error('云端未返回任务编号，请重试同一请求。');const status=String(raw.status??'queued');if(!['queued','running','done','failed','cancelled'].includes(status))throw new Error('未知的云端任务状态。');return {id,status:status as Job['status'],stage:typeof raw.stage==='string'?raw.stage:undefined,error:typeof raw.error==='string'?raw.error:undefined};}
 export function useExtendedSession(skillId:string,allowed:boolean,research:boolean,initialRunId?:string){
- const [sessions,setSessions]=useState<Record<string,Session>>({}),locks=useRef(new Set<string>()),alive=useRef(true);
+ const cache=useWorkspaceDrafts();
+ const [sessions,setSessions]=useState<Record<string,Session>>(()=>{const draft=!initialRunId&&cache?.get('extended:'+skillId) as Pick<Session,'draft'|'mode'|'sampleId'>|undefined;return draft?{[skillId]:{...empty,...draft}}:{};}),locks=useRef(new Set<string>()),alive=useRef(true);
  const s=sessions[skillId]??empty,jobId=s.job?.id,jobStatus=s.job?.status;
  const update=useCallback((patch:Partial<Session>|((value:Session)=>Partial<Session>))=>{if(alive.current)setSessions(all=>{const prior=all[skillId]??empty;return {...all,[skillId]:{...prior,...(typeof patch==='function'?patch(prior):patch)}};});},[skillId]);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const initialLoading=!!(allowed&&initialRunId&&s.loadedInitialRunId!==initialRunId&&s.failedInitialRunId!==initialRunId);
+ useEffect(()=>{if(allowed&&s.draft&&!initialLoading)cache?.set('extended:'+skillId,{draft:s.draft,mode:s.mode,sampleId:s.sampleId});},[cache,allowed,skillId,s.draft,s.mode,s.sampleId,initialLoading]);
  useEffect(()=>{
   if(!allowed||!initialRunId||s.loadedInitialRunId===initialRunId||s.failedInitialRunId===initialRunId)return;
   const controller=new AbortController();let active=true;

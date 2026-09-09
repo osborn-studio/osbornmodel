@@ -1,7 +1,6 @@
 "use client";
 
-// 右侧结果半区：从 components/ModelWorkbench.tsx 逐字迁移的结果展示（Card/Delta/SkeletonResults +
-// hero 指标/次级指标条/现金流/敏感性/瀑布）。GOLDEN RULE：JSX/className/style 逐字保留，数值不变。
+// Responsive result presentation. Values, charts and comparison rules remain unchanged.
 
 import type { ComputeResult, ModelMeta, OutputSpec } from "@/lib/engine/types";
 import { formatValue } from "@/lib/format";
@@ -29,7 +28,7 @@ export function WorkbenchViz({
     result ? formatValue(result.outputs[key], f, model.currency) : "—";
 
   return (
-    <section className="flex flex-col gap-[18px]">
+    <section className="model-results flex min-w-0 flex-col gap-[18px]">
       {error && (
         <div className="rounded-xl p-3 text-sm" style={{ background: "#fdecec", color: "var(--negative)", border: "1px solid #f3c4c4" }}>{error}</div>
       )}
@@ -46,19 +45,19 @@ export function WorkbenchViz({
           )}
 
           {/* Hero KPI + cards */}
-          <div className="grid gap-3.5" style={{ gridTemplateColumns: `1.3fr ${heroCards.map(() => "1fr").join(" ") || "1fr"}` }}>
+          <div className="model-kpis grid gap-3.5" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,150px),1fr))" }}>
             {hero && (
-              <div className="relative overflow-hidden rounded-2xl px-5 py-5" style={{ color: "#eaf2fd", background: "radial-gradient(120% 120% at 90% -20%,rgba(70,130,200,.4),transparent 60%),linear-gradient(135deg,#1f3864,#2e5a9e)", boxShadow: "0 20px 40px -22px rgba(31,56,100,.6)" }}>
+              <div className="relative overflow-hidden rounded-2xl px-5 py-5" style={{ color: "#eaf2fd", background: "#205e52" }}>
                 <div className="absolute inset-0" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px)", backgroundSize: "30px 30px", maskImage: "radial-gradient(100% 80% at 80% 10%,#000,transparent 75%)" }} />
                 <div className="relative z-10 flex items-center justify-between gap-2">
-                  <small className="block" style={{ fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase", color: "#bcd3f2" }}>{hero.label}</small>
+                  <small className="block" style={{ fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase", color: "#d4e3da" }}>{hero.label}</small>
                   {baseline && (
                     <span className="shrink-0 rounded-full" style={{ fontSize: 9.5, letterSpacing: ".08em", textTransform: "uppercase", fontWeight: 600, color: "#dbe8fb", padding: "2px 8px", background: "rgba(255,255,255,.14)", border: "1px solid rgba(255,255,255,.22)" }}>基准</span>
                   )}
                 </div>
-                <div className="relative z-10 num font-semibold" style={{ fontSize: 44, letterSpacing: "-.02em", marginTop: 4 }}>{fmt(hero.key, hero.format)}</div>
+                <div className="relative z-10 num font-semibold" style={{ fontSize: "clamp(28px,2.8vw,40px)", letterSpacing: "-.02em", marginTop: 4 }}>{fmt(hero.key, hero.format)}</div>
                 <div className="relative z-10 flex items-center gap-2.5" style={{ marginTop: 6 }}>
-                  <span style={{ color: "#a9c2e6", fontSize: 12 }}>{model.name}</span>
+                  <span style={{ color: "#cadcd2", fontSize: 12 }}>{model.name}</span>
                   {result && baseline && <Delta o={hero} value={result.outputs[hero.key]} base={baseline[hero.key]} currency={model.currency} onHero />}
                 </div>
               </div>
@@ -74,7 +73,7 @@ export function WorkbenchViz({
 
           {/* 次级指标条 */}
           {secondary.length > 0 && (
-            <div className="grid rounded-2xl bg-white overflow-hidden" style={{ border: "1px solid var(--border)", gridTemplateColumns: `repeat(${Math.min(secondary.length, 5)},1fr)` }}>
+            <div className="grid rounded-lg bg-white overflow-hidden" style={{ border: "1px solid var(--border)", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,130px),1fr))" }}>
               {secondary.slice(0, 10).map((o, i) => (
                 <div key={o.key} className="px-4 py-3" style={{ borderRight: (i + 1) % 5 === 0 ? "none" : "1px solid var(--border-soft)", borderTop: i >= 5 ? "1px solid var(--border-soft)" : "none" }}>
                   <small className="block mb-1.5" style={{ fontSize: 10.5, letterSpacing: ".05em", textTransform: "uppercase", color: "var(--muted)" }}>{o.label}</small>
@@ -120,7 +119,7 @@ export function WorkbenchViz({
 
           {/* 敏感性 */}
           {result.sensitivity.length > 0 && (
-            <div className="grid gap-[18px]" style={{ gridTemplateColumns: result.sensitivity.length > 1 ? "1fr 1fr" : "1fr" }}>
+            <div className="grid grid-cols-1 gap-[18px] xl:grid-cols-2">
               {result.sensitivity.map((g) => (
                 <Card key={g.title} title={g.title.split("：")[0]} right={<span style={{ fontSize: 11, color: "var(--soft)" }}>{g.title.split("：")[1] ?? ""}</span>}>
                   <Heatmap grid={g} currency={model.currency} />
@@ -143,8 +142,8 @@ export function WorkbenchViz({
 
 function Card({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-2xl bg-white p-[18px]" style={{ border: "1px solid var(--border)" }}>
-      <div className="flex items-center justify-between mb-3.5">
+    <div className="min-w-0 rounded-lg bg-white p-[18px]" style={{ border: "1px solid var(--border)" }}>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
         <b className="text-sm">{title}</b>
         {right}
       </div>

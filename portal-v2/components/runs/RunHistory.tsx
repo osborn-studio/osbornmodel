@@ -14,7 +14,7 @@ const REPLAY: Record<string, string> = {
 };
 
 function summary(item: RunListItem): string {
-  if (financeLabModel(item.modelId)) return '候选运行记录 · 在实验室核验保留输入、结果与来源';
+  if (financeLabModel(item.modelId)) return '保存的输入与结果 · 打开工作区核对来源';
   if (!item.resultDisplaySummary) return item.status === "failed" ? "运行失败（详情中有安全错误码）" : "无摘要";
   return Object.entries(item.resultDisplaySummary).slice(0, 3)
     .map(([key, value]) => `${key} ${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 4 })}`)
@@ -100,7 +100,7 @@ export function RunHistory({
             <p className="mt-1 truncate text-[12px] text-[var(--muted)]">{summary(item)}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-[10.5px]">
               <span className={item.status === "succeeded" ? "pos" : "neg"}>{STATUS[item.status]}</span>
-              <span className="text-[var(--muted)]">来源：{financeLabModel(item.modelId) ? '请在实验室核验保留证据' : item.provenanceStatus === "not_applicable" ? "本地确定性模型（无需外部来源）" : item.provenanceStatus}</span>
+              <span className="text-[var(--muted)]">来源：{financeLabModel(item.modelId) ? '请在工作区核对来源' : item.provenanceStatus === "not_applicable" ? "本地确定性模型（无需外部来源）" : item.provenanceStatus}</span>
               <span className={item.replayResult === "drifted" || item.replayResult === "unavailable" ? "neg" : "text-[var(--muted)]"}>{financeLabModel(item.modelId) ? financeLabActionLabel(financeLabModel(item.modelId)!.kind) : REPLAY[item.replayResult]}</span>
               {admin && <span className="num text-[var(--soft)]">用户 {item.userId.slice(0, 8)}…</span>}
             </div>

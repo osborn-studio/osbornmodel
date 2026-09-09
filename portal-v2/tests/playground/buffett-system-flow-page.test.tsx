@@ -48,7 +48,7 @@ describe("/playground/buffett-system-flow 路由契约", () => {
   it("已登录无权限：渲染 Upsell（升级提示，不渲染工作台）", async () => {
     pageAccessMock.mockResolvedValue({ ok: false, tier: "free" });
     const html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
+    expect(html).toContain("这项能力需要授权");
     expect(html).not.toContain("Buffett 工作流推演台");
   });
 

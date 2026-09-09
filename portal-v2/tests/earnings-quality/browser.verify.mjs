@@ -30,7 +30,7 @@ try{
  await page.setContent('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>');
  await page.addStyleTag({content:built.outputFiles.find(f=>f.path.endsWith('.css')).text});
  await page.addScriptTag({content:built.outputFiles.find(f=>f.path.endsWith('.js')).text});
- await page.getByRole('heading',{name:'财报质量：看证据，不看高分'}).waitFor();
+ await page.getByRole('heading',{name:'财报质量核查'}).waitFor();
  await page.getByText('尚未运行。点击上方按钮后显示实际输出，不预填成功结论。',{exact:true}).waitFor();
  await page.getByRole('button',{name:'运行当前输入',exact:true}).click();
  await page.getByText('1.2616',{exact:true}).first().waitFor();
@@ -45,7 +45,7 @@ try{
  await page.getByRole('button',{name:'运行当前输入',exact:true}).click();
  await page.getByText('1.5000',{exact:true}).first().waitFor();
  await page.getByText(/经营现金流 18 大于净利润 12/).waitFor();
- await page.getByText('编辑输入／检查来源／修改Thesis条件',{exact:true}).click();
+ await page.getByText('编辑输入／检查来源／修改Thesis条件（高级 JSON）',{exact:true}).click();
  const editor=page.getByLabel('完整事实JSON',{exact:true});
  const input=JSON.parse(await editor.inputValue());input.facts.find(f=>f.id==='current-cfo').value=6;
  await editor.fill(JSON.stringify(input));await page.getByText(/输入已修改。下方仍是上一次输出/).waitFor();
@@ -60,8 +60,8 @@ try{
  await page.getByRole('button',{name:'运行当前输入',exact:true}).click();
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'下载本次证据JSON',exact:true}).click();
  assert.equal((await download).suggestedFilename(),'earnings-quality-evidence.json');
- await page.getByRole('link',{name:'← 金融实验室',exact:true}).focus();await page.keyboard.press('Tab');
- assert.match(await page.evaluate(()=>document.activeElement?.textContent??''),/OsbornHub/);
+ await page.getByRole('button',{name:'运行当前输入',exact:true}).focus();await page.keyboard.press('Tab');
+ assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'恢复固定案例');
  await page.setViewportSize({width:320,height:900});await page.screenshot({path:join(artifacts,'synthetic-mobile.png'),fullPage:true});
  await page.screenshot({path:join(artifacts,'mobile-viewport.png'),fullPage:false});
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);

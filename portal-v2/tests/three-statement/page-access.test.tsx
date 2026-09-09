@@ -4,8 +4,8 @@ const auth = vi.hoisted(() => ({ currentUser: vi.fn(), fetchAccessContext: vi.fn
 vi.mock("@/lib/auth-server", () => auth);
 vi.mock("@/lib/supabase/server", () => ({ supabaseServer: async () => ({}) }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); } }));
-import Page from "@/app/finance/lab/page";
-const render = async () => renderToStaticMarkup(await Page({searchParams:Promise.resolve({})}));
+import Page from "@/app/playground/[skillId]/page";
+const render = async (skillId="finance.three-statement-forecast") => renderToStaticMarkup(await Page({params:Promise.resolve({skillId}),searchParams:Promise.resolve({})}));
 beforeEach(() => {
   for (const flag of ["FINANCE_THREE_STATEMENT_ENABLED", "RUN_PERSISTENCE_ENABLED", "RUN_HISTORY_ENABLED", "RUN_REPLAY_ENABLED", "FINANCE_TRIAL_EVENTS_ENABLED"]) vi.stubEnv(flag, "true");
   auth.currentUser.mockResolvedValue({ id: "member-a", role: "member", status: "active", tier: "free" });

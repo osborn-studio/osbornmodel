@@ -10,7 +10,7 @@ const ROLE_LABEL: Record<string, string> = { admin: "管理员 · Root", owner: 
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-[16px] bg-white" style={{ border: "1px solid var(--border)", boxShadow: "0 18px 36px -28px rgba(15,27,48,.18)", padding: "22px 24px" }}>
+    <section className="rounded-[8px] bg-white" style={{ border: "1px solid var(--border)", padding: "22px 24px" }}>
       <h2 className="font-semibold tracking-tight" style={{ fontSize: 15.5, marginBottom: 16 }}>{title}</h2>
       {children}
     </section>
@@ -34,7 +34,6 @@ export default async function AccountPage() {
     <main className="mx-auto" style={{ maxWidth: 720, padding: "34px 24px 60px" }}>
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <Link href="/" style={{ fontSize: 12.5, color: "var(--muted)" }}>← 返回工作台</Link>
           <h1 className="font-semibold tracking-tight" style={{ fontSize: 26, marginTop: 8 }}>账户</h1>
         </div>
         <LogoutButton />
@@ -57,9 +56,10 @@ export default async function AccountPage() {
           )}
         </Card>
 
+        <Card title="能力授权"><p className="text-[13px] leading-7 text-[var(--muted)]">每项能力单独开通。目录中的「可试用」表示当前账户已有权限；需要更多能力时，请联系管理员并提供账户邮箱与能力名称。</p><Link href="/?ready=1" className="mt-3 inline-block text-[13px] text-[var(--primary)]">查看我可试用的能力 →</Link></Card>
         <Card title="修改密码">
           <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.7, marginBottom: 16 }}>
-            如果你还在使用默认密码 <code className="num" style={{ background: "#eef2f8", border: "1px solid #e2e8f1", borderRadius: 6, padding: "1px 6px", fontSize: 12 }}>12345678</code>，请立即更换。改完后旧密码即刻失效。
+            若你仍在使用管理员提供的初始密码，请在此处更换。修改后，请使用新密码登录。
           </p>
           <ChangePasswordForm />
         </Card>

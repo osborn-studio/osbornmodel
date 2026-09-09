@@ -50,7 +50,7 @@ export default async function ValuationModelCorePage() {
   };
 
   return (
-    <ModelShell title={model.name} currency={model.currency} version={model.version}>
+    <ModelShell hideTitle title={model.name} currency={model.currency} version={model.version}>
       <CoreWorkbench
         key={meta.id}
         model={meta}

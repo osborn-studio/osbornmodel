@@ -1,8 +1,3 @@
 import { redirect } from 'next/navigation';
-import { isAuthenticated } from '@/lib/auth-server';
-export const dynamic = 'force-dynamic';
-export default async function FinancePage({searchParams}:{searchParams?:Promise<{skill?:string|string[]}>} = {}): Promise<never> {
- if(!await isAuthenticated())redirect('/login');
- const query=await searchParams;
- return redirect('/finance/lab'+(typeof query?.skill==='string'?'?skill='+encodeURIComponent(query.skill):''));
-}
+import { financeDestination } from '@/lib/experience/catalog';
+export default async function FinanceIndex({searchParams}:{searchParams:Promise<{skill?:string|string[];runId?:string|string[]}>}){const query=await searchParams;redirect(financeDestination(query.skill,query.runId));}

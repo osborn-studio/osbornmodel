@@ -92,7 +92,7 @@ export default function MarketDashboard() {
   const { balance, absorption, rentDelta } = marketDerived(st);
 
   return (
-    <div style={{ marginTop: 28 }} className="dash-print-root">
+    <div style={{ marginTop: 28 }} className="dash-print-root market-workspace">
       <PrintStyles />
 
       {/* 顶部：区域 / 期间 / 操作 */}
@@ -125,7 +125,7 @@ export default function MarketDashboard() {
       </div>
 
       {/* 供需录入 + 供需对比图 */}
-      <div className="grid gap-[18px] mb-6" style={{ gridTemplateColumns: "1fr 1.2fr" }}>
+      <div className="grid grid-cols-1 gap-[18px] mb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <section className="rounded-[18px] p-6" style={card}>
           <H>供需 / 租金录入</H>
           <div className="grid gap-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
@@ -156,7 +156,7 @@ export default function MarketDashboard() {
         </div>
         <LineChart series={st.trend} />
         <div className="overflow-x-auto thin-scroll mt-4">
-          <table style={tbl}>
+          <div className="overflow-x-auto"><table style={tbl}>
             <thead><tr style={thr}><th style={th}>期间</th><th style={th}>租金（元/㎡/月）</th><th style={th}>单价（元/㎡）</th><th style={th} /></tr></thead>
             <tbody>
               {st.trend.map((p, i) => (
@@ -168,16 +168,16 @@ export default function MarketDashboard() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </section>
 
       {/* 竞争对手 + 租户需求 */}
-      <div className="grid gap-[18px] mb-6" style={{ gridTemplateColumns: "1fr 1fr" }}>
+      <div className="grid grid-cols-1 gap-[18px] mb-6 lg:grid-cols-2">
         <section className="rounded-[18px] p-6" style={card}>
           <div className="flex items-center justify-between mb-1"><H>主要竞争对手</H>
             <button onClick={() => patch({ competitors: [...st.competitors, { name: "", share: 0, note: "" }] })} className="no-print" style={addBtn}>+ 添加</button></div>
-          <table style={tbl}>
+          <div className="overflow-x-auto"><table style={tbl}>
             <thead><tr style={thr}><th style={th}>名称</th><th style={th}>份额%</th><th style={th}>备注</th><th style={th} /></tr></thead>
             <tbody>
               {st.competitors.map((c, i) => (
@@ -189,14 +189,14 @@ export default function MarketDashboard() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
           <div className="mt-3"><CompareBars items={st.competitors.map((c) => ({ label: c.name || "—", value: c.share, color: "#2e5a9e" }))} unit="%" /></div>
         </section>
 
         <section className="rounded-[18px] p-6" style={card}>
           <div className="flex items-center justify-between mb-1"><H>主要租户及需求</H>
             <button onClick={() => patch({ tenants: [...st.tenants, { name: "", demand: 0, industry: "" }] })} className="no-print" style={addBtn}>+ 添加</button></div>
-          <table style={tbl}>
+          <div className="overflow-x-auto"><table style={tbl}>
             <thead><tr style={thr}><th style={th}>租户</th><th style={th}>需求(㎡)</th><th style={th}>行业</th><th style={th} /></tr></thead>
             <tbody>
               {st.tenants.map((t, i) => (
@@ -208,12 +208,12 @@ export default function MarketDashboard() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </section>
       </div>
 
       {/* 土地成交 + 成熟项目交易 */}
-      <div className="grid gap-[18px]" style={{ gridTemplateColumns: "1fr 1fr" }}>
+      <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
         <DealTable title="土地成交数据" rows={st.landDeals}
           onAdd={() => patch({ landDeals: [...st.landDeals, { name: "", area: 0, price: 0 }] })}
           onEdit={(i, p) => patch({ landDeals: st.landDeals.map((r, k) => (k === i ? { ...r, ...p } : r)) })}
@@ -290,7 +290,7 @@ function DealTable({ title, rows, onAdd, onEdit, onDel }: {
     <section className="rounded-[18px] p-6" style={card}>
       <div className="flex items-center justify-between mb-1"><H>{title}</H>
         <button onClick={onAdd} className="no-print" style={addBtn}>+ 添加</button></div>
-      <table style={tbl}>
+      <div className="overflow-x-auto"><table style={tbl}>
         <thead><tr style={thr}><th style={th}>名称</th><th style={th}>面积(㎡)</th><th style={th}>总价(万元)</th><th style={th} /></tr></thead>
         <tbody>
           {rows.map((r, i) => (
@@ -303,7 +303,7 @@ function DealTable({ title, rows, onAdd, onEdit, onDel }: {
           ))}
           {rows.length === 0 && (<tr><td colSpan={4} style={{ padding: "14px 10px", color: "var(--muted)", fontSize: 13 }}>暂无记录。</td></tr>)}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }

@@ -12,10 +12,10 @@ import { dcfWorkbook, sensitivityAnalysis, candlestickAnalysis, macroTracker, st
 import { getResearchSample } from '../../../research-backend/src/finance-lab-v2/samples';
 import type { ResearchSkillId } from '../../../research-backend/src/finance-lab-v2/methods';
 
-it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen editors in the real shell without overflow, lost drafts or implicit POSTs', async () => {
+it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen editors in the real shell without overflow, cross-skill drafts or implicit POSTs', async () => {
   const ids = LAB_SKILLS.map(s => s.id);
   // Standalone hydration has no Next router runtime; only framework Link is replaced by its native anchor equivalent.
-  const bundle = await build({ stdin: { contents: `import React from 'react';import {createRoot} from 'react-dom/client';import FinanceLab from './components/finance-lab/FinanceLab';createRoot(document.getElementById('root')).render(<FinanceLab initialSkill="equity.dcf-workbook" allowedSkills={${JSON.stringify(ids)}} enabledSkills={${JSON.stringify(ids)}}/>);`, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'process.env.NODE_ENV': '"production"' }, alias: { '@': process.cwd() }, plugins: [{ name: 'hermetic-next-link', setup(builder) { builder.onResolve({ filter: /^next\/link$/ }, () => ({ path: 'next-link', namespace: 'hermetic' })); builder.onLoad({ filter: /.*/, namespace: 'hermetic' }, () => ({ contents: `import React from 'react';export default function Link(props){return React.createElement('a',props)}`, resolveDir: process.cwd() })); } }] });
+  const bundle = await build({ stdin: { contents: `import React from 'react';import {createRoot} from 'react-dom/client';import FinanceLab from './components/finance-lab/FinanceLab';const root=createRoot(document.getElementById('root'));window.renderSkill=id=>root.render(<FinanceLab key={id} initialSkill={id} allowedSkills={${JSON.stringify(ids)}} enabledSkills={${JSON.stringify(ids)}}/>);window.renderSkill('equity.dcf-workbook');`, resolveDir: process.cwd(), loader: 'tsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', jsx: 'automatic', loader: { '.css': 'empty' }, define: { 'process.env.NODE_ENV': '"production"' }, alias: { '@': process.cwd() }, plugins: [{ name: 'hermetic-next-link', setup(builder) { builder.onResolve({ filter: /^next\/link$/ }, () => ({ path: 'next-link', namespace: 'hermetic' })); builder.onLoad({ filter: /.*/, namespace: 'hermetic' }, () => ({ contents: `import React from 'react';export default function Link(props){return React.createElement('a',props)}`, resolveDir: process.cwd() })); } }] });
   const css = readFileSync('components/finance-lab/lab.css', 'utf8') + readFileSync('components/finance-lab-v2/extended.css', 'utf8');
   const screenshots = mkdtempSync(join(tmpdir(), 'finance-lab-extended-browser-'));
   const browser = await chromium.launch({ headless: true });
@@ -47,10 +47,7 @@ it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen e
     await page.goto('http://127.0.0.1:39871/finance/lab');
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     const workspace = page.locator('.ext-workspace');
-    const selectSkill = async (id: string) => {
-      if (await page.locator('.lab-mobile-select').isVisible()) await page.locator('.lab-mobile-select select').selectOption(id);
-      else await page.locator(`nav button[data-skill="${id}"]`).click();
-    };
+    const selectSkill = async (id: string) => {await page.evaluate(id=>(window as unknown as {renderSkill:(id:string)=>void}).renderSkill(id),id);};
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 1000 });
       for (const skill of EXTENDED_SKILLS) {
@@ -100,12 +97,12 @@ it.skipIf(process.env.FINANCE_LAB_BROWSER_TEST !== '1')('hydrates all nineteen e
     const originalDraft = await originalInput.inputValue();
     await originalInput.fill(`${originalDraft} Hermetic`);
     await selectSkill('equity.dcf-workbook');
-    await browserExpect(workspace.locator('input[data-path="wacc"]')).toHaveValue('0.15');
+    await browserExpect(workspace.locator('input[data-path="wacc"]')).toHaveValue(String(dcfWorkbook.sample.wacc));
     await workspace.locator('input[data-path="wacc"]').fill('');
     await browserExpect(workspace.locator('input[data-path="wacc"]')).toHaveValue('');
     await browserExpect(workspace.getByRole('button', { name: '运行当前输入', exact: true })).toBeDisabled();
     await selectSkill('research.company-onepager');
-    await browserExpect(page.locator('.lab-workspace input[data-path]').first()).toHaveValue(`${originalDraft} Hermetic`);
+    await browserExpect(page.locator('.lab-workspace input[data-path]').first()).toHaveValue(originalDraft);
     expect(observations).toHaveLength(57);
     expect(new Set(telemetry)).toEqual(new Set([...EXTENDED_SKILLS.map(s=>s.id),'research.company-onepager']));
     expect(errors).toEqual([]); expect(posts).toEqual([]); expect(unexpected).toEqual([]);

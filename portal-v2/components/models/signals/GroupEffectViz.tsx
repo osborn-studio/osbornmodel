@@ -35,7 +35,7 @@ export function GroupEffectOverview({ ledger }: { ledger: ReturnType<typeof comp
       </div>
 
       {/* 强/中/弱分布 + 来源分布 */}
-      <div className="grid gap-[18px] mb-5" style={{ gridTemplateColumns: "1.1fr 1fr" }}>
+      <div className="grid grid-cols-1 gap-[18px] mb-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <section className="ge-card" style={{ padding: 20 }}>
           <H>强 / 中 / 弱 信号分布</H>
           <div className="flex gap-3 mb-4">

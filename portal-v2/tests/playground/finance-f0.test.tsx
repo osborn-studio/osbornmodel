@@ -72,7 +72,7 @@ describe("F0 catalog-route-card parity", () => {
       const path = route.startsWith("/research/") ? "/research/[taskType]" : route.startsWith("/models/") && !["/models/blth-dcf", "/models/cxmt-double-band", "/models/valuation-model-core"].includes(route) ? "/models/[modelId]" : route;
       expect(existsSync(resolve(__dirname, `../../app${path}/page.tsx`)), route).toBe(true);
     }
-    for (const path of ["app/page.tsx", "app/skills/page.tsx", "app/valuation-workbench/page.tsx"]) expect(readFileSync(resolve(__dirname, "../..", path), "utf8")).toContain("FinanceNavigation");
+    for (const path of ["app/page.tsx", "app/skills/page.tsx", "app/valuation-workbench/page.tsx"]) expect(readFileSync(resolve(__dirname, "../..", path), "utf8")).not.toContain("FinanceNavigation");
   });
 });
 

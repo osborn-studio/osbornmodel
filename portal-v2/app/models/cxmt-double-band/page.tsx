@@ -67,7 +67,7 @@ export default async function CxmtDoubleBandPage() {
   };
 
   return (
-    <ModelShell title={model.name} currency={model.currency} version={model.version ?? CXMT_ENGINE_VERSION}>
+    <ModelShell hideTitle title={model.name} currency={model.currency} version={model.version ?? CXMT_ENGINE_VERSION}>
       <CxmtWorkbench
         key={meta.id}
         model={meta}

@@ -47,7 +47,7 @@ describe("/models/valuation-model-core 页面", () => {
     const { pageModelAccess } = await import("@/lib/access/page-guard");
     (pageModelAccess as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ok: false, tier: "free" });
     const html = await renderPage();
-    expect(html).toContain("该模型需要更高套餐");
+    expect(html).toContain("这项能力需要授权");
   });
 
   it("服务端不向浏览器 bundle 泄漏 compute 函数（仅元数据）", async () => {
