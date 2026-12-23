@@ -44,7 +44,7 @@ async function action(label, fn) {
 try {
   const routeSource = fs.readFileSync(new URL("../../lib/hub-routes.ts", import.meta.url), "utf8");
   const routes = [...routeSource.split("export const DOMAIN_LABEL")[0].matchAll(/"([^"]+)": "(\/[^"]+)"/g)].map(m => ({ skillId: m[1], path: m[2] }));
-  if (routes.length !== 23) throw new Error("Inventory drift");
+  if (routes.length !== 24) throw new Error("Inventory drift");
   for (const item of (process.argv.includes("--actions-only") ? [] : routes)) {
     const beforeErrors = errors.length;
     const response = await page.goto(origin + item.path, { waitUntil: "load" });
@@ -54,10 +54,10 @@ try {
     evidence.pages.push({ ...item, status: response?.status(), passed, bodySha256: digest(body) });
     console.log(JSON.stringify(evidence.pages.at(-1)));
   }
-  await action("skills:23-cards-and-runtime-labels", async () => {
+  await action("skills:24-cards-and-runtime-labels", async () => {
     await page.goto(origin + "/skills", { waitUntil: "load" });
-    await expect(page.locator('main a[href^="/skills/"]')).toHaveCount(23);
-    await expect(page.getByText("浏览器计算", { exact: true })).toHaveCount(5);
+    await expect(page.locator('main a[href^="/skills/"]')).toHaveCount(routes.length);
+    await expect(page.getByText("浏览器计算", { exact: true })).toHaveCount(6);
   });
   await action("article-quality:sample-analysis-and-short-text-rejection", async () => {
     await page.goto(origin + "/article-quality", { waitUntil: "load" });

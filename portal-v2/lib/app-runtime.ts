@@ -22,6 +22,7 @@ export const APP_RUNTIME: Record<string, { kind: AppRuntimeKind; dataMode: strin
   "research.ma-scan": { kind: "cloud-research", dataMode: "public-sources", requiredFlags: [] },
   "research.pe-portfolio": { kind: "cloud-research", dataMode: "public-sources", requiredFlags: [] },
   "re.dc-platform-model": { kind: "browser-compute", dataMode: "sample-or-user-input", requiredFlags: [] },
+  "osborn-pa.osborn-pa-team": { kind: "browser-compute", dataMode: "fictional-demo", requiredFlags: [] },
   "dashboard.market-tracking": { kind: "browser-compute", dataMode: "manual-browser-storage", requiredFlags: [] },
   "dashboard.asset-operations": { kind: "browser-compute", dataMode: "manual-browser-storage", requiredFlags: [] },
   "signals.group-effect-ledger": { kind: "browser-compute", dataMode: "sample-or-user-input", requiredFlags: [] },
@@ -32,7 +33,7 @@ export function appRuntimeInventory() {
   return Object.entries(APP_RUNTIME).map(([skillId, runtime]) => ({ skillId, route: HUB_ROUTE[skillId], ...runtime }));
 }
 
-/** Finance capabilities extend existing workbenches; the 23-app baseline stays stable. */
+/** Finance capabilities extend existing workbenches without adding standalone apps. */
 export { FINANCE_WORKBENCHES, FINANCE_CAPABILITIES } from "./playground/finance-registry";
 
 export { financeRuntimeState } from "./playground/finance-flags";

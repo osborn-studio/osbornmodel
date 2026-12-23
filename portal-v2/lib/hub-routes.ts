@@ -19,6 +19,7 @@ export const HUB_ROUTE: Record<string, string> = {
   "research.ma-scan": "/research/ma-scan",
   "research.pe-portfolio": "/research/pe-portfolio",
   "deck.project-pitch": "/pitch",
+  "osborn-pa.osborn-pa-team": "/playground/osborn-pa-team",
   "dashboard.market-tracking": "/dashboard/market",
   "dashboard.asset-operations": "/dashboard/operations",
   "signals.group-effect-ledger": "/signals/group-effect",
@@ -37,6 +38,7 @@ export const DOMAIN_LABEL: Record<string, string> = {
   ecommerce: "电商 / 客户之声",
   content: "内容质量 / 写作",
   investment: "投资工作流",
+  "osborn-pa": "团队协作",
 };
 
 // Restrained accents that sit inside the portal's navy/gold system.
@@ -50,4 +52,5 @@ export const DOMAIN_ACCENT: Record<string, string> = {
   ecommerce: "#8b5e34",
   content: "#5d5380",
   investment: "#1f7a4d",
+  "osborn-pa": "#1f6e7a",
 };
