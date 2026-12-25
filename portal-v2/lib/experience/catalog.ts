@@ -248,6 +248,15 @@ const baseline: Baseline[] = [
     "session",
   ],
   [
+    "osborn-pa.osborn-pa-team",
+    "Osborn PA 团队助手",
+    "operations",
+    "用虚构团队的数据练习查日程、分配任务和跟进目标，看看助手何时会先征求同意。",
+    "示例请求或 ospa 命令",
+    "执行步骤、助手回复与数据变化",
+    "session",
+  ],
+  [
     "dashboard.market-tracking",
     "市场观察看板",
     "operations",
@@ -300,7 +309,9 @@ export const SKILL_EXPERIENCES: SkillExperience[] = [
         APP_RUNTIME[id]?.kind === "browser-compute"
           ? APP_RUNTIME[id].dataMode === "manual-browser-storage"
             ? "资料保存在当前浏览器，未同步至云端。"
-            : "在当前浏览器处理；请导出需要保留的结果。"
+            : APP_RUNTIME[id].dataMode === "fictional-demo"
+              ? "演示数据仅在当前页面有效，刷新后重置。"
+              : "在当前浏览器处理；请导出需要保留的结果。"
           : APP_RUNTIME[id]?.kind === "cloud-research" ||
               APP_RUNTIME[id]?.kind === "cloud-generation"
             ? "需要云端生成。内容为待核查草稿，请检查来源与结论。"

@@ -1,6 +1,6 @@
 {
  "schema_version": "1.0",
- "count": 23,
+ "count": 24,
  "skills": [
   {
    "id": "content.article-quality-analyzer",
@@ -1577,6 +1577,24 @@
     "source-register.md"
    ],
    "captured_from": "cxmt-financial-model-v7.4.xlsx (V7.4) and cxmt-assumption-logic-v2.1.docx; recorded digests and lineage in references/source-register.md; the shared source bytes are captured immutably in the golden fixture, not present in this tree"
+  },
+  {
+   "id": "osborn-pa.osborn-pa-team",
+   "domain": "osborn-pa",
+   "name": "Osborn PA 团队助手",
+   "summary": "用 ospa 查询日程、安排任务、跟进项目和 OKR。",
+   "description": "在浏览器里用虚构数据试用团队助手，了解日期换算、删除确认和备注中的指令处理。",
+   "capability_type": "deterministic-workflow",
+   "inputs": ["example_request", "ospa_command"],
+   "outputs": ["command_output", "assistant_reply", "demo_state"],
+   "runtime": {
+    "clients": ["osbornmodel"],
+    "requires_network": false,
+    "requires_credentials": false,
+    "required_tools": [],
+    "playground_route": "/playground/osborn-pa-team"
+   },
+   "references": ["https://github.com/osborn-studio/osborn-pa-team-skill"]
   }
  ],
  "packs": [

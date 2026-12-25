@@ -65,9 +65,9 @@ describe("F0 catalog-route-card parity", () => {
     for (const w of FINANCE_WORKBENCHES) expect(existsSync(resolve(__dirname, `../../app${w.route.split("#")[0]}/page.tsx`))).toBe(true);
     expect(financeCapabilityRoute("unknown")).toBeUndefined();
   });
-  it("preserves all 23 baseline apps and their route files", () => {
-    expect(Object.keys(APP_RUNTIME)).toHaveLength(23);
-    expect(Object.keys(HUB_ROUTE)).toHaveLength(23);
+  it("preserves all standalone apps and their route files", () => {
+    expect(Object.keys(APP_RUNTIME)).toHaveLength(24);
+    expect(Object.keys(HUB_ROUTE)).toHaveLength(24);
     for (const route of Object.values(HUB_ROUTE)) {
       const path = route.startsWith("/research/") ? "/research/[taskType]" : route.startsWith("/models/") && !["/models/blth-dcf", "/models/cxmt-double-band", "/models/valuation-model-core"].includes(route) ? "/models/[modelId]" : route;
       expect(existsSync(resolve(__dirname, `../../app${path}/page.tsx`)), route).toBe(true);

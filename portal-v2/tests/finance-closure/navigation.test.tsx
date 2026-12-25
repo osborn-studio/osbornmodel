@@ -41,7 +41,7 @@ it('all ten catalog links reach one selected Lab workspace with no duplicate anc
 
 import { HUB_ROUTE } from '@/lib/hub-routes';
 import { APP_RUNTIME } from '@/lib/app-runtime';
-it('retains the exact 23 F0 app IDs and destinations, independently of finance additions',()=>{
+it('retains the exact standalone app IDs and destinations, independently of finance additions',()=>{
  const baseline = {
   "equity.auditable-valuation-workbench": "/valuation-workbench",
   "investment.buffett-system-flow": "/playground/buffett-system-flow",
@@ -60,6 +60,7 @@ it('retains the exact 23 F0 app IDs and destinations, independently of finance a
   "research.ma-scan": "/research/ma-scan",
   "research.pe-portfolio": "/research/pe-portfolio",
   "deck.project-pitch": "/pitch",
+  "osborn-pa.osborn-pa-team": "/playground/osborn-pa-team",
   "dashboard.market-tracking": "/dashboard/market",
   "dashboard.asset-operations": "/dashboard/operations",
   "signals.group-effect-ledger": "/signals/group-effect",
