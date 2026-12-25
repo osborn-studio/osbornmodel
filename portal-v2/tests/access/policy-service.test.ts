@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fakeAdminStore } from "./fake-supabase";
 import {
   validatePlan,
@@ -8,7 +8,6 @@ import {
   revokeWith,
   inspectOwnerDataWith,
   listUsersWith,
-  auditedMutation,
   PolicyError,
   OWNER_RECORD_CLASSES,
   type PolicyContext,
@@ -216,70 +215,6 @@ describe("0006: privileged-skill cap is a DB-enforced invariant (TOCTOU closed)"
     const rejected = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
     expect(rejected.length).toBe(1);
     expect((rejected[0].reason as PolicyError).code).toBe("DENY_PRIVILEGED_SKILL_CAP");
-  });
-});
-
-// ───────────────────────── S1 compensation-failure path（auditedMutation 机制） ─────────────────────────
-// 0006 起 admin 四变更走单事务 RPC，不再经此机制；auditedMutation 仍被 autoPromoteEarlyOwner 使用，
-// 这里直接对机制本身锁定 S1/N2 行为（复用 grant 形状的 mutate/compensate/audit）。
-describe("S1 compensation-failure path (auditedMutation 机制，autoPromote 仍在用)", () => {
-  const ROW = { subject_user_id: OWNER_B, resource_kind: "model", resource_id: "blth-dcf", effect: "allow" };
-  function opts(s: ReturnType<typeof seeded>) {
-    return {
-      correlationId: "corr-1",
-      mutate: () => s.client.from("access_grants").insert(ROW),
-      compensate: async () => {
-        await s.client.from("access_grants").delete().eq("resource_id", "blth-dcf");
-      },
-      audit: {
-        event_type: "auto_owner_promotion",
-        actor: OWNER_A,
-        subject_user_id: OWNER_B,
-        purpose_code: null,
-        detail: { correlation_id: "corr-1" },
-      },
-    };
-  }
-
-  it("审计失败 + 补偿(delete)失败 → ORPHANED_UNAUDITED_MUTATION + 孤儿标记 + 变更仍在", async () => {
-    const s = seeded();
-    s.breakAudit();
-    s.breakDelete("access_grants");
-    await expect(auditedMutation(s.client, opts(s))).rejects.toMatchObject({ code: "ORPHANED_UNAUDITED_MUTATION" });
-    // 变更已生效且回滚不掉：授权行仍在。
-    expect(s.tables.access_grants.find((r) => r.resource_id === "blth-dcf")).toBeTruthy();
-    // 尽力写下的孤儿标记（放行）存在，携带两个底层错误。
-    const marker = s.tables.admin_audit_events.find((r) => r.event_type === "audit_orphan_detected");
-    expect(marker).toBeTruthy();
-    expect(marker!.detail).toMatchObject({ orphaned_event: "auto_owner_promotion" });
-    expect(marker!.detail.audit_error).toContain("audit store down");
-    expect(marker!.detail.compensate_error).toContain("down");
-  });
-
-  it("N2: ORPHANED 底层含密钥 ⇒ 服务端(标记+.causes)保留、诊断日志脱敏、且不静默吞", async () => {
-    const SECRET = "eyJsecretABC123";
-    const s = seeded();
-    s.breakAudit(`insert failed: token=${SECRET}`); // 原始 cause 带假密钥
-    s.breakDelete("access_grants");
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      let thrown: any;
-      await auditedMutation(s.client, opts(s)).catch((e) => { thrown = e; });
-      // 抛出的是可辨识错误，且 .causes 在服务端保留（用于追溯）。
-      expect(thrown.code).toBe("ORPHANED_UNAUDITED_MUTATION");
-      expect(thrown.causes.audit).toContain(SECRET);
-      // 孤儿标记（服务端内部记录）保留原始 cause。
-      const marker = s.tables.admin_audit_events.find((r) => r.event_type === "audit_orphan_detected");
-      expect(marker!.detail.audit_error).toContain(SECRET);
-      // 诊断日志（logDiagnostic → console.error）已脱敏：绝不含密钥，且带 correlation id。
-      const logged = spy.mock.calls.map((c) => String(c[0])).join("\n");
-      expect(logged.length).toBeGreaterThan(0);
-      expect(logged).not.toContain(SECRET);
-      expect(logged).toContain("[redacted");
-      expect(logged).toContain("corr-1");
-    } finally {
-      spy.mockRestore();
-    }
   });
 });
 

@@ -1,13 +1,10 @@
 import { NextRequest } from "next/server";
+import { isAcceptableNewPassword } from "@/lib/access/password-policy";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
-import { DEFAULT_PASSWORD } from "@/lib/access/feature-flags";
-
-// 最小密码长度（与 Supabase 默认 6 位对齐；request-shape 校验，与账号是否存在无关）。
-const MIN_PASSWORD = 6;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 // 审批门控注册：签发 signUp 并触发邮件验证。响应对「已存在邮箱 vs 新邮箱」必须字节一致，
@@ -24,8 +21,7 @@ export async function POST(request: NextRequest) {
     /* ignore */
   }
 
-  if (!password) password = DEFAULT_PASSWORD;
-  if (!EMAIL_RE.test(email) || password.length < MIN_PASSWORD) {
+  if (!EMAIL_RE.test(email) || !isAcceptableNewPassword(password)) {
     return Response.json(
       { error: "邮箱或密码格式不正确", code: "INVALID_REQUEST" },
       { status: 400 },

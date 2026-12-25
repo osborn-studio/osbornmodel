@@ -10,9 +10,7 @@
 // 事务性（AC-A09 · 0006 已落地）：admin 四变更（approve/reject/grant/revoke）走 0006 的单事务 RPC
 // （supabase/migrations/0006_policy_hardening.sql：mutation+audit 原子，特权上限在 DB 内以 advisory
 // 事务锁强制，审计表有真 append-only 触发器，函数仅 service_role 可执行）。
-// auditedMutation（compensated mutation + 孤儿检测）仅保留给 autoPromoteEarlyOwner（登录路径，
-// 低风险 best-effort）：正常路径审计失败则补偿回滚；补偿也失败 ⇒ audit_orphan_detected 标记 +
-// ORPHANED_UNAUDITED_MUTATION 响亮抛出（cross-review S1），绝不静默。
+// 查阅 Owner 数据、全量操作记录或活动记录时，审计写入失败则拒绝返回数据。
 //
 // assertPrivilegedSkillCap 保留为 TS 预检查（友好 403 文案）；真不变量由 policy_grant RPC 强制。
 
@@ -58,6 +56,14 @@ export interface UserRow {
   role: string | null;
   tier: string | null;
   created_at?: string | null;
+}
+
+/** 仅用于将用户 ID 映射到邮箱。 */
+export interface AuthAdminLike {
+  listUsers(params: { page: number; perPage: number }): Promise<{
+    data: { users: Array<{ id: string; email?: string | null }> } | null;
+    error: unknown;
+  }>;
 }
 
 export interface OwnerDataSnapshot {
@@ -170,8 +176,7 @@ async function assertPrivilegedSkillCap(client: any, targetUserId: string, resou
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 审计化变更 helper（best-effort compensated mutation with explicit orphan detection：
-// 变更 → 审计 → 审计失败则补偿；非单事务，mutation+audit 的真正单事务保证只属于未来 0006 RPC）
+// 管理员查阅审计
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface AuditRowInput {
@@ -182,7 +187,7 @@ interface AuditRowInput {
   detail: Record<string, unknown>;
 }
 
-/** 抽取「服务端可见」的原始 cause（优先 PolicyError.diagnostic），仅用于日志/标记，绝不进响应体。 */
+/** 抽取原始 cause（优先 PolicyError.diagnostic），仅用于服务端诊断，绝不进响应体。 */
 function causeOf(e: unknown): string {
   if (e instanceof PolicyError) return e.diagnostic ?? e.message;
   if (e instanceof Error) return e.message;
@@ -202,77 +207,9 @@ async function insertAudit(client: any, row: AuditRowInput): Promise<string> {
   return data.id as string;
 }
 
-export async function auditedMutation(
-  client: any,
-  opts: {
-    mutate: () => Promise<{ error?: any }>;
-    compensate: () => Promise<void>;
-    audit: AuditRowInput;
-    correlationId?: string | null;
-  },
-): Promise<string> {
-  const cid = opts.correlationId ?? null;
-  const m = await opts.mutate();
-  if (m?.error) {
-    const err = new PolicyError("MUTATION_FAILED", "变更失败", 400, m.error?.message ? String(m.error.message) : undefined);
-    logDiagnostic(cid, redact(err.diagnostic ?? err.message));
-    throw err;
-  }
-  let auditErr: unknown;
-  try {
-    return await insertAudit(client, opts.audit);
-  } catch (e) {
-    auditErr = e;
-  }
-  // 审计失败 ⇒ 记一条脱敏诊断，再回滚变更。补偿成功 ⇒ 抛原始审计错误（无遗留变更）。
-  logDiagnostic(cid, redact(causeOf(auditErr)));
-  try {
-    await opts.compensate();
-  } catch (compErr) {
-    // 补偿也失败：变更已生效、既无审计又回滚不掉。尽力写孤儿标记（保留原始 cause，服务端）、
-    // 记一条脱敏诊断，并抛可辨识错误——.causes 仅供服务端追溯，绝不序列化到响应（S1 + N2）。
-    await tryWriteOrphanMarker(client, opts.audit, auditErr, compErr);
-    logDiagnostic(cid, redact(`ORPHANED ${opts.audit.event_type}: audit=${causeOf(auditErr)}; compensate=${causeOf(compErr)}`));
-    const orphan = new PolicyError(
-      "ORPHANED_UNAUDITED_MUTATION",
-      `未审计的变更无法回滚：${opts.audit.event_type}`,
-      500,
-    );
-    (orphan as { causes?: unknown }).causes = { audit: causeOf(auditErr), compensate: causeOf(compErr) };
-    throw orphan;
-  }
-  throw auditErr;
-}
-
-/** 尽力写一条 audit_orphan_detected 标记（best-effort；失败也吞掉，调用方随后抛 ORPHANED 错误）。 */
-async function tryWriteOrphanMarker(client: any, audit: AuditRowInput, auditErr: unknown, compErr: unknown): Promise<void> {
-  try {
-    await client.from("admin_audit_events").insert({
-      event_type: "audit_orphan_detected",
-      actor: audit.actor,
-      subject_user_id: audit.subject_user_id,
-      purpose_code: null,
-      detail: {
-        // 标记行是服务端内部记录（非外部响应），刻意保留原始 cause 以便追溯（owner N2 允许）。
-        orphaned_event: audit.event_type,
-        orphaned_detail: audit.detail,
-        audit_error: causeOf(auditErr),
-        compensate_error: causeOf(compErr),
-      },
-    });
-  } catch {
-    /* 标记也写不进去——已尽力；ORPHANED 错误仍会在日志/监控中响亮可见。 */
-  }
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // 可注入核心：*With(client, …)
 // ─────────────────────────────────────────────────────────────────────────────
-
-async function readProfileField(client: any, id: string, col: string): Promise<any> {
-  const { data } = await client.from("profiles").select(col).eq("id", id).single();
-  return data?.[col] ?? null;
-}
 
 // 0006：策略变更走单事务 RPC（mutation+audit 原子，DB 内 advisory 锁强制特权上限）。
 // 错误映射：DB raise 的可辨识码 → 对应 PolicyError；其余 → MUTATION_FAILED（原始 cause 只进诊断）。
@@ -473,157 +410,6 @@ export async function inspectOwnerData(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 首批席位自动 Owner（owner 决策 2026-07-12：不预设名单，前 N 个登录的人自动成为 active owner）。
-// 开关是 access_stage_policies.internal_beta 的 config.auto_owner_slots（版本化配置，ADR-010）：
-// 缺失/非正数 ⇒ 关闭（fail-closed，与 ACCESS_ADMIN_ENABLED 同姿态）。
-// 只授【非特权】基础能力——access.manage/audit.read/run.read_all 仍只经 admin API 显式授予，
-// 不受此路径影响（特权 skill ≤2 持有者的上限由 assertPrivilegedSkillCap 守）。
-// 席位统计是 count-then-write（TOCTOU，与 assertPrivilegedSkillCap 同为 best-effort）：并发登录
-// 极端下可能多占 1 席——内测规模可接受，真正的席位约束属 0006 事务硬化。
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** 自动 Owner 的基础授权矩阵（全模型 + 应用 + 3 项非特权 skill）。 */
-export const OWNER_BASE_GRANTS: ReadonlyArray<{ resource_kind: string; resource_id: string }> = [
-  { resource_kind: "model_category", resource_id: "all-models" },
-  { resource_kind: "app_category", resource_id: "all-apps" },
-  { resource_kind: "skill", resource_id: "model.run" },
-  { resource_kind: "skill", resource_id: "run.read_own" },
-  { resource_kind: "skill", resource_id: "run.export_own" },
-];
-
-/**
- * 登录成功后调用：若自动席位仍有空缺且该用户是「pending 且无角色」的新用户，则提升为
- * active owner 并落基础授权 + 审计。任何失败只记诊断、返回 false——绝不破坏登录路径。
- */
-export async function autoPromoteEarlyOwnerWith(
-  client: any,
-  userId: string,
-  correlationId?: string | null,
-): Promise<boolean> {
-  const cid = correlationId ?? null;
-  try {
-    if (!userId) return false;
-    // 1. 槽位开关（fail-closed）。
-    const { data: sp } = await client
-      .from("access_stage_policies")
-      .select("config")
-      .eq("stage", "internal_beta")
-      .single();
-    const slots = Number((sp?.config as { auto_owner_slots?: unknown } | null)?.auto_owner_slots ?? 0);
-    if (!Number.isFinite(slots) || slots <= 0) return false;
-    // 2. 幂等 & 边界：只动「pending 且 role 为空」的新用户；admin/既有 owner/disabled 一律不动。
-    const { data: prof } = await client.from("profiles").select("status,role").eq("id", userId).single();
-    if (!prof || prof.status !== "pending" || prof.role != null) return false;
-    // 3. 席位统计（best-effort，见模块头注）。
-    const { data: owners } = await client.from("profiles").select("id").eq("role", "owner");
-    const occupied = owners?.length ?? 0;
-    if (occupied >= slots) return false;
-    // 4. 提升（compensated mutation + 审计；audit 失败则回滚提升）。
-    await auditedMutation(client, {
-      mutate: () => client.from("profiles").update({ role: "owner", status: "active" }).eq("id", userId),
-      compensate: async () => {
-        await client.from("profiles").update({ role: null, status: "pending" }).eq("id", userId);
-      },
-      audit: {
-        event_type: "auto_owner_promotion",
-        actor: userId,
-        subject_user_id: userId,
-        purpose_code: "auto_owner_slot",
-        detail: {
-          slots,
-          occupied_before: occupied,
-          grants: OWNER_BASE_GRANTS.map((g) => `${g.resource_kind}:${g.resource_id}`),
-          correlation_id: cid,
-        },
-      },
-      correlationId: cid,
-    });
-    // 5. 基础授权（提升已审计成功后写入；单条失败只记诊断，admin 可经 API 补授）。
-    for (const g of OWNER_BASE_GRANTS) {
-      const { error } = await client
-        .from("access_grants")
-        .insert({ subject_user_id: userId, ...g, effect: "allow", origin: "auto_owner" });
-      if (error) {
-        logDiagnostic(cid, redact(`auto_owner grant ${g.resource_kind}:${g.resource_id} failed: ${causeOf(error)}`));
-      }
-    }
-    return true;
-  } catch (e) {
-    logDiagnostic(cid, redact(`auto_owner_promotion failed: ${causeOf(e)}`));
-    return false;
-  }
-}
-
-/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
-export async function autoPromoteEarlyOwner(userId: string, correlationId?: string | null): Promise<boolean> {
-  return autoPromoteEarlyOwnerWith(supabaseAdmin(), userId, correlationId);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 首次登录即开户（owner 决策 2026-07-12 第二则：「对邮箱没有要求，首次登录默认密码 12345678」）。
-// 语义：登录失败且提交的密码恰为 DEFAULT_PASSWORD 时——
-//   - 账号不存在 ⇒ 用默认密码创建（email_confirm=true，无需邮箱验证）；
-//   - 账号存在但【从未登录过】（last_sign_in_at 为空，如注册后未验证邮箱）⇒ 重置为默认密码并确认邮箱；
-//   - 已登录过的账号 ⇒ 绝不重置（防止用默认密码接管在用账号）。
-// 与 autoPromoteEarlyOwner 配合：provision 后登录成功，即走首批席位提升。
-// 风险口径（owner 已接受，内测姿态）：任何知道站点的人都能用默认密码开户；席位满后新账号
-// 落 pending，不获得任何资源。任何失败只记诊断并返回 false，登录路径回落为 INVALID_CREDENTIALS。
-// ─────────────────────────────────────────────────────────────────────────────
-
-const PROVISION_EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-/** 窄注入接口：仅取 GoTrue admin 的三个方法，便于 hermetic 单测（checker N1 同款模式）。 */
-export interface AuthAdminLike {
-  listUsers(params: { page: number; perPage: number }): Promise<{ data: { users: Array<{ id: string; email?: string | null; last_sign_in_at?: string | null }> } | null; error: unknown }>;
-  createUser(attrs: { email: string; password: string; email_confirm: boolean }): Promise<{ data: unknown; error: { message?: string } | null }>;
-  updateUserById(id: string, attrs: { password: string; email_confirm: boolean }): Promise<{ data: unknown; error: { message?: string } | null }>;
-}
-
-export async function provisionFirstLoginWith(
-  authAdmin: AuthAdminLike,
-  email: string,
-  defaultPassword: string,
-): Promise<boolean> {
-  try {
-    const normalized = email.trim().toLowerCase();
-    if (!PROVISION_EMAIL_RE.test(normalized)) return false;
-    // 现存账号扫描（内测规模 << 1000；GoTrue admin 无按邮箱过滤的稳定接口）。
-    const { data, error } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
-    if (error) {
-      logDiagnostic(null, redact(`first-login listUsers failed: ${causeOf(error)}`));
-      return false;
-    }
-    const existing = (data?.users ?? []).find((u) => (u.email ?? "").toLowerCase() === normalized);
-    if (!existing) {
-      const { error: cErr } = await authAdmin.createUser({ email: normalized, password: defaultPassword, email_confirm: true });
-      if (cErr) {
-        logDiagnostic(null, redact(`first-login createUser failed: ${causeOf(cErr)}`));
-        return false;
-      }
-      return true;
-    }
-    // 存在但从未登录：允许「默认密码首登」覆盖注册期密码 + 免邮箱验证。
-    if (!existing.last_sign_in_at) {
-      const { error: uErr } = await authAdmin.updateUserById(existing.id, { password: defaultPassword, email_confirm: true });
-      if (uErr) {
-        logDiagnostic(null, redact(`first-login updateUser failed: ${causeOf(uErr)}`));
-        return false;
-      }
-      return true;
-    }
-    return false; // 已登录过 ⇒ 默认密码永不生效
-  } catch (e) {
-    logDiagnostic(null, redact(`first-login provisioning failed: ${causeOf(e)}`));
-    return false;
-  }
-}
-
-/** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
-export async function provisionFirstLogin(email: string, defaultPassword: string): Promise<boolean> {
-  return provisionFirstLoginWith(supabaseAdmin().auth.admin as unknown as AuthAdminLike, email, defaultPassword);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // 全量操作记录（owner 决策 2026-07-12 第四则：「admin/root 可看所有人的操作记录，
 // 其他账号只能看自己的」）。admin-only；读必审计（AC-A12 同姿态：审计写失败 ⇒ 拒绝返回数据）；
 // 逐条带 user_email 归属（经 GoTrue admin listUsers 映射，内测规模 << 1000）。
@@ -654,7 +440,7 @@ export interface UsageEventRowWithEmail {
 
 export async function listAllHistoryWith(
   client: any,
-  authAdmin: Pick<AuthAdminLike, "listUsers">,
+  authAdmin: AuthAdminLike,
   actor: Actor,
   q?: string | null,
   correlationId?: string | null,
@@ -700,12 +486,12 @@ export async function listAllHistoryWith(
 /** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
 export async function listAllHistory(actor: Actor, q?: string | null, correlationId?: string | null): Promise<HistoryItemAll[]> {
   const admin = supabaseAdmin();
-  return listAllHistoryWith(admin, admin.auth.admin as unknown as AuthAdminLike, actor, q, correlationId);
+  return listAllHistoryWith(admin, admin.auth.admin, actor, q, correlationId);
 }
 
 export async function listRecentUsageEventsWithEmailsWith(
   client: any,
-  authAdmin: Pick<AuthAdminLike, "listUsers">,
+  authAdmin: AuthAdminLike,
   actor: Actor,
   purposeCode: string,
   correlationId?: string | null,
@@ -750,7 +536,7 @@ export async function listRecentUsageEventsWithEmails(
   const admin = supabaseAdmin();
   return listRecentUsageEventsWithEmailsWith(
     admin,
-    admin.auth.admin as unknown as AuthAdminLike,
+    admin.auth.admin,
     actor,
     purposeCode,
     correlationId,
@@ -766,7 +552,7 @@ export type UserRowWithEmail = UserRow & { email: string | null };
 
 export async function listUsersWithEmailsWith(
   client: any,
-  authAdmin: Pick<AuthAdminLike, "listUsers">,
+  authAdmin: AuthAdminLike,
 ): Promise<UserRowWithEmail[]> {
   const rows = await listUsersWith(client);
   const out: UserRowWithEmail[] = rows.map((r) => ({ ...r, email: null }));
@@ -783,5 +569,5 @@ export async function listUsersWithEmailsWith(
 /** 请求作用域包装：服务角色句柄仅在本模块内构造（checker N1）。 */
 export async function listUsersWithEmails(): Promise<UserRowWithEmail[]> {
   const admin = supabaseAdmin();
-  return listUsersWithEmailsWith(admin, admin.auth.admin as unknown as AuthAdminLike);
+  return listUsersWithEmailsWith(admin, admin.auth.admin);
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import AuthShell from "@/components/AuthShell";
 
 const CODE_MESSAGES: Record<string, string> = {
-  INVALID_REQUEST: "密码长度不足（至少 6 位）",
+  INVALID_REQUEST: "密码至少 6 个字符，且不能为 12345678。",
   EXPIRED_RECOVERY: "重置链接已失效，请重新发起找回",
   AUTH_SERVICE_UNAVAILABLE: "认证服务暂不可用，请稍后再试",
 };
@@ -22,7 +22,7 @@ export default function ResetPage() {
     }
   }
   return (
-    <AuthShell title="设置新密码" subtitle="设置后将替换当前密码（含默认密码 12345678）。">
+    <AuthShell title="设置新密码" subtitle="设置后将替换当前密码。">
       {done ? (
         <p style={{ fontSize: 14, lineHeight: 1.8, color: "var(--panel-muted)" }}>
           密码已更新，请<Link className="lux-link" style={{ color: "var(--gold-bright)" }} href="/login">重新登录</Link>。

@@ -1,10 +1,9 @@
 import { NextRequest } from "next/server";
+import { isAcceptableNewPassword } from "@/lib/access/password-policy";
 import { supabaseServer } from "@/lib/supabase/server";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
-
-const MIN_PASSWORD = 6;
 
 // 密码重置：需要「找回会话」（由 /auth/callback 用 recovery code 兑换）。
 // 无有效恢复会话 → EXPIRED_RECOVERY（链接过期/无效）；非法请求 → 400；服务不可用 → 503。
@@ -17,7 +16,7 @@ export async function POST(request: NextRequest) {
     /* ignore */
   }
 
-  if (password.length < MIN_PASSWORD) {
+  if (!isAcceptableNewPassword(password)) {
     return Response.json({ error: "密码长度不足", code: "INVALID_REQUEST" }, { status: 400 });
   }
 

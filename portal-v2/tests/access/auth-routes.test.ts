@@ -8,12 +8,10 @@ let nextClient: any = fakeSupabase();
 vi.mock("@/lib/supabase/server", () => ({
   supabaseServer: async () => nextClient,
 }));
-// login 路由的 policy-service 依赖走 mock：单测里既不该碰 service-role，也便于断言接线。
-vi.mock("@/lib/access/policy-service", () => ({
-  autoPromoteEarlyOwner: vi.fn(async () => false),
-  provisionFirstLogin: vi.fn(async () => false),
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: vi.fn(() => { throw new Error("登录不得使用 service-role 客户端"); }),
 }));
-import { provisionFirstLogin } from "@/lib/access/policy-service";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 
 import { POST as register } from "@/app/api/auth/register/route";
 import { POST as recover } from "@/app/api/auth/recover/route";
@@ -35,7 +33,11 @@ function assertNoEntitlementLeak(label: string, body: string) {
   for (const bad of ENTITLEMENT_DENYLIST) expect(body, `${label} 含 entitlement 文案 "${bad}"`).not.toContain(bad);
 }
 
-beforeEach(() => { setClient({}); collected.length = 0; });
+beforeEach(() => {
+  setClient({});
+  vi.mocked(supabaseAdmin).mockClear();
+  collected.length = 0;
+});
 
 // ───────────────────────── AC-A01 认证矩阵 ─────────────────────────
 describe("AC-A01 auth matrix", () => {
@@ -45,20 +47,22 @@ describe("AC-A01 auth matrix", () => {
     expect(res.status).toBe(200);
   });
 
-  it("register 密码留空 → 使用默认密码 12345678（owner 决策 2026-07-12）", async () => {
-    const calls: Record<string, any[]> = {};
-    setClient({ calls, signUp: { data: { user: { id: "synthetic-new" } }, error: null } });
-    const res = await register(jsonReq("http://x/api/auth/register", { email: "a@b.com", password: "" }));
-    expect(res.status).toBe(200);
-    expect(calls.signUp?.[0]?.[0]?.password).toBe("12345678");
+  it.each(["", "123", "12345678"])("register 密码 %j → 400，不调用 signUp", async (password) => {
+    const calls: Record<string, unknown[]> = {};
+    setClient({ calls });
+    const res = await register(jsonReq("http://x/api/auth/register", { email: "a@b.com", password }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "邮箱或密码格式不正确", code: "INVALID_REQUEST" });
+    expect(calls.signUp).toBeUndefined();
   });
 
-  it("register 提供了过短密码（非空）→ 仍 400，不落默认", async () => {
-    const calls: Record<string, any[]> = {};
-    setClient({ calls });
-    const res = await register(jsonReq("http://x/api/auth/register", { email: "a@b.com", password: "123" }));
+  it.each(["", "123", "12345678"])("reset 密码 %j → 400，不调用 updateUser", async (password) => {
+    const calls: Record<string, unknown[]> = {};
+    setClient({ calls, userId: "u1" });
+    const res = await reset(jsonReq("http://x/api/auth/reset", { password }));
     expect(res.status).toBe(400);
-    expect(calls.signUp).toBeUndefined();
+    expect(await res.json()).toEqual({ error: "密码长度不足", code: "INVALID_REQUEST" });
+    expect(calls.updateUser).toBeUndefined();
   });
 
   it("login 成功 → 200 ok", async () => {
@@ -69,27 +73,26 @@ describe("AC-A01 auth matrix", () => {
     expect(JSON.parse(b.text).ok).toBe(true);
   });
 
-  it("login 失败且密码=默认 12345678 → 触发 first-login provisioning，成功则重试放行", async () => {
-    let attempts = 0;
-    setClient({});
-    nextClient.auth.signInWithPassword = async () => {
-      attempts += 1;
-      if (attempts === 1) return { data: {}, error: { status: 400, message: "Invalid login credentials" } };
-      return { data: { user: { id: "u-new", email: "fresh@example.com" } }, error: null };
-    };
-    vi.mocked(provisionFirstLogin).mockResolvedValueOnce(true);
-    const res = await login(jsonReq("http://x/api/auth/login", { email: "fresh@example.com", password: "12345678" }));
-    expect(res.status).toBe(200);
-    expect(attempts).toBe(2);
-    expect(vi.mocked(provisionFirstLogin)).toHaveBeenCalledWith("fresh@example.com", "12345678");
+  it("login 未知邮箱 + 12345678 → 仅尝试一次，返回 401，不调用 service-role", async () => {
+    const calls: Record<string, unknown[]> = {};
+    setClient({ calls, signIn: { data: {}, error: { status: 400, message: "Invalid login credentials" } } });
+    const credentials = { email: "fresh@example.com", password: "12345678" };
+    const res = await login(jsonReq("http://x/api/auth/login", credentials));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "邮箱或密码错误", code: "INVALID_CREDENTIALS" });
+    expect(calls.signInWithPassword).toEqual([[credentials]]);
+    expect(supabaseAdmin).not.toHaveBeenCalled();
   });
 
-  it("login 失败但密码≠默认 → 不触发 provisioning，仍 401", async () => {
-    vi.mocked(provisionFirstLogin).mockClear();
-    setClient({ signIn: { data: {}, error: { status: 400, message: "Invalid login credentials" } } });
-    const res = await login(jsonReq("http://x/api/auth/login", { email: "a@b.com", password: "not-default" }));
-    expect(res.status).toBe(401);
-    expect(vi.mocked(provisionFirstLogin)).not.toHaveBeenCalled();
+  it.each(["12345678", "x"])("login 待审批账号使用原密码 %j → 200，不调用 service-role", async (password) => {
+    const calls: Record<string, unknown[]> = {};
+    setClient({ calls, userId: "u1", profile: { status: "pending" } });
+    const credentials = { email: "u1@example.test", password };
+    const res = await login(jsonReq("http://x/api/auth/login", credentials));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, user: credentials.email });
+    expect(calls.signInWithPassword).toEqual([[credentials]]);
+    expect(supabaseAdmin).not.toHaveBeenCalled();
   });
 
   it("login 失败（错密码/未知/未验证）→ 唯一形状 401 INVALID_CREDENTIALS", async () => {
