@@ -4,7 +4,7 @@ import Link from "next/link";
 import AuthShell from "@/components/AuthShell";
 
 const CODE_MESSAGES: Record<string, string> = {
-  INVALID_REQUEST: "邮箱或密码格式不正确（密码至少 6 位）",
+  INVALID_REQUEST: "邮箱或密码格式不正确。密码至少 6 个字符，且不能为 12345678。",
   AUTH_SERVICE_UNAVAILABLE: "认证服务暂不可用，请稍后再试",
 };
 
@@ -19,7 +19,7 @@ export default function RegisterPage() {
     else { setErr(CODE_MESSAGES[body.code as string] ?? body.error ?? "注册失败"); }
   }
   return (
-    <AuthShell title="注册" subtitle="创建登录账户。注册后可按账户的开通状态进入工作区。">
+    <AuthShell title="注册" subtitle="注册后，账号需经管理员审批。">
       <form onSubmit={submit} className="grid gap-4">
         <label className="grid gap-2">
           <span style={{ fontSize: 11.5, letterSpacing: ".1em", textTransform: "uppercase", color: "var(--panel-muted)" }}>邮箱</span>
